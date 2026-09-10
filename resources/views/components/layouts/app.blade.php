@@ -12,6 +12,24 @@
 
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @livewireStyles
+
+    {{-- Livewire builds both of its own URLs from a route's raw URI with the
+         base path stripped off (FrontendAssets::js, HandleRequests::getUpdateUri
+         both ask the URL generator for absolute:false). At the domain root that
+         is fine. Served from a subfolder - insidedigit.com/school-erp - the
+         browser resolves "/livewire/..." against the domain root instead, gets
+         a 404, and nothing on the page works: no Livewire, no Alpine, and every
+         x-cloak element stays hidden. That is what took the sidebar off the live
+         dashboard while the CSS loaded perfectly.
+
+         Livewire looks its update endpoint up as
+         document.querySelector('[data-update-uri]') - the first such element in
+         the document - so this meta, sitting in the head above Livewire's own
+         script tag, is what it finds. url() knows where the app actually lives.
+
+         Both lines are no-ops at the domain root: url() returns exactly what
+         Livewire would have produced on its own. --}}
+    <meta name="livewire-update-uri" data-update-uri="{{ url('livewire/update') }}">
 </head>
 <body class="min-h-dvh">
 {{--
@@ -265,6 +283,10 @@
      its own banner, and none can forget to. --}}
 <x-toast />
 
-@livewireScripts
+{{-- The filename is not fixed: Livewire registers livewire.js while
+     app.debug is on and livewire.min.js when it is off (FrontendAssets::boot).
+     Hardcoding the minified name 404s on a development machine and works in
+     production, which is the worst way round to find out. --}}
+@livewireScripts(['url' => url(config('app.debug') ? 'livewire/livewire.js' : 'livewire/livewire.min.js')])
 </body>
 </html>

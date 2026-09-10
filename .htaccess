@@ -1,8 +1,8 @@
 # ---------------------------------------------------------------------------
-#  Run the app from  insidedigit.com/schoo-erp  with the project where it is.
+#  Run the app from  insidedigit.com/school-erp  with the project where it is.
 #
 #  WHERE THIS GOES
-#    public_html/schoo-erp/.htaccess
+#    public_html/school-erp/.htaccess
 #    ...next to artisan, and next to index.php. Laravel's own public/.htaccess
 #    stays where it is and is never reached.
 #
@@ -126,11 +126,11 @@ Options -Indexes -MultiViews
 #  AFTER UPLOADING, CHECK THESE FIVE. Takes a minute; skipping it is how a
 #  database password ends up on the internet.
 #
-#    insidedigit.com/schoo-erp/login             -> the sign-in page, styled
-#    insidedigit.com/schoo-erp/.env              -> Forbidden, never text
-#    insidedigit.com/schoo-erp/storage/logs/     -> Forbidden
-#    insidedigit.com/schoo-erp/vendor/           -> Forbidden
-#    insidedigit.com/schoo-erp/PROJECT_PLAN.md   -> Forbidden
+#    insidedigit.com/school-erp/login             -> the sign-in page, styled
+#    insidedigit.com/school-erp/.env              -> Forbidden, never text
+#    insidedigit.com/school-erp/storage/logs/     -> Forbidden
+#    insidedigit.com/school-erp/vendor/           -> Forbidden
+#    insidedigit.com/school-erp/PROJECT_PLAN.md   -> Forbidden
 #
 #  "Styled" is the one to look at properly. An unstyled sign-in page means the
 #  build was not uploaded - public/build/ is not in git and has to be built

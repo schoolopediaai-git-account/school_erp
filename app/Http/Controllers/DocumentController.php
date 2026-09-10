@@ -51,6 +51,31 @@ class DocumentController extends Controller
     }
 
     /**
+     * Anything on the public disk, served without a symlink.
+     *
+     * `php artisan storage:link` needs a shell this school's hosting does not
+     * give, and the subfolder .htaccess denies /storage anyway, so the public
+     * disk's URL points here instead (config/filesystems.php). No auth check:
+     * a file on the public disk is public by definition - that is the whole
+     * difference between it and the private one.
+     */
+    public function publicFile(string $path): StreamedResponse
+    {
+        // Flysystem normalises the path, but a traversal attempt should be a
+        // refusal rather than something we hand to the filesystem and hope.
+        abort_if(str_contains($path, '..'), 404);
+
+        $disk = Storage::disk('public');
+
+        abort_unless($disk->exists($path), 404);
+
+        return $disk->response($path, basename($path), [
+            'Content-Type' => $disk->mimeType($path) ?: 'application/octet-stream',
+            'Cache-Control' => 'public, max-age=3600',
+        ]);
+    }
+
+    /**
      * The school logo. It lives on the private disk and is streamed by the app
      * like everything else, but it is readable without signing in: it is public
      * branding, and the sign-in screen is a guest page.

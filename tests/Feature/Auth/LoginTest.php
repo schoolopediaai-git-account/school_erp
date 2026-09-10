@@ -66,6 +66,21 @@ it('sends a signed-in user from the root to the dashboard', function () {
         ->assertRedirect('/dashboard');
 });
 
+it('builds the root redirect through the URL generator, not as a bare path', function () {
+    // The application is served from a subfolder in production
+    // (insidedigit.com/school-erp). Route::redirect('/', '/dashboard') hands
+    // the destination straight to a RedirectResponse - Laravel builds that one
+    // with absolute: false - so it emits `Location: /dashboard` with no base
+    // path, and the school lands on the domain root's 404 the moment they open
+    // the app's own address. It did exactly that on the live server.
+    $location = $this->actingAs(User::factory()->create())
+        ->get('/')
+        ->headers->get('Location');
+
+    expect($location)->toStartWith('http://')
+        ->and($location)->toBe(route('dashboard'));
+});
+
 it('keeps a guest out of the dashboard', function () {
     $this->get('/dashboard')->assertRedirect('/login');
 });

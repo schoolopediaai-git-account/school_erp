@@ -21,7 +21,17 @@ use Illuminate\Support\Facades\Route;
 | Public/CMS routes will live in routes/public.php when M26 lands.
 */
 
-Route::redirect('/', '/dashboard');
+/*
+| Not Route::redirect('/', '/dashboard'). That one hands the destination
+| straight to a RedirectResponse - Laravel builds it with absolute: false, so
+| it emits `Location: /dashboard` with no base path. Served from a subfolder
+| like /school-erp that points at the domain root, and the school lands on a
+| 404 the moment they open the app's own address.
+|
+| redirect()->route() goes through the URL generator, which knows where the
+| application actually lives.
+*/
+Route::get('/', fn () => redirect()->route('dashboard'));
 
 /*
 | The school logo is deliberately readable without signing in. It is public
@@ -31,6 +41,16 @@ Route::redirect('/', '/dashboard');
 | only for this one file.
 */
 Route::get('/school-logo', [DocumentController::class, 'logo'])->name('files.logo');
+
+/*
+| The public disk, streamed rather than symlinked. `storage:link` needs a shell
+| the school's hosting does not give, and the subfolder .htaccess denies
+| /storage in any case. Guest-readable on purpose: a file on the public disk is
+| public by definition (config/filesystems.php).
+*/
+Route::get('/public-files/{path}', [DocumentController::class, 'publicFile'])
+    ->where('path', '.*')
+    ->name('files.public');
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'create'])->name('login');

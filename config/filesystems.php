@@ -38,10 +38,28 @@ return [
             'report' => false,
         ],
 
+        /*
+         | The public disk, without needing `php artisan storage:link`.
+         |
+         | The default URL is APP_URL.'/storage', which only resolves once that
+         | symlink exists in public/. On this school's shared hosting there is
+         | no shell to create it - and the subfolder .htaccess denies /storage
+         | outright anyway, so even a symlink that existed would 403.
+         |
+         | So the URL points at a route that streams the file instead
+         | (files.public). It works with the symlink and without it, which means
+         | a deploy cannot half-work depending on whether somebody remembered a
+         | command. Absolute, from APP_URL, because a root-relative "/…" would
+         | resolve against the domain root rather than the subfolder.
+         |
+         | Nothing writes to this disk today - student and staff files go to the
+         | private one and are streamed after an auth check (8.7). This is here
+         | so that the first thing that does write to it works on the server.
+         */
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),
-            'url' => rtrim(env('APP_URL', 'http://localhost'), '/').'/storage',
+            'url' => rtrim(env('APP_URL', 'http://localhost'), '/').'/public-files',
             'visibility' => 'public',
             'throw' => false,
             'report' => false,
@@ -73,6 +91,11 @@ return [
     |
     */
 
+    /*
+    | Still declared, so `php artisan storage:link` does the right thing on a
+    | host that allows it. Nothing depends on the link existing - see the note
+    | on the public disk above.
+    */
     'links' => [
         public_path('storage') => storage_path('app/public'),
     ],

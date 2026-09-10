@@ -1,6 +1,6 @@
 # Deploying to the live server
 
-Target: **<https://insidedigit.com/schoo-erp>** on StackCP shared hosting.
+Target: **<https://insidedigit.com/school-erp>** on StackCP shared hosting.
 
 The environment file for it is `.env.production` in the project root. It is
 git-ignored — it carries a real `APP_KEY` and the database password, and neither
@@ -30,11 +30,11 @@ Do **not** upload: `.env` (the dev one), `.env.dusk.local`, `node_modules/`,
 
 ## 2. Where the web root points
 
-This host does not give `https://insidedigit.com/schoo-erp` a document root of
+This host does not give `https://insidedigit.com/school-erp` a document root of
 its own, so the project sits in that folder exactly as it is:
 
 ```
-public_html/schoo-erp/        <- the whole project, artisan and all
+public_html/school-erp/        <- the whole project, artisan and all
 ```
 
 Two files at the project root make that work, and both are in the repository:
@@ -45,7 +45,7 @@ Two files at the project root make that work, and both are in the repository:
 - **`index.php`** — a copy of `public/index.php` with its paths shortened by one
   level. Laravel works out the URL the application lives at from the script that
   ran it, so **rewriting into `public/index.php` would make it decide the base is
-  `/schoo-erp/public`** and print that in every route, redirect, asset and signed
+  `/school-erp/public`** and print that in every route, redirect, asset and signed
   URL. Running the front controller from the folder the user actually asked for
   is what keeps those URLs right.
 
@@ -53,8 +53,8 @@ Two files at the project root make that work, and both are in the repository:
 never reached.
 
 **Verified, not assumed.** This arrangement was run under Apache 2.4.58 at
-`/schoo-erp`: the sign-in page rendered with its built CSS, the form posted to
-`/schoo-erp/login`, the Livewire endpoint resolved, the students, staff and
+`/school-erp`: the sign-in page rendered with its built CSS, the form posted to
+`/school-erp/login`, the Livewire endpoint resolved, the students, staff and
 subjects screens returned 200, and `.env`, `.env.production`, `artisan`,
 `composer.json`, `.git/config`, `PROJECT_PLAN.md`, `app/Models/Student.php`,
 `vendor/autoload.php` and `storage/logs/laravel.log` all returned 403. Nothing
@@ -82,10 +82,19 @@ If you are restoring the database from a dump instead of migrating, import the
 dump first and then run `php artisan migrate --force` to pick up anything newer
 than the dump.
 
-`storage:link` is deliberately absent. Student photographs and staff documents
-live on the private disk and are streamed by the application after it checks the
-session and the school scope (PROJECT_PLAN.md 8.7); there is nothing for a
-public symlink to expose, and the root `.htaccess` denies `storage/` outright.
+`storage:link` is deliberately absent, and **nothing needs it**.
+
+Student photographs and staff documents live on the private disk and are
+streamed by the application after it checks the session and the school scope
+(PROJECT_PLAN.md 8.7). The **public** disk does not need the symlink either: its
+URL points at a route that streams the file (`config/filesystems.php` →
+`public` → `url`), so `Storage::disk('public')->url(...)` resolves with or
+without it. Run `storage:link` if the host lets you and it changes nothing;
+skip it and nothing breaks.
+
+That is not belt-and-braces, it is the only thing that can work here. There is
+no shell on this hosting to run the command with, and the root `.htaccess`
+denies `/storage` outright — so a symlink that did exist would return 403.
 
 `config:cache` means the server stops reading `.env` at runtime. After **any**
 change to `.env`, run `php artisan config:clear && php artisan config:cache`
@@ -119,7 +128,7 @@ depends on. The schema no longer has any generated column, so a dump taken
 after that change restores cleanly — take a fresh one rather than reusing an
 old file.
 
-**The URL reads `schoo-erp`, not `school-erp`.** `.env.production` uses exactly
+**The URL reads `school-erp`, not `school-erp`.** `.env.production` uses exactly
 what the host gave. If that is a typo in the hosting setup, fix it there and in
 `APP_URL` together — a wrong `APP_URL` breaks password-reset links, signed URLs
 and anything else built with `url()`.

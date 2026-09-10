@@ -11,13 +11,13 @@
 |
 | WHY IT EXISTS
 |   The tidy arrangement is a document root pointed at public/. This host does
-|   not give one for https://insidedigit.com/schoo-erp, so the whole project
+|   not give one for https://insidedigit.com/school-erp, so the whole project
 |   sits in that folder and .htaccess sends every request here.
 |
 | WHY NOT JUST REWRITE INTO public/index.php
 |   Laravel works out the URL the application lives at from the script that ran
 |   it. Rewrite to public/index.php and Laravel decides the base is
-|   /schoo-erp/public, so every route, redirect, asset and signed URL it prints
+|   /school-erp/public, so every route, redirect, asset and signed URL it prints
 |   carries a /public it should not have. Running the front controller from the
 |   folder the user actually asked for is what keeps those URLs right - it is
 |   the whole reason this file is a copy rather than a rewrite target.
