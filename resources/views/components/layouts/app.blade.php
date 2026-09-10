@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>{{ $title ?? config('app.name') }} &middot; {{ config('app.name') }}</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+    @vite(['resources/css/app.css', 'resources/js/app.js'])
+    @livewireStyles
+</head>
+<body class="min-h-dvh">
+{{--
+    App shell. One sidebar decision for the whole app (ADR-018): a drawer below
+    lg, a fixed sidebar at lg and above. Alpine owns only the open/closed and
+    collapsed state - local UI behaviour, so it never touches the server.
+
+    `collapsed` is persisted per browser rather than per user: it is a viewing
+    preference, not data, and a round trip to remember it would be silly. The
+    width lives in one CSS variable, so the aside and the content offset both
+    follow from a single binding instead of two classes that can disagree.
+--}}
+<div
+    x-data="{ nav: false, collapsed: $persist(false).as('erp-sidebar-collapsed') }"
+    :style="collapsed ? '--sidebar-width: 6rem' : ''"
+    @keydown.escape.window="nav = false"
+>
+
+    {{-- Scrim - drawer only, below lg --}}
+    <div
+        x-cloak
+        x-show="nav"
+        x-transition.opacity
+        @click="nav = false"
+        class="fixed inset-0 z-30 lg:hidden"
+        style="background-color: var(--overlay-scrim);"
+        aria-hidden="true"
+    ></div>
+
+    <aside
+        x-cloak
+        :class="nav ? 'translate-x-0' : '-translate-x-full'"
+        class="fixed inset-y-0 left-0 z-40 flex w-(--sidebar-width) flex-col border-r border-line bg-surface-alt transition-transform duration-200 lg:translate-x-0"
+    >
+        {{-- The crest gets 80px. At 28px a school badge is a smudge, and this
+             is the one place the school sees its own identity all day. --}}
+        <div class="relative flex flex-col items-center gap-3 border-b border-line px-4 py-5">
+            <a href="{{ route('dashboard') }}" wire:navigate class="flex max-w-full flex-col items-center gap-3">
+                {{-- Rendered once. Two copies behind x-show would put a hidden
+                     crest in the DOM ahead of the real one. --}}
+                <x-school-mark size="lg" :show-name="false" />
+
+                <span x-show="! collapsed" class="line-clamp-2 text-center text-[15px] leading-tight font-medium text-ink">
+                    {{ app(App\Support\Context\SchoolContext::class)->school()?->name ?? config('app.name') }}
+                </span>
+            </a>
+
+            {{-- Collapse lives here, at the head of the thing it collapses, so
+                 the control sits on the edge it moves. Desktop only: on a phone
+                 the sidebar is a drawer, and collapsing it would be a second way
+                 to hide the same thing. When the rail is narrow there is no
+                 corner to spare, so it drops below the crest instead. --}}
+            <button
+                type="button"
+                @click="collapsed = ! collapsed"
+                :class="collapsed ? 'static mt-1' : 'absolute top-3 right-3'"
+                class="hidden h-8 w-8 place-items-center border border-line text-ink-muted transition-colors hover:bg-surface-sunk hover:text-ink lg:grid"
+                :aria-label="collapsed ? @js(__('Expand sidebar')) : @js(__('Collapse sidebar'))"
+                :title="collapsed ? @js(__('Expand sidebar')) : @js(__('Collapse sidebar'))"
+                :aria-expanded="(! collapsed).toString()"
+            >
+                <x-nav-icon name="drawer" class="h-4 w-4" />
+            </button>
+
+            <button
+                type="button"
+                @click="nav = false"
+                class="t-label absolute top-3 right-3 text-ink-muted lg:hidden"
+                aria-label="{{ __('Close navigation') }}"
+            >&times;</button>
+        </div>
+
+        <nav class="flex-1 overflow-y-auto px-3 py-4" aria-label="{{ __('Main') }}">
+            @php
+                // Nav is a placeholder until each module ships its own routes.
+                // Only Dashboard is live; the rest are shown disabled so the shape
+                // is visible without pretending the screens exist.
+                $sections = [
+                    __('Overview') => [
+                        ['icon' => 'dashboard', 'label' => __('Dashboard'), 'route' => 'dashboard', 'ready' => true],
+                    ],
+                    __('Academics') => [
+                        ['icon' => 'students', 'label' => __('Students'), 'route' => 'students.index', 'ready' => true],
+                        // Classes and sections are what a school teaches, not how
+                        // the software is configured - they belong next to the
+                        // students who sit in them, not under System.
+                        ['icon' => 'classes', 'label' => __('Classes'), 'route' => 'settings.classes', 'ready' => true],
+                        ['icon' => 'sections', 'label' => __('Sections'), 'route' => 'settings.sections', 'ready' => true],
+                        ['icon' => 'subjects', 'label' => __('Subjects'), 'route' => 'settings.subjects', 'ready' => true],
+                        ['icon' => 'attendance', 'label' => __('Attendance'), 'route' => null, 'ready' => false],
+                        ['icon' => 'timetable', 'label' => __('Timetable'), 'route' => null, 'ready' => false],
+                        ['icon' => 'exams', 'label' => __('Examinations'), 'route' => null, 'ready' => false],
+                    ],
+                    // Staff gets its own group: attendance, leave and payroll
+                    // all land here, and none of them is academics.
+                    __('Staff') => [
+                        ['icon' => 'staff', 'label' => __('Staff directory'), 'route' => 'staff.index', 'ready' => true],
+                        ['icon' => 'leave', 'label' => __('Leave'), 'route' => null, 'ready' => false],
+                        ['icon' => 'payroll', 'label' => __('Payroll'), 'route' => null, 'ready' => false],
+                    ],
+                    __('Finance') => [
+                        ['icon' => 'fees', 'label' => __('Fees'), 'route' => null, 'ready' => false],
+                        ['icon' => 'accounts', 'label' => __('Accounts'), 'route' => null, 'ready' => false],
+                    ],
+                    __('System') => [
+                        ['icon' => 'school', 'label' => __('School details'), 'route' => 'settings.school', 'ready' => true],
+                        ['icon' => 'sessions', 'label' => __('Academic sessions'), 'route' => 'settings.sessions', 'ready' => true],
+                        ['icon' => 'roles', 'label' => __('Roles'), 'route' => 'settings.roles', 'ready' => true],
+                        ['icon' => 'lists', 'label' => __('Master lists'), 'route' => 'settings.lists', 'ready' => true],
+                    ],
+                ];
+            @endphp
+
+            @foreach ($sections as $heading => $items)
+                <p class="t-overline px-3 pt-6 pb-3 text-ink-muted first:pt-0" x-show="! collapsed">{{ $heading }}</p>
+                {{-- The rail keeps a rule where the heading was, so the groups
+                     stay legible without their words. --}}
+                <div class="mx-3 mt-6 mb-3 border-t border-line first:mt-0" x-show="collapsed" x-cloak></div>
+                <ul class="flex flex-col">
+                    @foreach ($items as $item)
+                        <li>
+                            @if ($item['ready'])
+                                <a
+                                    href="{{ route($item['route']) }}"
+                                    wire:navigate
+                                    {{-- Only the rail needs a tooltip: with the
+                                         label right there it just repeats itself. --}}
+                                    :title="collapsed ? @js($item['label']) : false"
+                                    :class="collapsed ? 'justify-center px-0' : 'gap-3 px-3'"
+                                    @class([
+                                        'flex items-center border-l-[3px] py-2.5 text-[15px] transition-colors',
+                                        'border-l-copper bg-surface-sunk font-medium text-ink' => request()->routeIs($item['route'].'*'),
+                                        'border-l-transparent text-ink-soft hover:bg-surface-sunk' => ! request()->routeIs($item['route'].'*'),
+                                    ])
+                                >
+                                    <x-nav-icon :name="$item['icon']" />
+                                    <span x-show="! collapsed">{{ $item['label'] }}</span>
+                                </a>
+                            @else
+                                <span
+                                    :class="collapsed ? 'justify-center px-0' : 'gap-3 px-3'"
+                                    class="flex items-center border-l-[3px] border-l-transparent py-2.5 text-[15px] text-ink-muted"
+                                    :title="collapsed ? @js($item['label'].' - '.__('Not built yet')) : @js(__('Not built yet'))"
+                                >
+                                    <x-nav-icon :name="$item['icon']" class="h-5 w-5 shrink-0 opacity-60" />
+                                    <span x-show="! collapsed" class="flex-1">{{ $item['label'] }}</span>
+                                    <span x-show="! collapsed" class="t-overline text-line-strong">{{ __('Soon') }}</span>
+                                </span>
+                            @endif
+                        </li>
+                    @endforeach
+                </ul>
+            @endforeach
+        </nav>
+
+    </aside>
+
+    <div class="lg:pl-(--sidebar-width)">
+        {{-- The one sanctioned shadow in the system: it lifts the sticky header
+             off content scrolling underneath. Nothing else casts one. --}}
+        <header
+            class="sticky top-0 z-20 flex h-(--navbar-height) items-center gap-4 border-b border-line bg-surface px-(--gutter)"
+            style="box-shadow: var(--shadow-navbar);"
+        >
+            {{-- An icon below lg, not the word: at 360 the bar has to hold the
+                 school's identity, the session and the account as well, and
+                 "MENU" costs 40px that the school's name needs more. --}}
+            <button
+                type="button"
+                @click="nav = true"
+                class="grid h-9 w-9 shrink-0 place-items-center border border-line-strong text-ink lg:hidden"
+                aria-label="{{ __('Open navigation') }}"
+            >
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" class="h-5 w-5" aria-hidden="true">
+                    <path d="M3 5.5h14M3 10h14M3 14.5h14"/>
+                </svg>
+            </button>
+
+            {{-- The school, on a phone. Below lg the sidebar is a closed drawer,
+                 so this bar was the only thing on screen and it showed nothing
+                 of whose school this is. --}}
+            <a href="{{ route('dashboard') }}" wire:navigate class="flex min-w-0 items-center gap-2 lg:hidden">
+                <x-school-mark size="sm" :show-name="false" />
+                <span class="truncate text-[15px] leading-tight font-medium text-ink">
+                    {{ app(App\Support\Context\SchoolContext::class)->school()?->name ?? config('app.name') }}
+                </span>
+            </a>
+
+            <p class="t-overline hidden truncate text-ink-muted lg:block">{{ $breadcrumb ?? __('Dashboard') }}</p>
+
+            <div class="ml-auto flex items-center gap-3">
+                {{-- Session picker. Switching moves this user's view only. --}}
+                @livewire('session-switcher')
+                <span class="t-overline hidden text-ink-muted lg:inline">{{ now()->format('d M Y') }}</span>
+                {{-- Account menu. Sign out is a rare, destructive-feeling action,
+                     so it sits one deliberate click away under the person it acts
+                     on, rather than as a permanent button in the nav.
+
+                     `click.outside` is bound on the wrapper, not the panel: on the
+                     panel it would also fire for the trigger, closing the menu in
+                     the same click that opened it. --}}
+                <div
+                    class="relative"
+                    x-data="{ account: false }"
+                    @click.outside="account = false"
+                    @keydown.escape.window="account = false"
+                >
+                    <button
+                        type="button"
+                        @click="account = ! account"
+                        class="t-label grid h-9 w-9 place-items-center border border-transparent bg-surface-sunk text-ink-muted transition-colors hover:text-ink"
+                        :class="account ? 'border-line-strong text-ink' : ''"
+                        :aria-expanded="account.toString()"
+                        aria-haspopup="menu"
+                        aria-label="{{ __('Account') }}"
+                    >{{ str(auth()->user()?->name ?? '?')->substr(0, 1)->upper() }}</button>
+
+                    <div
+                        x-cloak
+                        x-show="account"
+                        x-transition.opacity.duration.100ms
+                        class="absolute top-full right-0 z-30 mt-2 w-64 border border-line bg-surface"
+                        style="box-shadow: var(--shadow-navbar);"
+                        role="menu"
+                    >
+                        <div class="border-b border-line px-4 py-3">
+                            <p class="t-overline text-ink-muted">{{ __('Signed in as') }}</p>
+                            <p class="truncate pt-1 text-[15px] font-medium text-ink">{{ auth()->user()?->name }}</p>
+                            <p class="truncate text-sm text-ink-muted">{{ auth()->user()?->email }}</p>
+                        </div>
+
+                        <form method="POST" action="{{ route('logout') }}" class="p-2">
+                            @csrf
+                            <x-button type="submit" variant="ghost" size="sm" block>{{ __('Sign out') }}</x-button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <main class="px-(--gutter) py-12">
+            <div class="mx-auto w-full max-w-(--container-max)">
+                {{ $slot }}
+            </div>
+        </main>
+    </div>
+</div>
+
+{{-- One "that saved" surface for every screen (x-toast). Individual views
+     dispatch a `toast` event or flash session('status'); neither has to build
+     its own banner, and none can forget to. --}}
+<x-toast />
+
+@livewireScripts
+</body>
+</html>

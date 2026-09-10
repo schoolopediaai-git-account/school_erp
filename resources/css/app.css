@@ -1,0 +1,505 @@
+@import 'tailwindcss';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+@source '../**/*.blade.php';
+@source '../**/*.js';
+
+/*
+| Design tokens - ADR-016
+|
+| Values are taken from the approved reference, captured verbatim in
+| design/reference/css/tokens.css. Read that file before changing a colour;
+| it is commented and explains what each value is allowed to be used for.
+|
+| The rules that matter:
+|   - Sharp rectangles. Radius 0 everywhere. Pill and avatar are the only
+|     exceptions and neither appears on the reference.
+|   - One shadow in the whole system, for the sticky header. Nothing else.
+|   - Gradients exist, but only within the brand hue, and only on bars, rules
+|     and full panels. Never behind body copy. Never on a button.
+|   - Inputs are underlined, in every state.
+|   - Labels and buttons are mono, uppercase, tracked.
+|   - Dark panels are a warm near-black, not brown and not pure black.
+|
+| Never write a hex value or a hand-set radius in a Blade view - there is a CI
+| check for exactly that. Colour comes from var(--color-*).
+*/
+
+:root {
+    /* ---------- brand: copper / amber ----------
+       Amber is the bright end of the hue and carries no text (white on it is
+       1.94:1). Anything with text on it uses copper or darker. */
+    --color-amber: #f9a321;
+    --color-copper: #9f6104;
+    --color-copper-deep: #7d4e03;
+    --color-copper-text: #7d4e03;
+
+    /* ---------- warm neutrals ---------- */
+    --color-stone: #67665f;
+    --color-stone-deep: #4e4d48;
+
+    /* ---------- surfaces ----------
+       Depth is a tone step, never a shadow:
+       paper -> paper-cool -> sand -> sand-warm -> ink. */
+    --color-surface: #faf9f5;
+    --color-surface-alt: #f7f6f2;
+    --color-surface-sunk: #efeeea;
+    --color-surface-tint: #f0e9dc;
+    --color-surface-raised: #ffffff;
+
+    /* CLIENT OVERRIDE of the reference - see ADR-016 "Deliberate overrides".
+       The reference's dark panels are a warm near-black (#191918); the client
+       asked for dark coffee brown instead. Do not "correct" this back to the
+       reference value. Contrast holds: ink-invert 14.0:1, invert-muted 7.5:1. */
+    --color-surface-dark: #362419;
+
+    /* ---------- ink ---------- */
+    --color-ink: #191918;
+    --color-ink-soft: #333330;
+    --color-ink-muted: #67665f;
+    --color-ink-invert: #faf9f5;
+    --color-ink-invert-muted: #bab9ad;
+
+    /* ---------- lines ---------- */
+    --color-line: #d3cec6;
+    --color-line-soft: #e9e6df;
+    --color-line-strong: #bab9ad;
+
+    /* ---------- state ----------
+       Not brand colours. They exist so an error reads as an error. Never
+       decorative, and never the only signal - status always ships with text. */
+    --color-error: #a23a2e;
+    --color-error-fill: #f6e7e4;
+    --color-success: #3d6b45;
+    --color-success-fill: #e6efe7;
+    --color-warning: #8a6a12;
+    --color-warning-fill: #f5edda;
+
+    /* ---------- rgb channels (alpha compositing only) ---------- */
+    --rgb-copper: 159, 97, 4;
+    --rgb-ink: 25, 25, 24;
+    --rgb-surface: 250, 249, 245;
+
+    --overlay-scrim: rgba(var(--rgb-ink), 0.55);
+    --overlay-hairline: rgba(var(--rgb-ink), 0.08);
+    --overlay-hairline-invert: rgba(var(--rgb-surface), 0.16);
+
+    /* The one sanctioned shadow: it lifts the sticky header off content
+       scrolling underneath. Do not reuse this token anywhere else. */
+    --shadow-navbar:
+        0 1px 2px rgba(var(--rgb-ink), 0.05),
+        0 4px 12px rgba(var(--rgb-ink), 0.04);
+
+    /* ---------- gradients ---------- */
+    --gradient-brand: linear-gradient(
+        90deg,
+        var(--color-amber) 0%,
+        var(--color-copper) 55%,
+        var(--color-stone) 100%
+    );
+    /* Coffee ramp, matching the --color-surface-dark override above. The
+       reference's own ramp is #26241f -> #100f0e. */
+    --gradient-dark: linear-gradient(135deg, #43301f 0%, #1f1309 100%);
+    --gradient-tint: linear-gradient(180deg, var(--color-surface-tint) 0%, var(--color-surface) 100%);
+
+    /* ---------- radii - sharp rectangles only ---------- */
+    --radius-control: 0px;
+    --radius-card: 0px;
+    --radius-pill: 999px;
+    --radius-avatar: 50%;
+
+    /* ---------- type ---------- */
+    --font-sans: 'Geist', 'Helvetica Neue', Arial, sans-serif;
+    --font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+
+    /* ---------- spacing scale ---------- */
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 20px;
+    --space-6: 24px;
+    --space-8: 32px;
+    --space-10: 40px;
+    --space-12: 48px;
+
+    /* ---------- layout ---------- */
+    --container-max: 1280px;
+    --gutter: 24px;
+    --navbar-height: 64px;
+    --sidebar-width: 15.5rem;
+
+    /* ---------- motion ---------- */
+    --ease-out: cubic-bezier(0.2, 0, 0, 1);
+    --dur-fast: 200ms;
+}
+
+@media (max-width: 640px) {
+    :root {
+        --gutter: 16px;
+    }
+}
+
+/* Expose tokens to Tailwind so utilities read the same source of truth */
+@theme inline {
+    --color-amber: var(--color-amber);
+    --color-copper: var(--color-copper);
+    --color-copper-deep: var(--color-copper-deep);
+    --color-copper-text: var(--color-copper-text);
+    --color-stone: var(--color-stone);
+
+    --color-surface: var(--color-surface);
+    --color-surface-alt: var(--color-surface-alt);
+    --color-surface-sunk: var(--color-surface-sunk);
+    --color-surface-tint: var(--color-surface-tint);
+    --color-surface-raised: var(--color-surface-raised);
+    --color-surface-dark: var(--color-surface-dark);
+
+    --color-ink: var(--color-ink);
+    --color-ink-soft: var(--color-ink-soft);
+    --color-ink-muted: var(--color-ink-muted);
+    --color-ink-invert: var(--color-ink-invert);
+    --color-ink-invert-muted: var(--color-ink-invert-muted);
+
+    --color-line: var(--color-line);
+    --color-line-soft: var(--color-line-soft);
+    --color-line-strong: var(--color-line-strong);
+
+    --color-error: var(--color-error);
+    --color-error-fill: var(--color-error-fill);
+    --color-success: var(--color-success);
+    --color-success-fill: var(--color-success-fill);
+    --color-warning: var(--color-warning);
+    --color-warning-fill: var(--color-warning-fill);
+
+    --font-sans: var(--font-sans);
+    --font-mono: var(--font-mono);
+
+    --radius-control: var(--radius-control);
+    --radius-card: var(--radius-card);
+}
+
+@layer base {
+    /* Alpine has not booted yet - never let a drawer flash open on load */
+    [x-cloak] {
+        display: none !important;
+    }
+
+    html {
+        -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+        background-color: var(--color-surface);
+        color: var(--color-ink-soft);
+        font-family: var(--font-sans);
+        font-size: 16px;
+        line-height: 24px;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+        /* The body never scrolls sideways - ADR-018. */
+        overflow-x: hidden;
+    }
+
+    h1,
+    h2,
+    h3,
+    h4 {
+        font-family: var(--font-sans);
+        font-weight: 500;
+        color: var(--color-ink);
+        letter-spacing: -0.01em;
+        text-wrap: balance;
+    }
+
+    :focus-visible {
+        outline: 2px solid var(--color-copper);
+        outline-offset: 2px;
+    }
+}
+
+@layer components {
+    /* Type scale, from the reference's base.css */
+    .t-display {
+        font-weight: 500;
+        font-size: clamp(28px, 3.6vw, 40px);
+        line-height: 1.2;
+        letter-spacing: -0.01em;
+        color: var(--color-ink);
+    }
+
+    .t-title {
+        font-weight: 500;
+        font-size: 24px;
+        line-height: 32px;
+        color: var(--color-ink);
+    }
+
+    /* Mono label, 14px / 0.04em - buttons and section labels */
+    .t-label {
+        font-family: var(--font-mono);
+        font-weight: 500;
+        font-size: 13px;
+        line-height: 20px;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+    }
+
+    /* Mono overline, 10px / 0.1em - field labels, eyebrows, table headings */
+    /* Reference uses 10px / 0.1em for its eyebrows. That is a marketing
+       accent; on an admin form it is the label above every one of sixty
+       fields, and 10px is a squint. See ADR-016 -> Deliberate overrides. */
+    .t-overline {
+        font-family: var(--font-mono);
+        font-weight: 500;
+        font-size: 11px;
+        line-height: 16px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+    }
+
+    /* Figures that sit in a column line up */
+    .t-num {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+    }
+
+    /* Underlined input, in every state (reference .field__input) */
+    .u-input {
+        width: 100%;
+        background-color: transparent;
+        border: 0;
+        border-bottom: 1px solid var(--color-line-strong);
+        border-radius: var(--radius-control);
+        padding-block: var(--space-2);
+        font-family: var(--font-sans);
+        font-weight: 400;
+        font-size: 15px;
+        line-height: 24px;
+        color: var(--color-ink);
+        transition: border-color var(--dur-fast) var(--ease-out);
+    }
+
+    .u-input::placeholder {
+        color: var(--color-line-strong);
+        font-weight: 400;
+    }
+
+    .u-input:focus {
+        outline: none;
+        border-bottom-color: var(--color-copper);
+    }
+
+    .u-input[aria-invalid='true'] {
+        border-bottom-color: var(--color-error);
+    }
+
+    .u-input:disabled {
+        color: var(--color-ink-muted);
+        cursor: not-allowed;
+    }
+
+    /* A select carries the same underline as a text input. The native arrow is
+       replaced with a token-coloured chevron so it matches at every width. */
+    .u-select {
+        appearance: none;
+        padding-right: var(--space-6);
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%2367665f' stroke-width='1.5'%3E%3Cpath d='M1 1.5 6 6.5l5-5'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: right 2px center;
+        background-size: 12px 8px;
+        cursor: pointer;
+    }
+
+    /* A textarea is the one field that gets a full box - an underline under a
+       four-line block reads as a stray rule rather than a field. */
+    .u-textarea {
+        border: 1px solid var(--color-line-strong);
+        padding: var(--space-3);
+        font-size: 16px;
+        font-weight: 400;
+        line-height: 24px;
+        resize: vertical;
+    }
+
+    .u-textarea:focus {
+        border-color: var(--color-copper);
+    }
+}
+
+/* --------------------------------------------------------------------------
+   Record tables at three widths (ADR-018)
+
+   One rule for every table that lists records, driven by two attributes on the
+   <table> itself, so no screen invents its own answer:
+
+     data-stack        below 768 each row becomes a card, every cell labelled
+                       from its column heading via data-label
+     data-pin="1|2"    768-1023 the table scrolls sideways with the first one
+                       or two columns pinned, so the identity stays on screen
+
+   Deliberately outside @layer, so these beat the Tailwind utilities that sit
+   on the same cells (px-4, whitespace-nowrap) without an !important anywhere.
+
+   Matrix screens - attendance register, timetable, the monthly sheet - are the
+   exception ADR-018 names: the row across *is* the information, so they scroll
+   at every width and never carry data-stack.
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 767px) {
+    table[data-stack] {
+        display: block;
+        min-width: 0;
+    }
+
+    /* The headings are not lost, they move into each cell as data-label. Kept
+       in the DOM so a screen reader still announces the table properly. */
+    table[data-stack] > thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    table[data-stack] > tbody {
+        display: block;
+    }
+
+    table[data-stack] > tbody > tr {
+        display: flex;
+        flex-direction: column;
+        border: 1px solid var(--color-line);
+        background-color: var(--color-surface);
+        padding: 0.75rem 1rem 1rem;
+    }
+
+    table[data-stack] > tbody > tr + tr {
+        margin-top: 0.75rem;
+    }
+
+    table[data-stack] > tbody > tr > td {
+        display: grid;
+        grid-template-columns: 8.5rem minmax(0, 1fr);
+        align-items: baseline;
+        gap: 0.75rem;
+        padding: 0.5rem 0;
+        border-bottom: 1px solid var(--color-line-soft);
+        white-space: normal;
+        text-align: left;
+    }
+
+    table[data-stack] > tbody > tr > td::before {
+        content: attr(data-label);
+        font-family: var(--font-mono);
+        font-weight: 500;
+        font-size: 11px;
+        line-height: 16px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--color-ink-muted);
+    }
+
+    /* The identity cell leads the card: no label, nothing to the left of it,
+       and it comes first whatever column it sits in on a wide screen. */
+    table[data-stack] > tbody > tr > td[data-cell='identity'] {
+        display: block;
+        order: -1;
+        padding-top: 0;
+        padding-bottom: 0.75rem;
+    }
+
+    /* Actions close the card, and stop being right-aligned - on a card there
+       is no far edge to align to. */
+    table[data-stack] > tbody > tr > td[data-cell='actions'] {
+        display: block;
+        order: 99;
+        border-bottom: 0;
+        padding-bottom: 0;
+        padding-top: 0.75rem;
+    }
+
+    table[data-stack] > tbody > tr > td[data-cell='identity']::before,
+    table[data-stack] > tbody > tr > td[data-cell='actions']::before {
+        content: none;
+    }
+
+    table[data-stack] > tbody > tr > td[data-cell='actions'] > * {
+        justify-content: flex-start;
+    }
+
+    /* An empty cell would otherwise leave its label hanging over nothing. */
+    table[data-stack] > tbody > tr > td:empty {
+        display: none;
+    }
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+    /* Tablet does not stack (ADR-018): the columns still read as columns, the
+       table just scrolls. Without a pinned identity that scroll is useless -
+       four columns of numbers and no name attached to them. */
+    table[data-pin] > tbody > tr {
+        background-color: var(--color-surface);
+    }
+
+    table[data-pin] > tbody > tr:hover {
+        background-color: var(--color-surface-alt);
+    }
+
+    /* The second pinned column is placed at a fixed offset, so the first one
+       has to actually be that wide - otherwise the strip between them shows
+       the scrolled content sliding past underneath. */
+    table[data-pin='2'] > thead > tr > th:first-child,
+    table[data-pin='2'] > tbody > tr > td:first-child {
+        width: var(--pin-offset, 8.5rem);
+        min-width: var(--pin-offset, 8.5rem);
+        max-width: var(--pin-offset, 8.5rem);
+    }
+
+    table[data-pin] > thead > tr > th:first-child,
+    table[data-pin] > tbody > tr > td:first-child,
+    table[data-pin='2'] > thead > tr > th:nth-child(2),
+    table[data-pin='2'] > tbody > tr > td:nth-child(2) {
+        position: sticky;
+        /* Above every unpositioned cell, so nothing slides past underneath and
+           shows through - a single stray character in the gap is enough to
+           make the column look broken. */
+        z-index: 2;
+        /* An explicit opaque colour, not `inherit`: inheriting the row's
+           background left the pinned cells letting slivers of the scrolled
+           columns show through. The hover state is repainted below instead. */
+        background-color: var(--color-surface);
+    }
+
+    table[data-pin] > tbody > tr:hover > td:first-child,
+    table[data-pin='2'] > tbody > tr:hover > td:nth-child(2) {
+        background-color: var(--color-surface-alt);
+    }
+
+    table[data-pin] > thead > tr > th:first-child,
+    table[data-pin] > tbody > tr > td:first-child {
+        left: 0;
+    }
+
+    table[data-pin='2'] > thead > tr > th:nth-child(2),
+    table[data-pin='2'] > tbody > tr > td:nth-child(2) {
+        left: var(--pin-offset, 7.5rem);
+    }
+
+    table[data-pin] > thead > tr > th:first-child,
+    table[data-pin='2'] > thead > tr > th:nth-child(2) {
+        background-color: var(--color-surface-sunk);
+    }
+
+    /* The seam, so it is obvious that content continues to the right. A border
+       rather than a box-shadow: the shadow sat outside the cell's own box and
+       the sub-pixel column edge left it rendering as a stub. */
+    table[data-pin]:not([data-pin='2']) > thead > tr > th:first-child,
+    table[data-pin]:not([data-pin='2']) > tbody > tr > td:first-child,
+    table[data-pin='2'] > thead > tr > th:nth-child(2),
+    table[data-pin='2'] > tbody > tr > td:nth-child(2) {
+        border-right: 1px solid var(--color-line);
+    }
+}

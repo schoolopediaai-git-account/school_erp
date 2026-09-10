@@ -1,0 +1,269 @@
+/* ==========================================================================
+   Schoolopedia — page-specific blocks
+   Loaded last. Everything here builds on the tokens and components layers.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   Page banner
+   Type-only, matching the reference: eyebrow, large title with an accent
+   word, hairline divider. Never a full-bleed photo with an overlay.
+   -------------------------------------------------------------------------- */
+
+.page-banner {
+  position: relative;
+  padding-block: var(--space-15) var(--space-10);
+  background-color: var(--color-surface);
+}
+
+/* The dot sheet sits behind the banner, masked away from the left column so
+   it never sits under the heading or the lead paragraph. */
+.page-banner::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: var(--dots-light);
+  background-size: cover;
+  background-repeat: no-repeat;
+  -webkit-mask-image: linear-gradient(90deg, transparent 45%, black 100%);
+  mask-image: linear-gradient(90deg, transparent 45%, black 100%);
+  pointer-events: none;
+}
+
+.page-banner__inner {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  align-items: flex-start;
+}
+
+.page-banner__title {
+  max-width: 24ch;
+}
+
+.page-banner__title .accent {
+  color: var(--color-copper);
+}
+
+.page-banner__lead {
+  max-width: 60ch;
+  color: var(--color-ink-muted);
+}
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-ink-muted);
+}
+
+.breadcrumb a:hover {
+  color: var(--color-copper-text);
+}
+
+.breadcrumb__sep {
+  color: var(--color-line-strong);
+}
+
+.page-banner__rule {
+  height: 4px;
+  width: 100%;
+  margin-top: var(--space-5);
+  background: var(--gradient-brand);
+}
+
+/* --------------------------------------------------------------------------
+   Contact
+   -------------------------------------------------------------------------- */
+
+.contact-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: var(--space-15);
+  align-items: start;
+}
+
+.contact-aside {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  align-items: flex-start;
+}
+
+.contact-list {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  border-top: 1px solid var(--color-line);
+}
+
+.contact-list__item {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: var(--space-4);
+  padding-block: var(--space-5);
+  border-bottom: 1px solid var(--color-line);
+  align-items: start;
+}
+
+.contact-list__icon {
+  color: var(--color-copper);
+  margin-top: 2px;
+}
+
+.contact-list__label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-ink-muted);
+  display: block;
+  margin-bottom: var(--space-1);
+}
+
+.contact-list__value {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 26px;
+  color: var(--color-ink);
+  font-style: normal;
+}
+
+a.contact-list__value:hover {
+  color: var(--color-copper-text);
+}
+
+.contact-form {
+  background-color: var(--color-surface-sunk);
+  border-top: 3px solid var(--color-copper);
+  padding: var(--space-10);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-8) var(--space-6);
+}
+
+.form-grid__full {
+  grid-column: 1 / -1;
+}
+
+/* Smaller than the newsletter's single hero input — this form has six of them. */
+.contact-form .field__input {
+  font-size: 17px;
+  line-height: 26px;
+  font-weight: 400;
+}
+
+.field__input--textarea {
+  resize: vertical;
+  min-height: 96px;
+}
+
+select.field__input {
+  appearance: none;
+  background-image: none;
+  cursor: pointer;
+}
+
+.field__input[aria-invalid="true"] {
+  border-bottom-color: var(--color-error);
+}
+
+/* --------------------------------------------------------------------------
+   Topic list
+   A ticked list of capabilities. Two columns by default, one when it is
+   placed inside a narrow split.
+   -------------------------------------------------------------------------- */
+
+.topic-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4) var(--space-8);
+  width: 100%;
+}
+
+.topic-list__item {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+  color: var(--color-ink-soft);
+}
+
+.topic-list__tick {
+  color: var(--color-copper);
+  margin-top: 4px;
+}
+
+/* --------------------------------------------------------------------------
+   Responsive
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 1024px) {
+  .contact-layout {
+    gap: var(--space-10);
+  }
+}
+
+@media (max-width: 900px) {
+  .contact-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .contact-form {
+    padding: var(--space-8) var(--space-6);
+  }
+}
+
+@media (max-width: 640px) {
+  .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6);
+  }
+}
+
+@media (max-width: 640px) {
+  .topic-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Prose
+   Long-form legal pages. A single measured column — nothing else on the page
+   competes with it, so it does not need the two-column section header.
+   -------------------------------------------------------------------------- */
+
+.prose {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  align-items: flex-start;
+  max-width: 70ch;
+}
+
+.prose h2 {
+  margin-top: var(--space-6);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--color-line);
+  width: 100%;
+}
+
+.link-inline {
+  color: var(--color-copper-text);
+  border-bottom: 1px solid var(--color-line-strong);
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+
+.link-inline:hover {
+  border-bottom-color: var(--color-copper);
+}

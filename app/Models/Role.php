@@ -1,0 +1,60 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+/**
+ * Who someone is in the school (ADR-004).
+ *
+ * Not a `lookups` row on purpose: code branches on a role - the nav, the
+ * policies, the dashboard someone lands on - so a value added from Settings
+ * that the code has never heard of would be an account that can do nothing,
+ * silently.
+ */
+class Role extends Model
+{
+    protected $guarded = [];
+
+    /** Every population that signs in, not only the ones on the payroll. */
+    public const SCOPES = ['system', 'staff', 'student', 'parent'];
+
+    protected function casts(): array
+    {
+        return ['is_system' => 'boolean'];
+    }
+
+    /** @return HasMany<User, $this> */
+    public function users(): HasMany
+    {
+        return $this->hasMany(User::class);
+    }
+
+    /** @return HasMany<Staff, $this> */
+    public function staff(): HasMany
+    {
+        return $this->hasMany(Staff::class);
+    }
+
+    public function scopeOrdered(Builder $query): Builder
+    {
+        return $query->orderBy('sort_order')->orderBy('name');
+    }
+
+    /** The roles a staff member can hold: their own, plus the two admin ones. */
+    public function scopeForStaff(Builder $query): Builder
+    {
+        return $query->whereIn('scope', ['system', 'staff']);
+    }
+
+    /**
+     * Runs the school. Kept as a question the code asks, not a string it
+     * repeats in fifteen places.
+     */
+    public function isSuperAdmin(): bool
+    {
+        return $this->code === 'super_admin';
+    }
+}
