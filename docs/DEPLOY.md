@@ -30,29 +30,39 @@ Do **not** upload: `.env` (the dev one), `.env.dusk.local`, `node_modules/`,
 
 ## 2. Where the web root points
 
-Laravel serves from `public/`, never from the project root. Everything above
-`public/` — `.env` included — must sit outside what the web server will serve.
-
-The tidy arrangement on StackCP:
+This host does not give `https://insidedigit.com/schoo-erp` a document root of
+its own, so the project sits in that folder exactly as it is:
 
 ```
-/home/sites/…/public_html/
-    schoo-erp/            <- document root for the URL, this IS public/
-    school-erp-app/       <- the rest of the project, one level up and not served
+public_html/schoo-erp/        <- the whole project, artisan and all
 ```
 
-So: upload the project to `school-erp-app/`, upload the contents of its `public/`
-to `schoo-erp/`, and edit `schoo-erp/index.php` so its two `require` lines point
-one directory up:
+Two files at the project root make that work, and both are in the repository:
 
-```php
-require __DIR__.'/../school-erp-app/vendor/autoload.php';
-$app = require_once __DIR__.'/../school-erp-app/bootstrap/app.php';
-```
+- **`.htaccess`** — denies every file and folder that must never be served, maps
+  the handful of genuinely public files into `public/`, and sends everything
+  else to the front controller.
+- **`index.php`** — a copy of `public/index.php` with its paths shortened by one
+  level. Laravel works out the URL the application lives at from the script that
+  ran it, so **rewriting into `public/index.php` would make it decide the base is
+  `/schoo-erp/public`** and print that in every route, redirect, asset and signed
+  URL. Running the front controller from the folder the user actually asked for
+  is what keeps those URLs right.
 
-If the host will not let you split them, point the subfolder's document root at
-`public/` in the control panel instead. **Do not** leave the project root
-web-servable — `.env` would be downloadable.
+`public/index.php` and `public/.htaccess` stay exactly where they are and are
+never reached.
+
+**Verified, not assumed.** This arrangement was run under Apache 2.4.58 at
+`/schoo-erp`: the sign-in page rendered with its built CSS, the form posted to
+`/schoo-erp/login`, the Livewire endpoint resolved, the students, staff and
+subjects screens returned 200, and `.env`, `.env.production`, `artisan`,
+`composer.json`, `.git/config`, `PROJECT_PLAN.md`, `app/Models/Student.php`,
+`vendor/autoload.php` and `storage/logs/laravel.log` all returned 403. Nothing
+in the rendered HTML contained `/public`.
+
+**If the host will give you a document root**, point it at `public/` instead and
+delete the two root files — that arrangement is simpler and leaves nothing above
+the web root to protect.
 
 ---
 
@@ -60,7 +70,6 @@ web-servable — `.env` would be downloadable.
 
 ```bash
 php artisan migrate --force          # --force: production refuses otherwise
-php artisan storage:link
 php artisan config:cache
 php artisan route:cache
 php artisan view:cache
@@ -72,6 +81,11 @@ drop every table; the third adds ten fictional students to a real register.
 If you are restoring the database from a dump instead of migrating, import the
 dump first and then run `php artisan migrate --force` to pick up anything newer
 than the dump.
+
+`storage:link` is deliberately absent. Student photographs and staff documents
+live on the private disk and are streamed by the application after it checks the
+session and the school scope (PROJECT_PLAN.md 8.7); there is nothing for a
+public symlink to expose, and the root `.htaccess` denies `storage/` outright.
 
 `config:cache` means the server stops reading `.env` at runtime. After **any**
 change to `.env`, run `php artisan config:clear && php artisan config:cache`

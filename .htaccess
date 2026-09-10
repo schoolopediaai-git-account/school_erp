@@ -1,0 +1,138 @@
+# ---------------------------------------------------------------------------
+#  Run the app from  insidedigit.com/schoo-erp  with the project where it is.
+#
+#  WHERE THIS GOES
+#    public_html/schoo-erp/.htaccess
+#    ...next to artisan, and next to index.php. Laravel's own public/.htaccess
+#    stays where it is and is never reached.
+#
+#  THE PART THAT MATTERS
+#    The last rule hands requests to index.php IN THIS FOLDER, not to
+#    public/index.php. That is what keeps /public out of every URL the
+#    application prints - see the comment at the top of index.php.
+#
+#    The blocks before it are what makes it safe. A front-controller rule on
+#    its own reads:
+#
+#        RewriteCond %{REQUEST_FILENAME} !-f
+#        RewriteRule ^ index.php [L]
+#
+#    ...and .env is a file that exists, so !-f is false, the rule never fires,
+#    and Apache serves .env as plain text - database password and all. Same for
+#    composer.json, artisan, and storage/logs/laravel.log. Anything that routes
+#    everything through a front controller has to deny the real files first, on
+#    purpose.
+# ---------------------------------------------------------------------------
+
+Options -Indexes -MultiViews
+
+# ---------------------------------------------------------------------------
+#  1. Files that must never be served, whatever else is switched on.
+#
+#     Deliberately outside the mod_rewrite block: if mod_rewrite is missing
+#     every rule below silently does nothing, and this is the one thing that
+#     still has to hold.
+#
+#     The archive and dump patterns are not paranoia - a school_erp.zip of the
+#     whole project and a .sql of the whole database have both sat in this
+#     project's root during a deploy.
+# ---------------------------------------------------------------------------
+
+<FilesMatch "^(\.env.*|\.git.*|\.editorconfig|\.phpunit.*|artisan|composer\.(json|lock)|package(-lock)?\.json|phpunit(\.dusk)?\.xml|vite\.config\.js|.*\.md)$|\.(zip|tar|gz|sql|bak|log)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # -----------------------------------------------------------------------
+    #  2. Folders that must never be served.
+    #
+    #     403 rather than a rewrite: these have no public face at all, and a
+    #     404 would invite guessing at filenames. storage/logs is the one
+    #     people forget - a Laravel log carries stack traces, query fragments
+    #     and sometimes a parent's phone number.
+    #
+    #     .git and .claude are here rather than in the FilesMatch above, and
+    #     that is not tidiness: FilesMatch tests the file's own name, so
+    #     .git/config is a file called "config" and sails straight past a
+    #     pattern written for ".git*". The folder has to be denied as a folder.
+    # -----------------------------------------------------------------------
+    RewriteRule ^(\.git|\.claude|app|bootstrap|config|database|design|docs|node_modules|resources|routes|storage|tests|vendor)(/|$) - [F,L]
+
+    # -----------------------------------------------------------------------
+    #  3. Authorization header, for the /api/v1 requests the mobile app will
+    #     make with a Sanctum token (ADR-003). CGI drops it otherwise.
+    # -----------------------------------------------------------------------
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+    # -----------------------------------------------------------------------
+    #  4. Trailing slash off anything that is not a real folder.
+    # -----------------------------------------------------------------------
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_URI} (.+)/$
+    RewriteRule ^ %1 [L,R=301]
+
+    # -----------------------------------------------------------------------
+    #  5. The public files, served out of public/.
+    #
+    #     Listed rather than matched loosely, because a loose rule here is how
+    #     public/ becomes a second doorway into the project. This is every file
+    #     this app actually publishes: the Vite build, and the two the browser
+    #     asks for by fixed name.
+    #
+    #     Student photographs and staff documents are deliberately absent. They
+    #     live on the private disk and are streamed by the application after it
+    #     has checked the session and the school scope (PROJECT_PLAN.md 8.7) -
+    #     there is no URL for them to be served from.
+    # -----------------------------------------------------------------------
+    RewriteRule ^(build/.*|favicon\.ico|robots\.txt)$ public/$1 [L,QSA]
+
+    # -----------------------------------------------------------------------
+    #  6. Everything else to the front controller in THIS folder.
+    # -----------------------------------------------------------------------
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^ index.php [L]
+</IfModule>
+
+# ---------------------------------------------------------------------------
+#  7. Compression and caching for the built assets.
+#
+#     The Vite build puts a content hash in every filename, so a year is safe:
+#     a changed file is a different URL and can never be served stale.
+# ---------------------------------------------------------------------------
+
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/css text/plain text/xml application/javascript application/json image/svg+xml
+</IfModule>
+
+<IfModule mod_expires.c>
+    ExpiresActive On
+    ExpiresByType text/css "access plus 1 year"
+    ExpiresByType application/javascript "access plus 1 year"
+    ExpiresByType image/webp "access plus 1 month"
+    ExpiresByType image/x-icon "access plus 1 month"
+</IfModule>
+
+# ---------------------------------------------------------------------------
+#  AFTER UPLOADING, CHECK THESE FIVE. Takes a minute; skipping it is how a
+#  database password ends up on the internet.
+#
+#    insidedigit.com/schoo-erp/login             -> the sign-in page, styled
+#    insidedigit.com/schoo-erp/.env              -> Forbidden, never text
+#    insidedigit.com/schoo-erp/storage/logs/     -> Forbidden
+#    insidedigit.com/schoo-erp/vendor/           -> Forbidden
+#    insidedigit.com/schoo-erp/PROJECT_PLAN.md   -> Forbidden
+#
+#  "Styled" is the one to look at properly. An unstyled sign-in page means the
+#  build was not uploaded - public/build/ is not in git and has to be built
+#  with `npm run build` and copied up by hand.
+# ---------------------------------------------------------------------------
