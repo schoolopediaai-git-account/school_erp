@@ -14,7 +14,8 @@ A school management ERP for Indian CBSE and ICSE/ISC schools — admissions, aca
 
 ## Getting started
 
-See **[SETUP.md](SETUP.md)** — local requirements, database creation, the dev port (**8001**, not 8000), sign-in credentials, and the two known environment gaps that must be closed before schema work begins.
+Local requirements, database creation, the dev port (**8001**, not 8000) and the
+sign-in credentials are kept with the private plan, not here.
 
 ```bash
 composer install && npm install
@@ -27,15 +28,17 @@ composer dev            # http://localhost:8001
 
 | File | What it is |
 |---|---|
-| [`PROJECT_PLAN.md`](PROJECT_PLAN.md) | The *why and what* — architecture decisions (ADR-001…020), phase plan, cross-cutting rules, conventions, risks, open questions |
-| [`TASKS.md`](TASKS.md) | The *what next* — every task with an ID, points, dependencies, MVP tier, and each module's exit gate |
-| [`SETUP.md`](SETUP.md) | Local development environment |
+| [`PROJECT.md`](PROJECT.md) | What this is — the module list and the stack it is built on |
+| [`docs/DEPLOY.md`](docs/DEPLOY.md) | Deploying to the live server |
 | `docs/rules/` | Business rule specs with SME sign-off — the source of truth for fees, grading, promotion |
 | `docs/schema/` | ER diagram, table map, index plan |
 | `docs/help/` | Per-module task guides and error explanations — feeds the in-app help drawer today, and the teacher assistant later |
 | `design/reference/` | The approved design reference — the source of truth for colour **and** layout |
 
-If `PROJECT_PLAN.md` and `TASKS.md` disagree, the plan wins and the task file gets fixed.
+The architecture record (ADR-001…020) and the task-level plan are kept outside
+this repository. Code comments that cite `PROJECT_PLAN.md` by section are
+pointing at that document; the reasoning is repeated at the call site, so the
+comment still says what it needs to without it.
 
 ## Checks
 
@@ -46,4 +49,6 @@ If `PROJECT_PLAN.md` and `TASKS.md` disagree, the plan wins and the task file ge
 
 ## Status
 
-Early. The app shell, design tokens, first Blade components, sign-in and a placeholder dashboard exist so the design language can be reviewed. No domain module has been built yet — `TASKS.md` tracks all of it.
+In progress. The platform core, design system, students, staff, subjects and the
+masters beneath them are built and running; examinations, attendance, fees and
+the rest are not. `PROJECT.md` lists every module.

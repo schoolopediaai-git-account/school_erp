@@ -30,3 +30,12 @@ Thumbs.db
 *.zip
 *.tar.gz
 *.sql
+
+# Kept private. PROJECT.md is the public summary; docs/ stays in the repository.
+/PROJECT_PLAN.md
+/TASKS.md
+/SETUP.md
+
+# Deployment scratch - archives, upload staging, host-specific scripts. Built
+# from the tree, never the source of it.
+/deploy/
