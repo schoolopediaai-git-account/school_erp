@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Model;
  * One table for every controlled vocabulary in the system (ADR-017): religion,
  * category, mother tongue, blood group, nationality, gender, relationship.
  *
- * Two tiers, decided by `school_id`. NULL is the national catalogue every
+ * Two tiers, decided by `school_id`. 0 is the national catalogue every
  * school gets - the 22 scheduled languages, the reservation categories, the
  * eight blood groups. Set means this school added its own value.
  *
@@ -29,14 +29,19 @@ class Lookup extends Model
     public function scopeVisibleTo(Builder $query, ?int $schoolId): Builder
     {
         return $query
-            ->where(fn (Builder $q) => $q->whereNull('school_id')->orWhere('school_id', $schoolId))
+            ->where(fn (Builder $q) => $q->where('school_id', 0)->orWhere('school_id', $schoolId))
             ->orderBy('type')
             ->orderBy('sort_order')
             ->orderBy('name');
     }
 
+    /**
+     * 0 is the national tier, not "no school". It is a plain column with no
+     * foreign key, because the generated column that used to make NULL unique
+     * could not carry one on older MariaDB - see the migration.
+     */
     public function isNational(): bool
     {
-        return $this->school_id === null;
+        return (int) $this->school_id === 0;
     }
 }

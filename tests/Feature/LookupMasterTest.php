@@ -93,7 +93,7 @@ it('insists a code is a code', function () {
 });
 
 it('will not let a built-in value be renamed', function () {
-    $builtIn = Lookup::whereNull('school_id')->where('type', 'designation')->where('code', 'PRINCIPAL')->first();
+    $builtIn = Lookup::where('school_id', 0)->where('type', 'designation')->where('code', 'PRINCIPAL')->first();
 
     Livewire::actingAs($this->user)
         ->test(LookupMaster::class)
@@ -107,7 +107,7 @@ it('will not let a built-in value be renamed', function () {
 });
 
 it('deactivates a value instead of deleting it', function () {
-    $builtIn = Lookup::whereNull('school_id')->where('type', 'designation')->where('code', 'NTT')->first();
+    $builtIn = Lookup::where('school_id', 0)->where('type', 'designation')->where('code', 'NTT')->first();
 
     Livewire::actingAs($this->user)
         ->test(LookupMaster::class)
@@ -170,10 +170,10 @@ it('never offers to delete a built-in value', function () {
     Livewire::actingAs($this->user)
         ->test(LookupMaster::class)
         ->set('type', 'employment_type')
-        ->set('confirmingDelete', Lookup::whereNull('school_id')->where('code', 'PERMANENT')->value('id'))
+        ->set('confirmingDelete', Lookup::where('school_id', 0)->where('code', 'PERMANENT')->value('id'))
         ->call('delete');
 
-    expect(Lookup::whereNull('school_id')->where('code', 'PERMANENT')->exists())->toBeTrue();
+    expect(Lookup::where('school_id', 0)->where('code', 'PERMANENT')->exists())->toBeTrue();
 });
 
 it('counts what holds each value without a query per row', function () {
@@ -186,7 +186,7 @@ it('counts what holds each value without a query per row', function () {
         ->test(LookupMaster::class)
         ->viewData('counts');
 
-    $tgt = Lookup::whereNull('school_id')->where('type', 'designation')->where('code', 'TGT')->value('id');
+    $tgt = Lookup::where('school_id', 0)->where('type', 'designation')->where('code', 'TGT')->value('id');
 
     expect($counts[$tgt])->toBe(3);
 });

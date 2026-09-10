@@ -103,5 +103,5 @@ it('deactivates a value rather than deleting it', function () {
     });
 
     // Put it back the way it was found.
-    Lookup::whereNull('school_id')->where('code', 'NTT')->update(['is_active' => true]);
+    Lookup::where('school_id', 0)->where('code', 'NTT')->update(['is_active' => true]);
 });

@@ -26,7 +26,7 @@ return new class extends Migration
         $now = now();
 
         DB::table('lookups')->insert(array_map(
-            fn (array $row) => $row + ['school_id' => null, 'is_active' => true, 'created_at' => $now, 'updated_at' => $now],
+            fn (array $row) => $row + ['school_id' => 0, 'is_active' => true, 'created_at' => $now, 'updated_at' => $now],
             StaffCatalogue::rows(),
         ));
 
@@ -161,7 +161,7 @@ return new class extends Migration
         Schema::dropIfExists('staff');
 
         DB::table('lookups')
-            ->whereNull('school_id')
+            ->where('school_id', 0)
             ->whereIn('type', array_keys(StaffCatalogue::vocabularies()))
             ->delete();
     }

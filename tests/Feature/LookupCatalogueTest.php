@@ -28,7 +28,7 @@ it('installs the national catalogue with the schema, not with a seeder', functio
         ->and($catalogue->options('mother_tongue'))->toHaveCount(24)
         ->and($catalogue->options('religion')['HIN'])->toBe('Hindu');
 
-    expect(Lookup::whereNull('school_id')->count())->toBeGreaterThan(50);
+    expect(Lookup::where('school_id', 0)->count())->toBeGreaterThan(50);
 });
 
 it('shows a school its own additions alongside the national ones', function () {

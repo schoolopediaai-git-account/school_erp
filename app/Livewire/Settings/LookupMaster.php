@@ -147,7 +147,7 @@ class LookupMaster extends Component
                 // catalogue resolves whichever it happens to read first.
                 Rule::unique('lookups', 'code')
                     ->where(fn ($q) => $q->where('type', $this->type)
-                        ->whereIn('school_scope', array_unique([0, $schoolId ?? 0])))
+                        ->whereIn('school_id', array_unique([0, $schoolId ?? 0])))
                     ->ignore($lookup?->id),
             ],
             'form.is_active' => ['boolean'],
@@ -164,7 +164,8 @@ class LookupMaster extends Component
             $this->toast(__(':name saved.', ['name' => $lookup->name]));
         } else {
             $lookup = Lookup::create($this->form + [
-                'school_id' => $schoolId,
+                // Never 0 from here: 0 is the national tier's own value.
+                'school_id' => $schoolId ?? 0,
                 'type' => $this->type,
                 'sort_order' => (Lookup::where('type', $this->type)->max('sort_order') ?? 0) + 10,
             ]);

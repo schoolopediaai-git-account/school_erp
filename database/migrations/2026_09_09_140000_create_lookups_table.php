@@ -21,9 +21,17 @@ return new class extends Migration
         Schema::create('lookups', function (Blueprint $table) {
             $table->id();
 
-            // NULL = the national catalogue every school gets. Set = this
-            // school's own addition.
-            $table->foreignId('school_id')->nullable()->constrained()->cascadeOnDelete();
+            // 0 = the national catalogue every school gets. Anything else is
+            // that school's own addition.
+            //
+            // 0 rather than NULL, and no foreign key. Two reasons, and they are
+            // the same reason: NULL cannot be made unique (see the index below),
+            // and the generated column that used to solve that could not carry
+            // a foreign key on older MariaDB - "#138 Cannot add foreign key on
+            // the base column of stored column", which is what a school's
+            // hosting actually runs. Scope is enforced in the application
+            // anyway (ADR-012); the database was never the guard here.
+            $table->unsignedBigInteger('school_id')->default(0);
             $table->string('type', 40);
             $table->string('code', 20);
             $table->string('name', 120);
@@ -35,13 +43,13 @@ return new class extends Migration
             $table->timestamps();
 
             $table->index(['type', 'is_active', 'sort_order'], 'idx_lookups_type_active');
-        });
 
-        // MySQL has no NULLS NOT DISTINCT, so two national rows could both sit
-        // on (NULL, 'religion', 'HIN') and slip past a plain unique index. The
-        // generated column gives NULL a value the index can actually compare.
-        DB::statement('ALTER TABLE lookups ADD COLUMN school_scope BIGINT UNSIGNED AS (COALESCE(school_id, 0)) STORED');
-        DB::statement('ALTER TABLE lookups ADD UNIQUE KEY uq_lookup (school_scope, type, code)');
+            // MySQL has no NULLS NOT DISTINCT: two national rows could both
+            // sit on (NULL, 'religion', 'HIN') and slip past a unique index.
+            // With 0 standing for "national" the plain index does the job, and
+            // the schema carries no generated column for a server to object to.
+            $table->unique(['school_id', 'type', 'code'], 'uq_lookup');
+        });
 
         // The national tier is installed here, not by a seeder: production runs
         // migrations and skips seeders, and a school with no categories cannot
@@ -49,7 +57,7 @@ return new class extends Migration
         $now = now();
 
         DB::table('lookups')->insert(array_map(
-            fn (array $row) => $row + ['school_id' => null, 'is_active' => true, 'created_at' => $now, 'updated_at' => $now],
+            fn (array $row) => $row + ['school_id' => 0, 'is_active' => true, 'created_at' => $now, 'updated_at' => $now],
             NationalCatalogue::rows(),
         ));
     }

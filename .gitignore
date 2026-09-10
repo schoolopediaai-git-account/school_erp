@@ -25,3 +25,8 @@
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# Deployment archives built from this tree - not source.
+*.zip
+*.tar.gz
+*.sql
