@@ -64,6 +64,8 @@ class Abilities
     private const OFFICE = [
         ...self::TEACHER,
         'staff.view',
+        // Every student's details and their parents', in one spreadsheet.
+        'students.export',
         // Printing identity cards is the office's (M14-05).
         'students.id-cards',
         'staff.id-cards',
@@ -187,6 +189,7 @@ class Abilities
         'notices.view' => ['Read notices', 'The Notices tab on Notifications, notices on the dashboard, and on the app.'],
         'leave.apply' => ['Apply for their own leave', 'From the mobile app, for themselves only.'],
         'todo.assign' => ['Assign tasks to staff', 'On To-do: give a task to a teacher or another member of staff who is not an admin, and follow it until it is done. Needs To-do as well.'],
+        'students.export' => ['Export students to Excel', 'On Students: every detail of the students listed, with their parents, in one spreadsheet. Aadhaar is masked. Needs Students as well.'],
         'leave.approve' => ['Approve or refuse leave', 'On the Leave page and over the app. Needs Leave as well to do it on screen.'],
         'exams.view' => ['Read the exam date sheet', 'Published exams, their subjects and dates, on the mobile app.'],
         'exam.marks.all' => ['Enter marks for every class', 'On Marks entry: every subject list, not only the ones the person teaches.'],

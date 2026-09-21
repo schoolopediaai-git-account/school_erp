@@ -4,6 +4,15 @@
         :subtitle="__('The register for the current academic session.')"
     >
         <x-slot:actions>
+            {{-- Every student the filters leave, not only this page, with their
+                 parents. Only for roles given students.export. --}}
+            @can('students.export')
+                <x-button variant="ghost" wire:click="export" wire:loading.attr="disabled" wire:target="export">
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" class="h-3.5 w-3.5" aria-hidden="true"><path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M2.5 13.5h11"/></svg>
+                    <span wire:loading.remove wire:target="export">{{ __('Export to Excel') }}</span>
+                    <span wire:loading wire:target="export">{{ __('Preparing…') }}</span>
+                </x-button>
+            @endcan
             <x-button href="{{ route('students.create') }}" wire:navigate>{{ __('New admission') }}</x-button>
         </x-slot:actions>
     </x-page-header>

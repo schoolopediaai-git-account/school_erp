@@ -5,12 +5,16 @@ namespace App\Livewire;
 use App\Livewire\Concerns\InteractsWithToasts;
 use App\Models\SchoolClass;
 use App\Models\Student;
+use App\Services\StudentExportService;
 use App\Services\StudentService;
 use App\Support\Lookups\LookupCatalogue;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Student register. Thin (ADR-002): filters, an action, render().
@@ -102,17 +106,34 @@ class StudentList extends Component
         return $this->search !== '' || $this->class !== null || $this->status !== '';
     }
 
-    #[Layout('components.layouts.app')]
-    public function render()
+    /**
+     * The students on screen - every page of them, not only this one - as an
+     * Excel workbook with their parents (StudentExportService).
+     */
+    public function export(StudentExportService $export): StreamedResponse
     {
-        $students = Student::query()
-            ->with(['currentEnrollment.schoolClass', 'currentEnrollment.section', 'father', 'photo'])
+        abort_unless(Gate::allows('students.export'), 403);
+
+        return $export->download($this->filtered(), 'students-'.now()->format('Y-m-d').'.xlsx');
+    }
+
+    /** @return Builder<Student> the register as the filters leave it */
+    private function filtered(): Builder
+    {
+        return Student::query()
             ->search($this->search)
             ->when($this->status !== '', fn ($q) => $q->where('status_id', app(LookupCatalogue::class)->find('student_status', $this->status)))
             ->when($this->class, fn ($q) => $q->whereHas(
                 'currentEnrollment',
                 fn ($e) => $e->where('school_class_id', $this->class),
-            ))
+            ));
+    }
+
+    #[Layout('components.layouts.app')]
+    public function render()
+    {
+        $students = $this->filtered()
+            ->with(['currentEnrollment.schoolClass', 'currentEnrollment.section', 'father', 'photo'])
             ->orderBy('last_name')
             ->orderBy('first_name')
             ->paginate($this->perPage);
