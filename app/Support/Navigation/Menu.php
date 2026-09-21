@@ -36,6 +36,8 @@ class Menu
                 ['icon' => 'students', 'label' => __('Students'), 'route' => 'students.index', 'ready' => true, 'ability' => 'students.view',
                     // Named, or the students.* guess would claim the ID cards page too.
                     'active' => ['students.index', 'students.create', 'students.edit']],
+                // One Parent ID per family: change a parent here, not on each child.
+                ['icon' => 'parents', 'label' => __('Parents'), 'route' => 'parents.index', 'ready' => true, 'ability' => 'parents.view'],
                 ['icon' => 'register', 'label' => __('Student ID cards'), 'route' => 'students.id-cards', 'ready' => true, 'ability' => 'students.id-cards'],
                 // Classes and sections are what a school teaches, not how the
                 // software is configured - they belong next to the students who

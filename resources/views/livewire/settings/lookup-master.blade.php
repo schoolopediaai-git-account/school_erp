@@ -47,7 +47,7 @@
                             ['list' => __($label), 'count' => $values->count()],
                         ) }}
                         {{ match ($type) {
-                            'subject_kind' => __('Each kind prints as its own part of the report card — Scholastic, Co-scholastic, Life skills — with the subjects of that kind that are shown on the report card. Renaming a kind renames that part everywhere.'),
+                            'subject_kind' => __('Each category prints as its own section of the report card — Scholastic, Co-scholastic, Life skills — with the subjects in it that are shown on the report card. Renaming a category renames that section everywhere.'),
                             'subject_source', 'subject_exam_type', 'subject_result' => __('The choices on the subject form. Rename them to your school’s words or add your own — each says how it works, so marks, grades and the transfer certificate keep behaving.'),
                             default => $behaviour
                                 ? __('Records point at these, so renaming a value updates every record that holds it. Each value says how it works, so a value you add behaves like the built-in one it names.')

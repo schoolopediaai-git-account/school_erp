@@ -23,6 +23,7 @@ keywords:
   - exam term
   - room kind
   - subject kind
+  - subject category
 audience: office, principal
 ---
 
@@ -45,7 +46,7 @@ grouped by where they are used:
 | School | Boards, States |
 | Students | Admission types, Student statuses, Streams, Houses, Fee concessions, Student document types |
 | Staff | Designations, Departments, Employment types, Qualifications, Staff statuses, Staff document types |
-| Subjects | Whose subject, Examined as, Subject kinds, Result types |
+| Subjects | Whose subject, Examined as, Subject categories, Result types |
 | Exams | Exam kinds, Exam terms |
 | Timetable | Room kinds |
 | People | Genders, Categories, Religions, Mother tongues, Nationalities, Blood groups, Marital statuses, Relationships |
@@ -92,7 +93,7 @@ gets a Music room, not just any activity room.
 ## Board-only values
 
 Some built-in values come only with a board. An ICSE school also gets the
-subject kinds *Group I*, *Group II*, *Group III* and *SUPW and Community
+subject categories *Group I*, *Group II*, *Group III* and *SUPW and Community
 Service*, each its own part of the report card. A CBSE school does not see them.
 Changing the board on **Settings → School** changes which of these are offered.
 

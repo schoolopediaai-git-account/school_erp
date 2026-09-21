@@ -45,7 +45,7 @@ class SubjectMaster extends Component
     public ?int $confirmingDelete = null;
 
     /**
-     * The "Add a kind" shortcut beside Kind: a new subject kind, made without
+     * The "Add a category" shortcut beside Subject category: a new one (a subject_kind), made without
      * leaving the subject being written. Needs Settings -> Lists as well.
      */
     public bool $addingKind = false;
@@ -191,7 +191,7 @@ class SubjectMaster extends Component
         $this->addingKind = false;
         $this->form['kind_code'] = $kind->code;
         $this->updatedFormKindCode($kind->code);
-        $this->toast(__('“:name” added to Subject kinds and chosen for this subject.', ['name' => $kind->name]));
+        $this->toast(__('“:name” added to Subject categories and chosen for this subject.', ['name' => $kind->name]));
     }
 
     public function allModules(bool $on): void
@@ -358,7 +358,7 @@ class SubjectMaster extends Component
             'form.pass_percent' => 'pass marks',
             'form.source_code' => 'whose subject',
             'form.exam_type_code' => 'examined as',
-            'form.kind_code' => 'kind',
+            'form.kind_code' => 'subject category',
             'form.result_code' => 'result',
         ];
     }

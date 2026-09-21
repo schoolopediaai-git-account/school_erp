@@ -93,7 +93,7 @@ class LookupBehaviours
             // of the kind starts - the subject can still be changed after.
             'subject_kind' => [
                 'label' => __('New subjects start as'),
-                'helper' => __('Whether a new subject of this kind is marked or graded, until somebody decides otherwise. Each kind prints as its own part of the report card.'),
+                'helper' => __('Whether a new subject in this category is marked or graded, until somebody decides otherwise. Each category prints as its own section of the report card.'),
                 'options' => ['MARKS' => __('Marks'), 'GRADE' => __('Grade')],
                 'sync' => null,
             ],

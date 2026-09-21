@@ -253,18 +253,18 @@
                         <div class="flex flex-col gap-2">
                             <x-form.select
                                 name="form.kind_code"
-                                :label="__('Kind')"
+                                :label="__('Subject category')"
                                 :options="$kinds"
                                 :keyed="true"
                                 required
-                                :helper="__('Each kind prints as its own part of the report card')"
+                                :helper="__('Each category prints as its own section of the report card')"
                                 wire:model.live="form.kind_code"
                             />
 
                             @if ($canManageLists)
                                 @if ($addingKind)
                                     <div class="flex flex-col gap-5 border-l-[3px] border-l-amber bg-surface-sunk p-4" wire:key="add-kind">
-                                        <p class="t-overline text-copper-text">{{ __('New subject kind') }}</p>
+                                        <p class="t-overline text-copper-text">{{ __('New subject category') }}</p>
                                         <x-form.field
                                             name="kindForm.name"
                                             :label="__('Name')"
@@ -278,11 +278,11 @@
                                             :label="__('New subjects start as')"
                                             :options="['MARKS' => __('Marks'), 'GRADE' => __('Grade')]"
                                             required
-                                            :helper="__('The kind prints as its own part of the report card')"
+                                            :helper="__('The category prints as its own section of the report card')"
                                             wire:model="kindForm.maps_to"
                                         />
                                         <div class="flex flex-wrap gap-2">
-                                            <x-button size="sm" wire:click="addKind" wire:loading.attr="disabled" wire:target="addKind">{{ __('Add kind') }}</x-button>
+                                            <x-button size="sm" wire:click="addKind" wire:loading.attr="disabled" wire:target="addKind">{{ __('Add category') }}</x-button>
                                             <x-button size="sm" variant="ghost" wire:click="cancelKind">{{ __('Cancel') }}</x-button>
                                         </div>
                                     </div>
@@ -290,10 +290,10 @@
                                     <div class="flex flex-wrap items-center gap-x-5 gap-y-1">
                                         <button type="button" wire:click="startAddingKind" class="t-label inline-flex items-center gap-1.5 text-copper-text transition-colors hover:text-copper">
                                             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" class="h-3.5 w-3.5" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>
-                                            {{ __('Add a kind') }}
+                                            {{ __('Add a category') }}
                                         </button>
                                         <a href="{{ route('settings.lists', ['type' => 'subject_kind']) }}" wire:navigate class="t-label inline-flex items-center gap-1.5 text-ink-muted transition-colors hover:text-copper">
-                                            {{ __('Manage kinds') }}
+                                            {{ __('Manage categories') }}
                                             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" class="h-3.5 w-3.5" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" /></svg>
                                         </a>
                                     </div>

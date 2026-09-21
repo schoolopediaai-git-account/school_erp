@@ -48,6 +48,8 @@ class Abilities
     private const TEACHER = [
         ...self::BASE,
         'students.view',
+        // Their parents, kept once per family (the Parents page).
+        'parents.view',
         'timetable.view',
         'attendance.mark',
         'academics.optionals',

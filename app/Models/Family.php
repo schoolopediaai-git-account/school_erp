@@ -3,8 +3,10 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToSchool;
+use App\Support\Lookups\LookupCatalogue;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * A student's parents, as the school knows them: one Parent ID
@@ -23,6 +25,24 @@ class Family extends Model
     public function students(): HasMany
     {
         return $this->hasMany(Student::class);
+    }
+
+    /** @return HasMany<Guardian, $this> the parents and guardians, kept once here */
+    public function guardians(): HasMany
+    {
+        return $this->hasMany(Guardian::class);
+    }
+
+    /** @return HasOne<Guardian, $this> */
+    public function father(): HasOne
+    {
+        return $this->hasOne(Guardian::class)->where('relationship_id', app(LookupCatalogue::class)->id('relationship', 'FATHER'));
+    }
+
+    /** @return HasOne<Guardian, $this> */
+    public function mother(): HasOne
+    {
+        return $this->hasOne(Guardian::class)->where('relationship_id', app(LookupCatalogue::class)->id('relationship', 'MOTHER'));
     }
 
     /**

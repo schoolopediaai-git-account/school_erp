@@ -10,6 +10,7 @@
      */
     $paths = [
         'dashboard' => '<rect x="2.5" y="2.5" width="6" height="6"/><rect x="11.5" y="2.5" width="6" height="6"/><rect x="2.5" y="11.5" width="6" height="6"/><rect x="11.5" y="11.5" width="6" height="6"/>',
+        'parents' => '<circle cx="6" cy="5.5" r="2.25"/><circle cx="14" cy="5.5" r="2.25"/><circle cx="10" cy="11.25" r="1.75"/><path d="M1.75 15.5c0-2.6 1.9-4.25 4.25-4.25M18.25 15.5c0-2.6-1.9-4.25-4.25-4.25M6.75 18c0-2 1.45-3.25 3.25-3.25S13.25 16 13.25 18"/>',
         'students' => '<circle cx="10" cy="6.5" r="3.25"/><path d="M3.5 17c0-3.2 2.9-5.25 6.5-5.25S16.5 13.8 16.5 17"/>',
         'attendance' => '<rect x="2.5" y="3.5" width="15" height="14"/><path d="M2.5 7.5h15M6.5 2v3M13.5 2v3M7 12l2 2 4-4"/>',
         'timetable' => '<rect x="2.5" y="3.5" width="15" height="14"/><path d="M2.5 8h15M7.5 8v9.5M12.5 8v9.5"/>',

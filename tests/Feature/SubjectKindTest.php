@@ -62,7 +62,7 @@ it('adds a kind from the subject form and chooses it', function () {
     Livewire::actingAs($this->admin)
         ->test(SubjectMaster::class)
         ->call('startAdding')
-        ->assertSee('Add a kind')
+        ->assertSee('Add a category')
         ->assertSee(route('settings.lists', ['type' => 'subject_kind']))
         ->call('startAddingKind')
         ->assertSet('addingKind', true)
@@ -127,8 +127,8 @@ it('keeps the shortcut from somebody who cannot manage lists', function () {
     Livewire::actingAs($coordinator)
         ->test(SubjectMaster::class)
         ->call('startAdding')
-        ->assertDontSee('Add a kind')
-        ->assertDontSee('Manage kinds')
+        ->assertDontSee('Add a category')
+        ->assertDontSee('Manage categories')
         ->call('startAddingKind')
         ->assertForbidden();
 });
@@ -149,7 +149,7 @@ it('manages subject kinds on Lists, each saying how new subjects start', functio
         ->test(LookupMaster::class)
         ->set('type', 'subject_kind')
         ->assertSee('New subjects start as')
-        ->assertSee('its own part of the report card')
+        ->assertSee('its own section of the report card')
         ->assertSee('Co-scholastic')
         ->call('startAdding')
         ->set('form.name', 'Additional')

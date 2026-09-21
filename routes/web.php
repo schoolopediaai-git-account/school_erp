@@ -15,6 +15,7 @@ use App\Livewire\Exams;
 use App\Livewire\Fees;
 use App\Livewire\IdCards;
 use App\Livewire\NotificationCenter;
+use App\Livewire\ParentList;
 use App\Livewire\Reports;
 use App\Livewire\Settings;
 use App\Livewire\Settings\AcademicSessionMaster;
@@ -183,6 +184,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/students/id-cards', IdCards\StudentCards::class)->middleware('can:students.id-cards')->name('students.id-cards');
     Route::get('/students/id-cards/print', [IdCardController::class, 'students'])->middleware('can:students.id-cards')->name('students.id-cards.print');
     Route::get('/students/{student}/edit', StudentForm::class)->middleware('can:students.view')->name('students.edit');
+    // Parents, one per family: change them once for every child.
+    Route::get('/parents', ParentList::class)->middleware('can:parents.view')->name('parents.index');
 
     // Setting the school's fees up: what it charges for, when it falls due,
     // and how much for whom. Nothing is charged until the last step publishes

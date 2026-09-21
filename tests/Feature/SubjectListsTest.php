@@ -79,7 +79,7 @@ it('prints a subject in a kind the school added, starting it the way the kind sa
         ->call('startAdding')
         ->set('form.kind_code', 'ACTIVITIES')
         ->assertSet('form.result_code', 'GRADE')
-        ->assertSee('Each kind prints as its own part of the report card')
+        ->assertSee('Each category prints as its own section of the report card')
         ->set('form.code', 'ROBO')
         ->set('form.name', 'Robotics')
         ->call('save')

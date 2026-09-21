@@ -15,6 +15,8 @@ keywords:
   - marks to grade
   - grading
   - co-scholastic
+  - subject category
+  - report card section
   - elective
   - class subject
   - school's own subject
@@ -85,21 +87,22 @@ you tick it.
 **Examined as** — *theory only*, *practical only*, or *theory and practical*,
 plus any you add. Exam setup reads this to know which papers to ask marks for.
 
-**Kind** — which part of the report card the subject prints in. Kind and
-report card part are the same thing: every kind prints as its own part, with
-its name as the heading, and lists the subjects of that kind that are ticked
-for **Report card** under *Show this subject in*.
+**Subject category** — which section of the report card the subject prints
+in. Every category prints as its own section, with its name as the heading,
+and lists the subjects in it that are ticked for **Report card** under *Show
+this subject in*.
 
 - CBSE schools start with *Scholastic* and *Co-scholastic*. ICSE schools also
   get *Group I*, *Group II*, *Group III* and *SUPW and Community Service*. Add
   whatever else your report card prints, such as *Life skills* or *Additional
   subjects*.
-- Each kind says whether a new subject of that kind starts as **marks** or as a
+- Each category says whether a new subject in it starts as **marks** or as a
   **grade**. The subject can still be changed after.
-- **Add a kind**, under the field, adds a new kind without leaving the form:
-  type its name, choose marks or grade, and the new kind is picked for this
+- **Add a category**, under the field, adds a new category without leaving the
+  form: type its name, choose marks or grade, and it is picked for this
   subject.
-- **Manage kinds** opens the list.
+- **Manage categories** opens the list (Settings → Lists → Subject
+  categories).
 - These shortcuts, and the **Manage this list** links under the other choices,
   are shown only to people who can manage lists.
 

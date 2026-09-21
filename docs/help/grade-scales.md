@@ -61,9 +61,9 @@ Each row is one grade:
 
 ## Where a scale applies
 
-Tick the **subject kinds** and the **classes** it grades. Nothing ticked
+Tick the **subject categories** and the **classes** it grades. Nothing ticked
 means everywhere. When two scales could grade a subject, the more particular one
-wins: kind and class, then class, then kind, then everywhere. A subject shown as
+wins: category and class, then class, then category, then everywhere. A subject shown as
 a grade from marks only uses a marks scale.
 
 ## Versions
@@ -85,4 +85,4 @@ A scale keeps every version it has had. The version in force on an exam's
 | "Two grades start at the same percentage." | Two rows overlap | Give each its own starting percentage |
 | "Grades have been given on this version…" | It is in use | Start a new version from a date |
 | "Exams from that day have already been graded…" | The new version would take grades away from the old one | Start it after those exams |
-| Marks entry says no grade scale applies | No scale covers that subject and class | Tick its subject kind or class on a scale |
+| Marks entry says no grade scale applies | No scale covers that subject and class | Tick its subject category or class on a scale |

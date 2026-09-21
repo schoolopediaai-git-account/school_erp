@@ -95,7 +95,7 @@ class LookupMaster extends Component
                 'subject_source' => 'Whose subject',
                 'subject_exam_type' => 'Examined as',
                 // Each kind is its own part of the report card.
-                'subject_kind' => 'Subject kinds',
+                'subject_kind' => 'Subject categories',
                 'subject_result' => 'Result types',
             ],
             'Fees' => [

@@ -414,10 +414,66 @@ class StudentService
      */
     private function syncGuardians(Student $student, array $data): void
     {
-        if (! $student->family_id) {
-            return;
+        if ($student->family_id) {
+            $this->writeParents($student->family_id, $student->school_id, $student->id, $data);
         }
+    }
 
+    /**
+     * Change a family's parents - and, when sent, the home address - from the
+     * Parents page, for every child at once.
+     *
+     * A child whose emergency contact was one of these parents keeps calling
+     * the same person: their emergency name and number follow the change.
+     *
+     * @param  array<string, mixed>  $data  father_*, mother_*, permanent_*
+     */
+    public function updateFamily(Family $family, array $data, ?int $userId = null): Family
+    {
+        return DB::transaction(function () use ($family, $data, $userId) {
+            $family->loadMissing(['father', 'mother', 'students']);
+            $before = ['father' => $family->father?->only(['name', 'mobile']), 'mother' => $family->mother?->only(['name', 'mobile'])];
+
+            $this->writeParents($family->id, $family->school_id, $family->latestChild()?->id, $data);
+            $family->unsetRelation('father')->unsetRelation('mother')->load(['father', 'mother']);
+
+            $address = array_intersect_key($data, array_flip([
+                'permanent_address', 'permanent_city', 'permanent_district', 'permanent_state_code', 'permanent_pin',
+            ]));
+
+            foreach ($family->students as $child) {
+                $changes = array_map(fn ($value) => $value === '' ? null : $value, $address);
+
+                foreach ($before as $role => $old) {
+                    $now = $family->{$role};
+
+                    if ($old && $now && $child->emergency_mobile === $old['mobile'] && $child->emergency_name === $old['name']) {
+                        $changes['emergency_name'] = $now->name;
+                        $changes['emergency_mobile'] = $now->mobile;
+                    }
+                }
+
+                if ($changes !== []) {
+                    $child->update($changes + ['updated_by' => $userId]);
+                }
+            }
+
+            return $family->fresh(['father', 'mother', 'students']);
+        });
+    }
+
+    /**
+     * The family's father and mother, written once for every child in it.
+     *
+     * Only what the caller sends is written: a field left out keeps its value
+     * (the student form does not ask for Aadhaar or qualification, and must
+     * not wipe them for every child), and a parent is removed only when their
+     * name is sent empty.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function writeParents(int $familyId, int $schoolId, ?int $studentId, array $data): void
+    {
         $fields = ['mobile', 'email', 'occupation', 'organisation', 'annual_income', 'aadhaar'];
 
         foreach (['FATHER' => 'father', 'MOTHER' => 'mother'] as $relationship => $prefix) {
@@ -429,14 +485,14 @@ class StudentService
             $name = trim((string) $data["{$prefix}_name"]);
 
             if ($name === '') {
-                Guardian::query()->where(['family_id' => $student->family_id, 'relationship_id' => $relationshipId])->delete();
+                Guardian::query()->where(['family_id' => $familyId, 'relationship_id' => $relationshipId])->delete();
 
                 continue;
             }
 
             $attributes = [
                 'relationship' => $relationship,
-                'school_id' => $student->school_id,
+                'school_id' => $schoolId,
                 'name' => $name,
                 'is_primary_contact' => $relationship === 'FATHER',
             ];
@@ -452,8 +508,8 @@ class StudentService
                 $attributes['qualification_code'] = $data["{$prefix}_qualification_code"] ?: null;
             }
 
-            $guardian = Guardian::query()->firstOrNew(['family_id' => $student->family_id, 'relationship_id' => $relationshipId]);
-            $guardian->student_id ??= $student->id;
+            $guardian = Guardian::query()->firstOrNew(['family_id' => $familyId, 'relationship_id' => $relationshipId]);
+            $guardian->student_id ??= $studentId;
             $guardian->fill($attributes)->save();
         }
     }
