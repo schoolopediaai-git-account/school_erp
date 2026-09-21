@@ -170,6 +170,83 @@ class FeeCalculationService
         return Money::paise(abs($this->standing($demand, FeeLedgerEntry::PAYMENT)));
     }
 
+    /**
+     * What was given up or corrected on this line after it fell due: waivers
+     * (stored negative) and adjustments (either sign). Positive means less is
+     * owed. Without it a waived line would still read as owing.
+     */
+    public function reliefSoFar(FeeDemand $demand): float
+    {
+        return Money::paise(-(
+            $this->standing($demand, FeeLedgerEntry::WAIVER)
+            + $this->standing($demand, FeeLedgerEntry::ADJUSTMENT)
+        ));
+    }
+
+    /**
+     * Every fee assigned to a student this session - paid, open or written
+     * off - line by line, with the same figures quote() uses. What the
+     * counter shows as "fees assigned", and the dues report under Details.
+     *
+     * @return array{lines: list<array<string, mixed>>, totals: array<string, float>}
+     */
+    public function sheet(Student $student, Carbon|string|null $on = null, ?int $sessionId = null): array
+    {
+        $on = Carbon::parse($on ?? now());
+        $lines = [];
+        $totals = ['gross' => 0.0, 'concession' => 0.0, 'fine' => 0.0, 'relief' => 0.0, 'paid' => 0.0, 'balance' => 0.0];
+
+        $demands = FeeDemand::query()
+            ->where('student_id', $student->id)
+            ->where('academic_session_id', $sessionId ?? $this->context->sessionId())
+            ->where('status', '!=', FeeDemand::CANCELLED)
+            ->with(['head', 'assignment.version.structure.plan'])
+            ->orderBy('due_date')
+            ->orderBy('id')
+            ->get();
+
+        foreach ($demands as $demand) {
+            $open = $demand->status === FeeDemand::OPEN;
+            // A closed line keeps what was posted; an open one is worked out
+            // to today, as the counter would charge it.
+            $concession = $open ? max($this->postedConcession($demand), $this->entitledConcession($demand, $on)) : $this->postedConcession($demand);
+            $fine = $open ? max($this->postedFine($demand), $this->dueFine($demand, $on)) : $this->postedFine($demand);
+            $paid = $this->paidSoFar($demand);
+            $relief = $this->reliefSoFar($demand);
+            $balance = max(0.0, Money::paise((float) $demand->gross_amount + $fine - $concession - $paid - $relief));
+
+            $line = [
+                'demand' => $demand,
+                'head' => $demand->head?->name,
+                'instalment' => $demand->instalment_seq,
+                'due_date' => $demand->due_date,
+                'days_overdue' => $balance > 0.004 ? $demand->daysOverdue($on) : 0,
+                'gross' => (float) $demand->gross_amount,
+                'concession' => $concession,
+                'fine' => $fine,
+                'relief' => $relief,
+                'paid' => $paid,
+                'balance' => $balance,
+                'status' => match (true) {
+                    $demand->status === FeeDemand::WRITTEN_OFF => 'WRITTEN_OFF',
+                    $demand->status === FeeDemand::CARRIED => 'CARRIED',
+                    $balance <= 0.004 => 'PAID',
+                    $paid > 0.004 || $relief > 0.004 => 'PART_PAID',
+                    $demand->daysOverdue($on) > 0 => 'OVERDUE',
+                    default => 'DUE',
+                },
+            ];
+
+            $lines[] = $line;
+
+            foreach (array_keys($totals) as $key) {
+                $totals[$key] = Money::paise($totals[$key] + $line[$key]);
+            }
+        }
+
+        return ['lines' => $lines, 'totals' => $totals];
+    }
+
     // -------------------------------------------------------------- refresh
 
     /**
@@ -247,8 +324,10 @@ class FeeCalculationService
             $concession = max($this->postedConcession($demand), $this->entitledConcession($demand, $on));
             $fine = max($this->postedFine($demand), $this->dueFine($demand, $on));
             $paid = $this->paidSoFar($demand);
+            // Waivers and corrections count too, or a waived line reads as owed.
+            $relief = $this->reliefSoFar($demand);
 
-            $balance = Money::paise((float) $demand->gross_amount + $fine - $concession - $paid);
+            $balance = Money::paise((float) $demand->gross_amount + $fine - $concession - $paid - $relief);
 
             if ($balance <= 0.004) {
                 continue;
@@ -265,6 +344,7 @@ class FeeCalculationService
                 'gross' => (float) $demand->gross_amount,
                 'concession' => $concession,
                 'fine' => $fine,
+                'relief' => $relief,
                 'paid' => $paid,
                 'balance' => $balance,
             ];

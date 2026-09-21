@@ -5,13 +5,16 @@ use App\Models\AcademicSession;
 use App\Models\ActivityLog;
 use App\Models\Enrollment;
 use App\Models\FeeHead;
+use App\Models\FeeLedgerEntry;
 use App\Models\FeePlan;
 use App\Models\FeeReceipt;
 use App\Models\Role;
 use App\Models\School;
 use App\Models\SchoolClass;
+use App\Models\Section;
 use App\Models\Student;
 use App\Models\User;
+use App\Services\FeeCalculationService;
 use App\Services\FeeLedgerService;
 use App\Services\FeeStructureService;
 use App\Support\Context\SchoolContext;
@@ -147,7 +150,7 @@ it('refuses a payment of nothing', function () {
 
 it('asks for a reference number only when the mode needs one', function () {
     Livewire::test(CollectFees::class)
-        ->call('choose', $this->student->id)
+        ->call('collectFor', $this->student->id)
         ->set('modeCode', 'CASH')
         ->assertDontSee('Reference number')
         ->set('modeCode', 'CHEQUE')
@@ -202,4 +205,158 @@ it('writes the amount in words the way a receipt does', function () {
     expect(Money::words(11374))->toBe('Rupees Eleven Thousand Three Hundred Seventy Four only');
     expect(Money::words(1234567))->toBe('Rupees Twelve Lakh Thirty Four Thousand Five Hundred Sixty Seven only');
     expect(Money::words(500.50))->toBe('Rupees Five Hundred and Fifty Paise only');
+});
+
+it('lists a class, and a section of it, without anything typed', function () {
+    $a = Section::create(['school_id' => $this->school->id, 'name' => 'A']);
+    $b = Section::create(['school_id' => $this->school->id, 'name' => 'B']);
+    $this->five->sections()->attach([$a->id => ['school_id' => $this->school->id, 'is_active' => true], $b->id => ['school_id' => $this->school->id, 'is_active' => true]]);
+    Enrollment::where('student_id', $this->student->id)->update(['section_id' => $a->id]);
+
+    $other = Student::factory()->create(['school_id' => $this->school->id, 'first_name' => 'Kabir', 'last_name' => 'Rao', 'category_code' => 'GEN']);
+    Enrollment::create([
+        'school_id' => $this->school->id, 'academic_session_id' => $this->session->id,
+        'student_id' => $other->id, 'school_class_id' => $this->five->id, 'section_id' => $b->id, 'status' => 'ACTIVE',
+    ]);
+
+    Livewire::test(CollectFees::class)
+        ->assertDontSee('Yashvi')
+        ->set('class', $this->five->id)
+        ->assertSee('Yashvi Lalwani')
+        ->assertSee('Kabir Rao')
+        ->set('section', $b->id)
+        ->assertDontSee('Yashvi Lalwani')
+        ->assertSee('Kabir Rao')
+        // The search still narrows within the class.
+        ->set('section', null)
+        ->set('search', 'Yash')
+        ->assertSee('Yashvi Lalwani')
+        ->assertDontSee('Kabir Rao')
+        ->call('clearFilters')
+        ->assertSet('class', null)
+        ->assertSet('search', '');
+});
+
+// ------------------------------------------------------------ the side panel
+
+it('opens the side panel on Collect, filled with everything outstanding', function () {
+    $owed = app(FeeCalculationService::class)->quote($this->student, now()->toDateString())['total'];
+
+    $page = Livewire::test(CollectFees::class)
+        ->set('search', 'Yash')
+        ->call('collectFor', $this->student->id)
+        ->assertSet('studentId', $this->student->id)
+        ->assertSet('panel', 'collect')
+        ->assertSet('amount', (string) $owed)
+        ->assertSee('Take the payment')
+        // Every fee assigned is listed under the form.
+        ->assertSee('Fees assigned')
+        ->assertSee('Tuition')
+        ->set('amount', '5000')
+        ->call('collect')
+        ->assertHasNoErrors();
+
+    $receipt = FeeReceipt::sole();
+
+    expect((float) $receipt->total_amount)->toBe(5000.0)
+        ->and($receipt->student_id)->toBe($this->student->id);
+
+    // The panel shows the receipt; the list is still behind it.
+    $page->assertSee($receipt->receipt_no)
+        ->assertSee('Print receipt')
+        ->call('clearStudent')
+        ->assertSet('studentId', null)
+        ->assertSet('search', 'Yash')
+        ->assertSee('Yashvi Lalwani');
+});
+
+it('opens the assigned fees and dues as a report on Details', function () {
+    Livewire::test(CollectFees::class)
+        ->set('search', 'Yash')
+        ->call('choose', $this->student->id)
+        ->assertSet('panel', 'details')
+        ->assertSee('Assigned fees and dues')
+        ->assertSee('Waived')
+        ->assertSee('Balance')
+        ->assertDontSee('Take the payment')
+        // One click to taking the money.
+        ->call('showPanel', 'collect')
+        ->assertSee('Take the payment')
+        ->call('clearStudent')
+        ->assertDontSee('Assigned fees and dues')
+        ->assertSee('Yashvi Lalwani');
+});
+
+it('lists a paid instalment as paid, not only what is still owed', function () {
+    $line = app(FeeCalculationService::class)->quote($this->student, '2026-04-20')['lines'][0];
+
+    Livewire::test(CollectFees::class)
+        ->set('payDate', '2026-04-20')
+        ->call('collectFor', $this->student->id)
+        ->set('amount', (string) $line['balance'])
+        ->call('collect')
+        ->assertHasNoErrors();
+
+    $sheet = app(FeeCalculationService::class)->sheet($this->student, '2026-04-20');
+
+    expect(collect($sheet['lines'])->pluck('status')->all())->toContain('PAID')
+        ->and($sheet['totals']['paid'])->toBe((float) $line['balance']);
+});
+
+// --------------------------------------------------------------- waive off
+
+it('waives part of the balance with a reason, and takes the rest', function () {
+    $owed = app(FeeCalculationService::class)->quote($this->student, now()->toDateString())['total'];
+
+    $page = Livewire::test(CollectFees::class)
+        ->call('collectFor', $this->student->id)
+        ->assertSee('Waive off')
+        ->set('waive', '1000')
+        // The amount follows the waiver.
+        ->assertSet('amount', (string) ($owed - 1000))
+        ->call('collect')
+        ->assertHasErrors('waiveReason')
+        ->set('waiveReason', 'Sibling hardship, principal approved')
+        ->call('collect')
+        ->assertHasNoErrors();
+
+    $receipt = FeeReceipt::sole();
+
+    expect((float) $receipt->total_amount)->toBe((float) ($owed - 1000))
+        ->and(app(FeeLedgerService::class)->balanceOf($this->student))->toBe(0.0)
+        // Signed like every entry that reduces what is owed.
+        ->and((float) FeeLedgerEntry::where('type', FeeLedgerEntry::WAIVER)->sum('amount'))->toBe(-1000.0);
+
+    $page->assertSee($receipt->receipt_no);
+});
+
+it('waives the whole balance with nothing to pay, and issues no receipt', function () {
+    $owed = app(FeeCalculationService::class)->quote($this->student, now()->toDateString())['total'];
+
+    Livewire::test(CollectFees::class)
+        ->call('collectFor', $this->student->id)
+        ->set('waive', (string) $owed)
+        ->assertSet('amount', '0')
+        ->set('waiveReason', 'Written off by the management')
+        ->call('collect')
+        ->assertHasNoErrors();
+
+    expect(FeeReceipt::count())->toBe(0)
+        ->and(app(FeeLedgerService::class)->balanceOf($this->student))->toBe(0.0);
+});
+
+it('refuses to waive more than is owed, and changes nothing', function () {
+    $owed = app(FeeCalculationService::class)->quote($this->student, now()->toDateString())['total'];
+    $before = app(FeeLedgerService::class)->balanceOf($this->student);
+
+    Livewire::test(CollectFees::class)
+        ->call('collectFor', $this->student->id)
+        ->set('waive', (string) ($owed + 500))
+        ->set('amount', '0')
+        ->set('waiveReason', 'Too much')
+        ->call('collect')
+        ->assertHasErrors('waive');
+
+    // Rolled back whole: not even the late fee it worked out was written.
+    expect(app(FeeLedgerService::class)->balanceOf($this->student))->toBe($before);
 });

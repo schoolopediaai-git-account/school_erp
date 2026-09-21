@@ -155,6 +155,60 @@ class FeeCollectionService
     }
 
     /**
+     * Give up part of what a student owes, at the counter, with a reason.
+     *
+     * Spread exactly the way a payment would be (FeeCalculationService::
+     * allocate) - oldest instalment first, the fine before the fee - so a
+     * waiver and the payment after it never pull against each other. Each
+     * share is a waiver entry on its bill line: reasoned, and reversible like
+     * any other entry. More than is owed is refused, not held.
+     *
+     * @return float what was waived
+     */
+    public function waiveOff(Student $student, float $amount, string $reason, Carbon|string|null $on = null): float
+    {
+        $amount = Money::paise($amount);
+        $on = Carbon::parse($on ?? now());
+        $session = $this->context->session();
+
+        if ($amount <= 0.004) {
+            throw DomainRefusal::forField('waive', 'Waive a figure above nothing.');
+        }
+
+        if (trim($reason) === '') {
+            throw DomainRefusal::forField('waiveReason', 'Say why this is being waived.');
+        }
+
+        if ($session === null) {
+            throw new DomainRefusal('Pick an academic session before waiving fees.');
+        }
+
+        return DB::transaction(function () use ($student, $amount, $reason, $on, $session) {
+            $this->calculator->refresh($student, $on, $session->id);
+            $plan = $this->calculator->allocate($student, $amount, $on, $session->id);
+
+            if ($plan['unallocated'] > 0.004) {
+                throw DomainRefusal::forField('waive', sprintf(
+                    'That is %s more than is owed. Waive no more than the balance.',
+                    Money::rupees($plan['unallocated']),
+                ));
+            }
+
+            foreach ($plan['allocations'] as $allocation) {
+                $this->ledger->waive($allocation['demand'], $allocation['amount'], $reason, $on);
+            }
+
+            $this->activity->log(
+                'fee.waived',
+                sprintf('Waived %s for %s at the counter — %s', Money::rupees($amount), $student->fullName(), $reason),
+                $student,
+            );
+
+            return $amount;
+        });
+    }
+
+    /**
      * Cancel a receipt and unwind what it paid (M08-11).
      *
      * The receipt keeps its number and stays in the series; every payment it

@@ -33,9 +33,16 @@ export default function searchableSelect(config = {}) {
             const select = this.$refs.native
 
             const readOptions = () => {
-                this.options = Array.from(select?.options ?? [])
+                const all = Array.from(select?.options ?? [])
+
+                this.options = all
                     .filter((option) => option.value !== '')
                     .map((option) => ({ value: option.value, label: option.text }))
+
+                // The empty option carries the placeholder, and the server can
+                // change it ("Pick a class first" -> "All sections").
+                const empty = all.find((option) => option.value === '')
+                if (empty) this.placeholder = empty.text
             }
 
             readOptions()
