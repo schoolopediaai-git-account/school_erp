@@ -45,8 +45,9 @@ class StudentService
             ]);
 
             $this->syncEnrollment($student, $data);
-            $this->syncGuardians($student, $data);
+            // Family first: the parents belong to it, not to the child.
             $this->syncSiblings($student, $data);
+            $this->syncGuardians($student->refresh(), $data);
 
             return $student->fresh(['currentEnrollment', 'guardians']);
         });
@@ -61,21 +62,23 @@ class StudentService
             $student->update($this->studentAttributes($data) + ['updated_by' => $userId]);
 
             $this->syncEnrollment($student, $data);
-            $this->syncGuardians($student, $data);
+            // Family first: the parents belong to it, not to the child.
             $this->syncSiblings($student, $data);
+            $this->syncGuardians($student->refresh(), $data);
 
             return $student->fresh(['currentEnrollment', 'guardians']);
         });
     }
 
     /**
-     * Students who may be this child's brother or sister: those whose father,
-     * mother or emergency contact has this mobile number, or - for anything
-     * shorter than a mobile number - whose name or admission number matches.
+     * Parents who may already have a child here: the families of students
+     * whose father, mother or emergency contact has this mobile number, or -
+     * for anything shorter than a mobile number - whose name, admission number
+     * or Parent ID matches. One result per family, with every child in it.
      *
-     * @return Collection<int, Student>
+     * @return Collection<int, Family>
      */
-    public function findSiblings(string $term, ?int $exceptId = null): Collection
+    public function findFamilies(string $term): Collection
     {
         $term = trim($term);
         $digits = (string) preg_replace('/\D/', '', $term);
@@ -88,24 +91,38 @@ class StudentService
                 ->whereHas('guardians', fn ($g) => $g->where('mobile', $mobile))
                 ->orWhere('emergency_mobile', $mobile));
         } elseif (mb_strlen($term) >= 3) {
-            $query = Student::query()->search($term);
+            $query = Student::query()->where(fn ($q) => $q
+                ->search($term)
+                ->orWhereHas('family', fn ($f) => $f->where('code', $term)));
         } else {
             return collect();
         }
 
-        return $query
-            ->when($exceptId, fn ($q) => $q->whereKeyNot($exceptId))
-            ->with(['currentEnrollment.schoolClass', 'currentEnrollment.section', 'father', 'mother', 'familyMembers'])
-            ->orderBy('first_name')
+        $familyIds = $query->whereNotNull('family_id')->limit(50)->pluck('family_id')->unique();
+
+        return Family::query()
+            ->whereKey($familyIds)
+            ->with(['students' => fn ($q) => $q->with(['currentEnrollment.schoolClass', 'currentEnrollment.section', 'father', 'mother'])->orderBy('id')])
+            ->orderBy('id')
             ->limit(10)
             ->get();
     }
 
     /**
-     * What a brother or sister already on the register brings to a new
-     * admission, in the form's own keys: both parents and the home address.
-     * The emergency contact comes too - it is the same household.
+     * What a family already on the register brings to a new admission, in
+     * the form's own keys: both parents and the home address, from the child
+     * admitted last. The emergency contact comes too - it is the same household.
      *
+     * @return array<string, string|null>
+     */
+    public function detailsFromFamily(Family $family): array
+    {
+        $child = $family->latestChild();
+
+        return $child ? $this->detailsFromSibling($child) : [];
+    }
+
+    /**
      * @return array<string, string|null>
      */
     public function detailsFromSibling(Student $sibling): array
@@ -131,10 +148,11 @@ class StudentService
     }
 
     /**
-     * Make these students this child's brothers and sisters - exactly these:
-     * anyone who was in the family and is not in the list is no longer linked.
-     * Linking to a child who already has siblings brings that whole family in,
-     * so a household is only ever one family.
+     * Make these students this child's brothers and sisters - exactly these -
+     * under one Parent ID. The family kept is the oldest one involved, so a
+     * Parent ID the office already knows does not change when a younger child
+     * joins. Anyone who was in the family and is left off the list gets a
+     * family of their own again.
      *
      * @param  array<int, int|string>  $siblingIds
      */
@@ -151,33 +169,77 @@ class StudentService
         }
 
         DB::transaction(function () use ($student, $siblings) {
-            $touched = $siblings->pluck('family_id')->push($student->family_id)->filter()->unique()->values();
             $members = $siblings->pluck('id')->push($student->id);
+            $touched = $siblings->pluck('family_id')->push($student->family_id)->filter()->unique()->values();
 
             if ($siblings->isNotEmpty()) {
-                $familyId = $student->family_id
-                    ?? $siblings->pluck('family_id')->filter()->first()
-                    ?? Family::create(['school_id' => $student->school_id])->id;
-
-                Student::query()->whereKey($members)->update(['family_id' => $familyId]);
-                $touched->push($familyId);
+                $familyId = $touched->min() ?? $this->newFamily($student->school_id)->id;
+            } elseif ($student->family_id && ! Student::query()->where('family_id', $student->family_id)->whereKeyNot($student->id)->exists()) {
+                // On their own already: their Parent ID stays.
+                $familyId = $student->family_id;
             } else {
-                Student::query()->whereKey($student->id)->update(['family_id' => null]);
+                // Leaving a family on their own: the parents go with them, as
+                // a copy the new family now keeps for itself.
+                $familyId = $this->newFamily($student->school_id)->id;
+                $this->copyGuardians($student->family_id, $familyId);
             }
 
-            // Whoever was in one of these families and was left off the list.
-            Student::query()->whereIn('family_id', $touched)->whereKeyNot($members)->update(['family_id' => null]);
+            Student::query()->whereKey($members)->update(['family_id' => $familyId]);
 
-            // A family of one is not a family. Deleting it clears the last
-            // child's link too (nullOnDelete).
-            foreach ($touched->unique() as $familyId) {
-                if (Student::query()->where('family_id', $familyId)->count() < 2) {
-                    Family::query()->whereKey($familyId)->delete();
+            // Whoever was in this child's family and was left off the list is
+            // on their own again, under a Parent ID of their own, with a copy
+            // of the parents. A child who leaves their family on their own (no
+            // siblings sent) is the one who moves: the brothers and sisters
+            // keep the Parent ID they had.
+            if ($siblings->isNotEmpty()) {
+                Student::query()->whereIn('family_id', $touched)->whereKeyNot($members)->get(['id', 'family_id'])
+                    ->each(function (Student $left) use ($student) {
+                        $newId = $this->newFamily($student->school_id)->id;
+                        $this->copyGuardians($left->family_id, $newId);
+                        Student::query()->whereKey($left->id)->update(['family_id' => $newId]);
+                    });
+            }
+
+            // A family nobody belongs to any more. scope-exempt: a removed
+            // student still holds their family, so they are counted too.
+            foreach ($touched->push($familyId)->unique() as $id) {
+                if (! DB::table('students')->where('family_id', $id)->exists()) {
+                    Family::query()->whereKey($id)->delete();
                 }
             }
 
             $student->refresh();
         });
+    }
+
+    /** The parents of one family, copied to another that has none of its own. */
+    private function copyGuardians(?int $fromFamilyId, int $toFamilyId): void
+    {
+        if (! $fromFamilyId) {
+            return;
+        }
+
+        Guardian::query()->where('family_id', $fromFamilyId)->get()
+            ->each(fn (Guardian $guardian) => $guardian->replicate()->fill(['family_id' => $toFamilyId])->save());
+    }
+
+    /**
+     * A new family with the next Parent ID: the school's prefix, PAR and a
+     * running number - SPH-PAR-00001. Taken under a lock inside the caller's
+     * transaction, like the admission number.
+     */
+    public function newFamily(int $schoolId): Family
+    {
+        $last = Family::query()
+            ->where('code', 'regexp', '^([A-Za-z0-9]+-)?'.School::PARENT_CODE_MARK.'-[0-9]+$')
+            ->selectRaw("MAX(CAST(SUBSTRING_INDEX(code, '-', -1) AS UNSIGNED)) AS last_number")
+            ->lockForUpdate()
+            ->value('last_number');
+
+        return Family::create([
+            'school_id' => $schoolId,
+            'code' => School::parentCodeFor($this->context->school()?->admission_prefix, ((int) $last) + 1),
+        ]);
     }
 
     /**
@@ -322,8 +384,9 @@ class StudentService
     }
 
     /**
-     * Only when the caller says who the siblings are: an update that does not
-     * mention them leaves the family alone.
+     * When the caller says who the siblings are, exactly those; otherwise the
+     * family is left alone - except that a child with no Parent ID yet gets
+     * one of their own.
      *
      * @param  array<string, mixed>  $data
      */
@@ -331,37 +394,67 @@ class StudentService
     {
         if (array_key_exists('sibling_ids', $data)) {
             $this->linkSiblings($student, (array) $data['sibling_ids']);
+        } elseif (! $student->family_id) {
+            // Every child has a Parent ID, even the first of a family.
+            $student->update(['family_id' => $this->newFamily($student->school_id)->id]);
         }
     }
 
-    /** @param array<string, mixed> $data */
+    /**
+     * The family's father and mother, from the form. They are the family's -
+     * every brother and sister reads the same two rows - so what is typed here
+     * is what all of them show.
+     *
+     * Only what the caller sends is written: a field left out keeps its value
+     * (the form does not ask for Aadhaar or qualification, and must not wipe
+     * them for every child), and a parent is removed only when their name is
+     * sent empty.
+     *
+     * @param  array<string, mixed>  $data
+     */
     private function syncGuardians(Student $student, array $data): void
     {
+        if (! $student->family_id) {
+            return;
+        }
+
+        $fields = ['mobile', 'email', 'occupation', 'organisation', 'annual_income', 'aadhaar'];
+
         foreach (['FATHER' => 'father', 'MOTHER' => 'mother'] as $relationship => $prefix) {
-            $name = trim((string) ($data["{$prefix}_name"] ?? ''));
+            if (! array_key_exists("{$prefix}_name", $data)) {
+                continue;
+            }
+
+            $relationshipId = app(LookupCatalogue::class)->id('relationship', $relationship);
+            $name = trim((string) $data["{$prefix}_name"]);
 
             if ($name === '') {
-                $student->guardians()->where('relationship_id', app(LookupCatalogue::class)->id('relationship', $relationship))->delete();
+                Guardian::query()->where(['family_id' => $student->family_id, 'relationship_id' => $relationshipId])->delete();
 
                 continue;
             }
 
-            Guardian::updateOrCreate(
-                ['student_id' => $student->id, 'relationship_id' => app(LookupCatalogue::class)->id('relationship', $relationship)],
-                [
-                    'relationship' => $relationship,
-                    'school_id' => $student->school_id,
-                    'name' => $name,
-                    'mobile' => $data["{$prefix}_mobile"] ?? null,
-                    'email' => $data["{$prefix}_email"] ?? null,
-                    'qualification_code' => ($data["{$prefix}_qualification_code"] ?? null) ?: null,
-                    'occupation' => $data["{$prefix}_occupation"] ?? null,
-                    'organisation' => $data["{$prefix}_organisation"] ?? null,
-                    'annual_income' => $data["{$prefix}_annual_income"] ?? null,
-                    'aadhaar' => $data["{$prefix}_aadhaar"] ?? null,
-                    'is_primary_contact' => $relationship === 'FATHER',
-                ],
-            );
+            $attributes = [
+                'relationship' => $relationship,
+                'school_id' => $student->school_id,
+                'name' => $name,
+                'is_primary_contact' => $relationship === 'FATHER',
+            ];
+
+            foreach ($fields as $field) {
+                if (array_key_exists("{$prefix}_{$field}", $data)) {
+                    $value = $data["{$prefix}_{$field}"];
+                    $attributes[$field] = $value === '' ? null : $value;
+                }
+            }
+
+            if (array_key_exists("{$prefix}_qualification_code", $data)) {
+                $attributes['qualification_code'] = $data["{$prefix}_qualification_code"] ?: null;
+            }
+
+            $guardian = Guardian::query()->firstOrNew(['family_id' => $student->family_id, 'relationship_id' => $relationshipId]);
+            $guardian->student_id ??= $student->id;
+            $guardian->fill($attributes)->save();
         }
     }
 }

@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * Where a grade scale applies: a report card part (a lookup), a class, both,
+ * Where a grade scale applies: a subject kind - which is a report card part - (a lookup), a class, both,
  * or - with neither - everywhere a more particular scale does not.
  */
 class GradeScaleUse extends Model

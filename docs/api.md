@@ -115,9 +115,10 @@ Every one needs the ability in brackets.
 
 Lists are paginated: `data`, `links`, `meta`.
 
-`GET /students/{id}` also carries `siblings`: brothers and sisters on the
-register, linked at admission — `[{id, admission_no, name, class, section}]`,
-empty when there are none. The list does not carry it.
+`GET /students/{id}` also carries `parent_id` — the Parent ID brothers and
+sisters share, e.g. `SPH-PAR-00001` — and `siblings`: the other children
+under it, `[{id, admission_no, name, class, section}]`, empty when there are
+none. The list carries neither.
 
 **Aadhaar is never sent in full** — `aadhaar_masked` gives the last four
 digits, as the screens do.

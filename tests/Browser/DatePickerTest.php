@@ -29,10 +29,28 @@ it('opens the calendar and shows month and year dropdowns', function () {
             ->waitForText('Student details')
             ->click('button[aria-label="Open calendar"]')
             ->waitFor('[role="dialog"]')
-            ->assertPresent('select[aria-label="Month"]')
-            ->assertPresent('select[aria-label="Year"]')
+            ->assertPresent('button[aria-label="Month"]')
+            ->assertPresent('button[aria-label="Year"]')
             ->assertPresent('button[aria-label="Previous month"]')
             ->screenshot('date-picker-open');
+    });
+});
+
+it('finds a year and a month by typing', function () {
+    $this->browse(function (Browser $browser) {
+        signedIn($browser->resize(1280, 1000))
+            ->visit('/students/create?step=2')
+            ->waitForText('Student details')
+            ->click('button[aria-label="Open calendar"]')
+            ->waitFor('[role="dialog"]')
+            ->click('button[aria-label="Year"]')
+            ->waitFor('input[aria-label="Search options"]')
+            ->keys('[x-ref="pickSearch"]', '2014', '{enter}')
+            ->assertSeeIn('button[aria-label="Year"]', '2014')
+            ->click('button[aria-label="Month"]')
+            ->keys('[x-ref="pickSearch"]', 'aug', '{enter}')
+            ->assertSeeIn('button[aria-label="Month"]', 'August')
+            ->screenshot('date-picker-searched');
     });
 });
 

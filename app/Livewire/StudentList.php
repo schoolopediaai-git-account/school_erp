@@ -126,7 +126,7 @@ class StudentList extends Component
             // removed record just leaves the panel closed.
             'viewing' => $this->viewingId
                 ? Student::with([
-                    'currentEnrollment.schoolClass', 'currentEnrollment.section', 'guardians', 'documents', 'photo',
+                    'currentEnrollment.schoolClass', 'currentEnrollment.section', 'guardians', 'documents', 'photo', 'family',
                     'familyMembers.currentEnrollment.schoolClass', 'familyMembers.currentEnrollment.section', 'familyMembers.photo',
                 ])
                     ->find($this->viewingId)

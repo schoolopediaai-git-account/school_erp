@@ -32,9 +32,13 @@ export default function searchableSelect(config = {}) {
         init() {
             const select = this.$refs.native
 
-            this.options = Array.from(select?.options ?? [])
-                .filter((option) => option.value !== '')
-                .map((option) => ({ value: option.value, label: option.text }))
+            const readOptions = () => {
+                this.options = Array.from(select?.options ?? [])
+                    .filter((option) => option.value !== '')
+                    .map((option) => ({ value: option.value, label: option.text }))
+            }
+
+            readOptions()
 
             // Livewire hydrates wire:model inputs after Alpine has run init(),
             // so reading once here shows a blank control over a record that has
@@ -53,6 +57,19 @@ export default function searchableSelect(config = {}) {
             window.Livewire?.hook?.('morphed', sync)
 
             select?.addEventListener('change', sync)
+
+            // The list itself can change under us: picking a class sends back
+            // that class's sections, and Livewire morphs new <option>s into the
+            // native select. Reading them only once in init() left the visible
+            // list empty (or showing the previous class's sections).
+            if (select) {
+                const observer = new MutationObserver(() => {
+                    readOptions()
+                    sync()
+                })
+
+                observer.observe(select, { childList: true, subtree: true, characterData: true, attributes: true })
+            }
         },
 
         get showSearch() {

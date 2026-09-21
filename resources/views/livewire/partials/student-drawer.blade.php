@@ -104,6 +104,12 @@
     </x-drawer.section>
 
     <x-drawer.section :title="__('Parents and guardians')" cols="1">
+        @if ($student->family?->code)
+            <p class="text-sm text-ink-soft">
+                <span class="t-overline text-ink-muted">{{ __('Parent ID') }}</span>
+                <span class="t-num pl-2 font-medium text-ink">{{ $student->family->code }}</span>
+            </p>
+        @endif
         @forelse ($student->guardians->sortBy(fn ($g) => ['FATHER' => 0, 'MOTHER' => 1][$g->relationship] ?? 2) as $guardian)
             <div class="flex flex-col gap-1 border-l-[3px] border-l-line bg-surface-alt px-4 py-3">
                 <p class="flex flex-wrap items-center gap-2">

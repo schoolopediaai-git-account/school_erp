@@ -30,7 +30,7 @@ class Subject extends Model
 
     /*
      * The choices on the subject form are lists the school manages (Settings ->
-     * Lists -> Subjects): whose subject, examined as, kind, report card part,
+     * Lists -> Subjects): whose subject, examined as, kind (its report card part),
      * result type. A school renames them and adds its own; every value says
      * which of the behaviours below it has (lookups.maps_to), and the subject
      * keeps that behaviour in the column the code branches on - `source`,
@@ -63,8 +63,9 @@ class Subject extends Model
     public const SOURCES = ['BOARD', 'SCHOOL'];
 
     /**
-     * What a report card part says about a new subject in it: marked or
-     * graded. The parts themselves are the school's (report_card_part).
+     * What a subject kind says about a new subject of that kind: marked or
+     * graded. The kinds themselves are the school's (subject_kind), and each
+     * one is its own part of the report card.
      */
     public const PART_RESULTS = ['MARKS', 'GRADE'];
 
@@ -88,9 +89,10 @@ class Subject extends Model
     }
 
     /**
-     * The school's value for each choice. `kind_code` is its word for the
-     * subject - Language, Additional; `category` is the code of the report card
-     * part that kind prints in, copied from the kind on save.
+     * The school's value for each choice. `kind_code` is its kind - Scholastic,
+     * Language, Life skills - and a kind is its own part of the report card;
+     * `category` carries the same code, for everything that groups by part
+     * (see booted()).
      *
      * @return array<string, array{0: string, 1: string}>
      */
@@ -108,17 +110,44 @@ class Subject extends Model
     public static function lookupBehaviourColumns(): array
     {
         return [
-            'kind_code' => 'category',
             'source_code' => 'source',
             'exam_type_code' => 'type',
             'result_code' => 'result_as',
         ];
     }
 
-    /** The report card part it prints in, as the school names it. */
+    /**
+     * Kind and part are one: `category` is always the kind's code. A caller
+     * that names only the part (`category` => 'CO_SCHOLASTIC', as seeders and
+     * older code do) gets the kind of that code; one that names neither gets
+     * the first marked kind.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (Subject $subject) {
+            $catalogue = app(LookupCatalogue::class);
+            $kind = $subject->kind_code;
+
+            if ($kind === null || ($subject->isDirty('category') && ! $subject->isDirty('kind_id'))) {
+                $kind = $subject->getAttributes()['category'] ?? null;
+                $kind = $kind && $catalogue->find('subject_kind', $kind) ? $kind : null;
+                $kind ??= $subject->kind_code ?? $catalogue->firstMappedTo('subject_kind', 'MARKS');
+
+                if ($kind !== null) {
+                    $subject->kind_code = $kind;
+                }
+            }
+
+            if ($kind !== null) {
+                $subject->setAttribute('category', $kind);
+            }
+        });
+    }
+
+    /** The part of the report card it prints in: its kind, as the school names it. */
     public function partLabel(): ?string
     {
-        return app(LookupCatalogue::class)->labelFor('report_card_part', $this->category);
+        return app(LookupCatalogue::class)->labelFor('subject_kind', $this->category);
     }
 
     /**

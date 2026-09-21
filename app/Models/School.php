@@ -101,10 +101,24 @@ class School extends Model
     /** What marks a staff code apart from an admission number: SPH-MEM-00001. */
     public const STAFF_CODE_MARK = 'MEM';
 
+    /** What marks a Parent ID - a family: SPH-PAR-00001. */
+    public const PARENT_CODE_MARK = 'PAR';
+
     /** A staff code under this prefix: SPH-MEM-00001, or MEM-00001 with none. */
     public static function staffCodeFor(?string $prefix, int $sequence): string
     {
-        $code = self::STAFF_CODE_MARK.'-'.str_pad((string) $sequence, self::ADMISSION_DIGITS, '0', STR_PAD_LEFT);
+        return self::codeFor(self::STAFF_CODE_MARK, $prefix, $sequence);
+    }
+
+    /** A Parent ID under this prefix: SPH-PAR-00001, or PAR-00001 with none. */
+    public static function parentCodeFor(?string $prefix, int $sequence): string
+    {
+        return self::codeFor(self::PARENT_CODE_MARK, $prefix, $sequence);
+    }
+
+    private static function codeFor(string $mark, ?string $prefix, int $sequence): string
+    {
+        $code = $mark.'-'.str_pad((string) $sequence, self::ADMISSION_DIGITS, '0', STR_PAD_LEFT);
 
         return $prefix ? "{$prefix}-{$code}" : $code;
     }

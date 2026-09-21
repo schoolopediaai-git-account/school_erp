@@ -74,7 +74,7 @@ it('applies a template where it is usually used', function () {
     $scale = $this->scales->createFromTemplate('cbse-scholastic-8');
     $use = $scale->uses->sole();
 
-    expect($use->report_card_part_id)->toBe(app(LookupCatalogue::class)->id('report_card_part', 'SCHOLASTIC'))
+    expect($use->report_card_part_id)->toBe(app(LookupCatalogue::class)->id('subject_kind', 'SCHOLASTIC'))
         ->and($use->school_class_id)->toBe($this->six->id);
 });
 
@@ -92,7 +92,7 @@ it('picks the most particular scale for a subject, and a marks scale for marks s
 
     // A direct scale can never turn marks into a grade.
     $this->scales->setUses($coScholastic, [], []);
-    $this->scales->setUses($general, [app(LookupCatalogue::class)->id('report_card_part', 'CO_SCHOLASTIC')], []);
+    $this->scales->setUses($general, [app(LookupCatalogue::class)->id('subject_kind', 'CO_SCHOLASTIC')], []);
     expect($this->scales->scaleFor($maths, $this->one))->toBeNull();
 
     // Switched off, it grades nothing.

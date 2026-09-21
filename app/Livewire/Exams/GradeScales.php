@@ -20,7 +20,7 @@ use Livewire\Component;
  *
  * The school's scales, each with its dated versions and where it applies.
  * Start one from a template or from nothing, set its bands, and say which
- * report card parts and classes it grades. A version somebody has been graded
+ * subject kinds (report card parts) and classes it grades. A version somebody has been graded
  * on is read-only; changing it is a new version from a date.
  *
  * Thin by ADR-002: every rule is GradeScaleService's.
@@ -288,8 +288,8 @@ class GradeScales extends Component
             'selected' => $selected,
             'version' => $selected?->versions->firstWhere('id', $this->versionId),
             'templates' => GradeScaleTemplates::ordered($this->board()),
-            'partIds' => collect(app(LookupCatalogue::class)->options('report_card_part'))
-                ->mapWithKeys(fn ($label, $code) => [app(LookupCatalogue::class)->find('report_card_part', $code) => $label])->all(),
+            'partIds' => collect(app(LookupCatalogue::class)->options('subject_kind'))
+                ->mapWithKeys(fn ($label, $code) => [app(LookupCatalogue::class)->find('subject_kind', $code) => $label])->all(),
             'classes' => SchoolClass::query()->ordered()->get(),
             'kinds' => [GradeScale::MARKS => __('Marks are turned into a grade'), GradeScale::DIRECT => __('The grade is given directly')],
             'confirming' => $this->confirmingDelete ? $all->firstWhere('id', $this->confirmingDelete) : null,

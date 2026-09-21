@@ -120,10 +120,15 @@ class Student extends Model
         );
     }
 
-    /** @return HasMany<Guardian, $this> */
+    /**
+     * The parents and guardians - the family's, shared with every brother and
+     * sister, so a change made on one child's record is on all of them.
+     *
+     * @return HasMany<Guardian, $this>
+     */
     public function guardians(): HasMany
     {
-        return $this->hasMany(Guardian::class);
+        return $this->hasMany(Guardian::class, 'family_id', 'family_id');
     }
 
     /** @return BelongsTo<Family, $this> */
@@ -159,16 +164,16 @@ class Student extends Model
         return $this->hasMany(FeeConcessionGrant::class);
     }
 
-    /** @return HasOne<Guardian, $this> */
+    /** @return HasOne<Guardian, $this> the family's father */
     public function father(): HasOne
     {
-        return $this->hasOne(Guardian::class)->where('relationship_id', app(LookupCatalogue::class)->id('relationship', 'FATHER'));
+        return $this->hasOne(Guardian::class, 'family_id', 'family_id')->where('relationship_id', app(LookupCatalogue::class)->id('relationship', 'FATHER'));
     }
 
-    /** @return HasOne<Guardian, $this> */
+    /** @return HasOne<Guardian, $this> the family's mother */
     public function mother(): HasOne
     {
-        return $this->hasOne(Guardian::class)->where('relationship_id', app(LookupCatalogue::class)->id('relationship', 'MOTHER'));
+        return $this->hasOne(Guardian::class, 'family_id', 'family_id')->where('relationship_id', app(LookupCatalogue::class)->id('relationship', 'MOTHER'));
     }
 
     /** @return HasMany<StudentDocument, $this> */

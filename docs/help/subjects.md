@@ -85,19 +85,21 @@ you tick it.
 **Examined as** — *theory only*, *practical only*, or *theory and practical*,
 plus any you add. Exam setup reads this to know which papers to ask marks for.
 
-**Kind** — your school's word for the subject, for example *Language* or *Life
-skills*. Every kind belongs to one **report card part**, and the subject prints
-in that part.
+**Kind** — which part of the report card the subject prints in. Kind and
+report card part are the same thing: every kind prints as its own part, with
+its name as the heading, and lists the subjects of that kind that are ticked
+for **Report card** under *Show this subject in*.
 
-- **Report card parts** are a list too. CBSE schools start with *Scholastic*
-  and *Co-scholastic*. ICSE schools also get *Group I*, *Group II*, *Group III*
-  and *SUPW and Community Service*. A private school adds whatever its report
-  card prints, such as *Activities* or *Additional subjects*. Each part says
-  whether a new subject in it starts as **marks** or as a **grade**.
-- If you move a kind to another part, every subject of that kind moves with it.
+- CBSE schools start with *Scholastic* and *Co-scholastic*. ICSE schools also
+  get *Group I*, *Group II*, *Group III* and *SUPW and Community Service*. Add
+  whatever else your report card prints, such as *Life skills* or *Additional
+  subjects*.
+- Each kind says whether a new subject of that kind starts as **marks** or as a
+  **grade**. The subject can still be changed after.
 - **Add a kind**, under the field, adds a new kind without leaving the form:
-  type its name, choose its part, and the new kind is picked for this subject.
-- **Manage kinds** and **Report card parts** open those lists.
+  type its name, choose marks or grade, and the new kind is picked for this
+  subject.
+- **Manage kinds** opens the list.
 - These shortcuts, and the **Manage this list** links under the other choices,
   are shown only to people who can manage lists.
 

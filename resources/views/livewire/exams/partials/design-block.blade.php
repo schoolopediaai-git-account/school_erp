@@ -30,7 +30,7 @@
 
         @case('marks')
             <x-form.field name="{{ $key }}.title" wire:model.live.debounce.600ms="{{ $key }}.title" :label="__('Heading')"
-                :helper="__('Leave empty to use the report card part — Scholastic.')" />
+                :helper="__('Leave empty to use the subject kind's name — Scholastic.')" />
             <x-form.checkbox name="{{ $key }}.out_of" wire:model.live="{{ $key }}.out_of" :label="__('Show what each mark is out of — 32/40')" />
             <div class="flex flex-col gap-2">
                 <p class="t-overline text-ink-muted">{{ __('Columns') }}</p>
@@ -41,7 +41,7 @@
 
         @case('coscholastic')
             <x-form.field name="{{ $key }}.title" wire:model.live.debounce.600ms="{{ $key }}.title" :label="__('Heading')"
-                :helper="__('Leave empty to use the report card part — Co-scholastic.')" />
+                :helper="__('Leave empty to use the subject kind's name — Co-scholastic.')" />
             <div class="flex flex-col gap-2">
                 <p class="t-overline text-ink-muted">{{ __('Columns') }}</p>
                 @include('livewire.exams.partials.design-list', ['i' => $i, 'list' => 'columns', 'chosen' => $block['columns'], 'labels' => $coLabels])

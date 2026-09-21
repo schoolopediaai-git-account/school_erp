@@ -5,6 +5,7 @@ use App\Livewire\StudentForm;
 use App\Livewire\StudentList;
 use App\Models\AcademicSession;
 use App\Models\Family;
+use App\Models\Guardian;
 use App\Models\School;
 use App\Models\SchoolClass;
 use App\Models\Section;
@@ -76,14 +77,21 @@ it('keeps a guest out of the register and the form', function () {
 });
 
 it('admits a student with an enrolment and guardians in one go', function () {
-    Livewire::actingAs($this->user)
+    $form = Livewire::actingAs($this->user)
         ->test(StudentForm::class)
         ->set('form', validStudent())
         ->call('save')
-        ->assertHasNoErrors()
-        ->assertRedirect(route('students.index'));
+        ->assertHasNoErrors();
 
     $student = Student::firstOrFail();
+
+    // Straight on to the new record's Documents step, to upload them.
+    $form->assertRedirect(route('students.edit', [$student, 'step' => 7]));
+
+    Livewire::actingAs($this->user)
+        ->withQueryParams(['step' => 7])
+        ->test(StudentForm::class, ['student' => $student])
+        ->assertSee('Upload document');
 
     expect($student->fullName())->toBe('Aarav Sharma')
         ->and($student->admission_no)->toMatch('/^\d{5}$/')
@@ -394,27 +402,58 @@ function admittedSibling(array $overrides = []): Student
     return app(StudentService::class)->admit(validStudent($overrides), test()->user->id);
 }
 
-it('finds a brother or sister by the parent\'s mobile number, however it is typed', function () {
-    $elder = admittedSibling();
+it('gives every admission a Parent ID, under the school\'s prefix', function () {
+    $this->school->update(['admission_prefix' => 'SPH']);
+    app(SchoolContext::class)->forget();
+
+    $first = admittedSibling(['first_name' => 'One']);
+    $other = admittedSibling(['first_name' => 'Other', 'father_mobile' => '9999900000']);
+
+    expect($first->family->code)->toBe('SPH-PAR-00001')
+        ->and($other->family->code)->toBe('SPH-PAR-00002');
+});
+
+it('finds parents by their mobile number, however it is typed - one result per family', function () {
+    $elder = admittedSibling(['first_name' => 'Elder']);
+    admittedSibling(['first_name' => 'Younger', 'sibling_ids' => [$elder->id]]);
     admittedSibling(['first_name' => 'Other', 'father_mobile' => '9999900000', 'emergency_mobile' => '9999900000', 'emergency_name' => 'Rakesh Sharma']);
 
     $service = app(StudentService::class);
+    $found = $service->findFamilies('+91 98100 12345');
 
-    expect($service->findSiblings('+91 98100 12345')->pluck('id')->all())->toBe([$elder->id])
-        ->and($service->findSiblings('9810012345', $elder->id))->toBeEmpty()
-        ->and($service->findSiblings('98'))->toBeEmpty();
+    expect($found)->toHaveCount(1)
+        ->and($found->first()->id)->toBe($elder->family_id)
+        ->and($found->first()->students->pluck('first_name')->all())->toBe(['Elder', 'Younger'])
+        ->and($service->findFamilies($elder->family->code)->pluck('id')->all())->toBe([$elder->family_id])
+        ->and($service->findFamilies('98'))->toBeEmpty();
 });
 
-it('links a new admission to a sibling and copies the parents and address', function () {
-    $elder = admittedSibling(['first_name' => 'Kabir', 'father_email' => 'rakesh@example.com']);
+it('shows the parent, not each child, in the search', function () {
+    $elder = admittedSibling(['first_name' => 'Kabir']);
+    admittedSibling(['first_name' => 'Meera', 'sibling_ids' => [$elder->id]]);
 
     Livewire::actingAs($this->user)
         ->test(StudentForm::class)
         ->set('step', 3)
         ->set('siblingSearch', '9810012345')
         ->call('searchSiblings')
+        ->assertSee('Parent ID')
+        ->assertSee($elder->fresh()->family->code)
+        ->assertSee('Rakesh Sharma')
+        ->assertSee('Sunita Sharma')
         ->assertSee('Kabir Sharma')
-        ->call('linkSibling', $elder->id)
+        ->assertSee('Meera Sharma')
+        ->assertSeeHtml('linkFamily('.$elder->family_id.')');
+});
+
+it('links a new admission to a parent and copies the parents and address', function () {
+    $elder = admittedSibling(['first_name' => 'Kabir', 'father_email' => 'rakesh@example.com']);
+    $parentId = $elder->family_id;
+
+    Livewire::actingAs($this->user)
+        ->test(StudentForm::class)
+        ->set('step', 3)
+        ->call('linkFamily', $parentId)
         ->assertSet('form.father_name', 'Rakesh Sharma')
         ->assertSet('form.father_email', 'rakesh@example.com')
         ->assertSet('form.mother_name', 'Sunita Sharma')
@@ -435,8 +474,10 @@ it('links a new admission to a sibling and copies the parents and address', func
 
     $younger = Student::where('first_name', 'Meera')->firstOrFail();
 
-    expect($younger->family_id)->not->toBeNull()
-        ->and($younger->family_id)->toBe($elder->fresh()->family_id)
+    // The elder child's Parent ID is kept; no second one is made.
+    expect($younger->family_id)->toBe($parentId)
+        ->and($elder->fresh()->family_id)->toBe($parentId)
+        ->and(Family::count())->toBe(1)
         ->and($younger->father->mobile)->toBe('9810012345')
         ->and($younger->permanent_city)->toBe('New Delhi')
         ->and($elder->fresh()->siblings()->pluck('id')->all())->toBe([$younger->id]);
@@ -448,32 +489,31 @@ it('never overwrites what the clerk already typed when linking', function () {
     Livewire::actingAs($this->user)
         ->test(StudentForm::class)
         ->set('form.permanent_address', 'New flat, 2nd floor')
-        ->call('linkSibling', $elder->id)
+        ->call('linkFamily', $elder->family_id)
         ->assertSet('form.permanent_address', 'New flat, 2nd floor')
         ->assertSet('form.permanent_city', 'New Delhi');
 });
 
-it('brings the whole family in when linking to a child who already has siblings', function () {
+it('brings every child of the parent in when linking', function () {
     $service = app(StudentService::class);
     $first = admittedSibling(['first_name' => 'One']);
     $second = admittedSibling(['first_name' => 'Two', 'sibling_ids' => [$first->id]]);
 
     Livewire::actingAs($this->user)
         ->test(StudentForm::class)
-        ->call('linkSibling', $second->id)
+        ->call('linkFamily', $second->family_id)
         ->assertSet('form.sibling_ids', fn ($ids) => collect($ids)->sort()->values()->all() === collect([$first->id, $second->id])->sort()->values()->all());
 
     $third = $service->admit(validStudent(['first_name' => 'Three', 'sibling_ids' => [$second->id, $first->id]]), $this->user->id);
 
-    expect(Student::whereNotNull('family_id')->distinct()->pluck('family_id'))->toHaveCount(1)
+    expect(Student::distinct()->pluck('family_id'))->toHaveCount(1)
         ->and($third->siblings()->pluck('first_name')->sort()->values()->all())->toBe(['One', 'Two']);
 });
 
-it('unlinks a sibling on edit and dissolves a family of one', function () {
+it('unlinks a sibling on edit: the one unlinked gets a Parent ID of their own', function () {
     $elder = admittedSibling(['first_name' => 'Elder']);
     $younger = admittedSibling(['first_name' => 'Younger', 'sibling_ids' => [$elder->id]]);
-
-    expect($younger->family_id)->not->toBeNull();
+    $shared = $younger->family_id;
 
     Livewire::actingAs($this->user)
         ->test(StudentForm::class, ['student' => $younger])
@@ -482,9 +522,19 @@ it('unlinks a sibling on edit and dissolves a family of one', function () {
         ->call('save')
         ->assertHasNoErrors();
 
-    expect($younger->fresh()->family_id)->toBeNull()
-        ->and($elder->fresh()->family_id)->toBeNull()
-        ->and(Family::count())->toBe(0);
+    // The one unlinked moves to a Parent ID of their own; the elder keeps
+    // the one the office already knows.
+    expect($elder->fresh()->family_id)->toBe($shared)
+        ->and($younger->fresh()->family_id)->not->toBeNull()->not->toBe($shared)
+        ->and(Family::count())->toBe(2);
+
+    // The same from the other side: a child who leaves on their own goes,
+    // the rest stay.
+    $third = admittedSibling(['first_name' => 'Third', 'sibling_ids' => [$elder->id]]);
+    app(StudentService::class)->update($third, validStudent(['first_name' => 'Third', 'sibling_ids' => []]), $this->user->id);
+
+    expect($elder->fresh()->family_id)->toBe($shared)
+        ->and($third->fresh()->family_id)->not->toBe($shared);
 });
 
 it('leaves the family alone when an update does not mention siblings', function () {
@@ -496,20 +546,22 @@ it('leaves the family alone when an update does not mention siblings', function 
     expect($younger->fresh()->family_id)->toBe($elder->fresh()->family_id)->not->toBeNull();
 });
 
-it('shows brothers and sisters on the student panel, and opens theirs', function () {
+it('shows the Parent ID and brothers and sisters on the student panel', function () {
     $elder = admittedSibling(['first_name' => 'Kabir']);
     $younger = admittedSibling(['first_name' => 'Meera', 'sibling_ids' => [$elder->id]]);
 
     Livewire::actingAs($this->user)
         ->test(StudentList::class)
         ->call('view', $younger->id)
+        ->assertSee('Parent ID')
+        ->assertSee($younger->family->code)
         ->assertSee('Brothers and sisters')
         ->assertSee('Kabir Sharma')
         ->call('view', $elder->id)
         ->assertSee('Meera Sharma');
 });
 
-it('lists siblings on the student API record', function () {
+it('lists the Parent ID and siblings on the student API record', function () {
     $elder = admittedSibling(['first_name' => 'Kabir']);
     $younger = admittedSibling(['first_name' => 'Meera', 'sibling_ids' => [$elder->id]]);
 
@@ -517,6 +569,7 @@ it('lists siblings on the student API record', function () {
 
     $this->getJson("/api/v1/students/{$younger->id}")
         ->assertOk()
+        ->assertJsonPath('data.parent_id', $younger->family->code)
         ->assertJsonPath('data.siblings.0.id', $elder->id)
         ->assertJsonPath('data.siblings.0.name', 'Kabir Sharma');
 });
@@ -564,4 +617,104 @@ it('sets the prefix on School details, in capitals, and refuses a symbol', funct
         ->assertHasErrors('form.admission_prefix');
 
     expect($this->school->fresh()->admission_prefix)->toBe('SPH');
+});
+
+it('offers the chosen class\'s sections, and clears one the new class does not run', function () {
+    $b = Section::create(['school_id' => $this->school->id, 'name' => 'B']);
+    $this->class2->sections()->attach($b->id, ['school_id' => $this->school->id, 'is_active' => true]);
+
+    Livewire::actingAs($this->user)
+        ->test(StudentForm::class)
+        ->set('form.school_class_id', $this->class2->id)
+        ->assertSeeHtml('<option')
+        ->assertSee('B')
+        ->set('form.section_id', $b->id)
+        // Class VI runs A only: B cannot follow the student there.
+        ->set('form.school_class_id', $this->class->id)
+        ->assertSet('form.section_id', null)
+        ->set('form.section_id', $this->section->id)
+        // A runs in both classes, so it stays.
+        ->set('form.school_class_id', $this->class2->id)
+        ->assertSet('form.section_id', $this->section->id);
+});
+
+// ---------------------------------------------------------------- drafts
+
+it('takes back a browser draft of the form, and only the form', function () {
+    Livewire::actingAs($this->user)
+        ->test(StudentForm::class)
+        ->call('restoreDraft', [
+            'first_name' => 'Aarav',
+            'father_name' => 'Rakesh Sharma',
+            'school_class_id' => $this->class->id,
+            'sibling_ids' => ['7', 'x', 9],
+            // Not a field on the form: never set from a draft.
+            'admission_no' => 'HACK-1',
+            'school_id' => 999,
+        ], [1, 2, 99])
+        ->assertSet('form.first_name', 'Aarav')
+        ->assertSet('form.father_name', 'Rakesh Sharma')
+        ->assertSet('form.school_class_id', $this->class->id)
+        ->assertSet('form.sibling_ids', [7, 9])
+        ->assertSet('form.admission_no', null)
+        ->assertSet('form.school_id', null)
+        // Steps the draft said were done are checked, not believed: step 1
+        // still lacks nothing required, step 2 does, and 99 does not exist.
+        ->assertSet('passed', fn ($passed) => ! in_array(2, $passed, true) && ! in_array(99, $passed, true))
+        ->assertDispatched('toast');
+});
+
+it('keeps the draft on the form page, and drops it anywhere else', function () {
+    $view = file_get_contents(resource_path('views/livewire/student-form.blade.php'));
+    $app = file_get_contents(resource_path('js/app.js'));
+
+    expect($view)->toContain('x-data="formDraft"')
+        ->and($app)->toContain('forgetOtherDrafts();')
+        ->and($app)->toContain("addEventListener('livewire:navigated', forgetOtherDrafts)");
+});
+
+// ------------------------------------------------------ parents, once each
+
+it('keeps the parents once per family, however many children', function () {
+    $first = admittedSibling(['first_name' => 'One']);
+    $second = admittedSibling(['first_name' => 'Two', 'sibling_ids' => [$first->id]]);
+    admittedSibling(['first_name' => 'Three', 'sibling_ids' => [$first->id, $second->id]]);
+
+    expect(Guardian::count())->toBe(2)
+        ->and(Guardian::pluck('family_id')->unique()->all())->toBe([$first->fresh()->family_id]);
+});
+
+it('changes a parent for every brother and sister from any one record', function () {
+    $elder = admittedSibling(['first_name' => 'Elder']);
+    $younger = admittedSibling(['first_name' => 'Younger', 'sibling_ids' => [$elder->id]]);
+
+    app(StudentService::class)->update($younger, validStudent([
+        'first_name' => 'Younger', 'sibling_ids' => [$elder->id], 'father_mobile' => '9876500000',
+    ]), $this->user->id);
+
+    expect($elder->fresh()->father->mobile)->toBe('9876500000')
+        ->and($younger->fresh()->father->mobile)->toBe('9876500000')
+        ->and(Guardian::count())->toBe(2);
+});
+
+it('does not wipe what the form never asks for', function () {
+    $student = admittedSibling();
+    $student->father->update(['aadhaar' => '123412341234']);
+
+    app(StudentService::class)->update($student, validStudent(), $this->user->id);
+
+    expect($student->fresh()->father->aadhaar)->toBe('123412341234');
+});
+
+it('gives a child who leaves the family a copy of the parents', function () {
+    $elder = admittedSibling(['first_name' => 'Elder']);
+    $younger = admittedSibling(['first_name' => 'Younger', 'sibling_ids' => [$elder->id]]);
+
+    // Leaves without a word about the parents: they still have them.
+    app(StudentService::class)->linkSiblings($younger, []);
+
+    expect($younger->fresh()->family_id)->not->toBe($elder->fresh()->family_id)
+        ->and($younger->fresh()->father?->name)->toBe('Rakesh Sharma')
+        ->and($elder->fresh()->father?->name)->toBe('Rakesh Sharma')
+        ->and(Guardian::count())->toBe(4);
 });

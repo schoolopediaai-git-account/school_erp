@@ -4,10 +4,16 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToSchool;
 use App\Models\Concerns\HasLookups;
+use App\Services\StudentService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/**
+ * A parent or guardian - kept once per family (the Parent ID), and read by
+ * every child in it. `student_id` is only the child they were first recorded
+ * through.
+ */
 class Guardian extends Model
 {
     use BelongsToSchool, HasFactory, HasLookups;
@@ -28,6 +34,28 @@ class Guardian extends Model
         ];
     }
 
+    /**
+     * A guardian recorded the old way - against a child, with no family - is
+     * put in that child's family, making one if the child has none yet
+     * (seeders and imports that write guardians directly).
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (Guardian $guardian) {
+            if ($guardian->family_id || ! $guardian->student_id) {
+                return;
+            }
+
+            $student = Student::query()->find($guardian->student_id);
+
+            if ($student && ! $student->family_id) {
+                $student->forceFill(['family_id' => app(StudentService::class)->newFamily($student->school_id)->id])->saveQuietly();
+            }
+
+            $guardian->family_id = $student?->family_id;
+        });
+    }
+
     protected function casts(): array
     {
         return [
@@ -36,7 +64,13 @@ class Guardian extends Model
         ];
     }
 
-    /** @return BelongsTo<Student, $this> */
+    /** @return BelongsTo<Family, $this> */
+    public function family(): BelongsTo
+    {
+        return $this->belongsTo(Family::class);
+    }
+
+    /** @return BelongsTo<Student, $this> the child they were first recorded through */
     public function student(): BelongsTo
     {
         return $this->belongsTo(Student::class);

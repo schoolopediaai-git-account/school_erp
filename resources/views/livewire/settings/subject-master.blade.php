@@ -247,9 +247,9 @@
                             </a>
                         @endif
                         {{-- Kind is a list the school manages (Settings → Lists →
-                             Subject kinds). Each kind says which part of the
-                             report card it prints in; the shortcut below adds one
-                             without leaving this form. --}}
+                             Subject kinds). Each kind is its own part of the
+                             report card; the shortcut below adds one without
+                             leaving this form. --}}
                         <div class="flex flex-col gap-2">
                             <x-form.select
                                 name="form.kind_code"
@@ -257,9 +257,7 @@
                                 :options="$kinds"
                                 :keyed="true"
                                 required
-                                :helper="$kindPart
-                                    ? __('Prints in the :part part of the report card', ['part' => mb_strtolower($kindPart)])
-                                    : __('Which part of the report card it prints in')"
+                                :helper="__('Each kind prints as its own part of the report card')"
                                 wire:model.live="form.kind_code"
                             />
 
@@ -277,10 +275,10 @@
                                         />
                                         <x-form.radio-group
                                             name="kindForm.maps_to"
-                                            :label="__('Report card part')"
-                                            :options="$parts"
+                                            :label="__('New subjects start as')"
+                                            :options="['MARKS' => __('Marks'), 'GRADE' => __('Grade')]"
                                             required
-                                            :helper="__('Parts are a list too — add your own under Settings → Lists → Report card parts')"
+                                            :helper="__('The kind prints as its own part of the report card')"
                                             wire:model="kindForm.maps_to"
                                         />
                                         <div class="flex flex-wrap gap-2">
@@ -296,10 +294,6 @@
                                         </button>
                                         <a href="{{ route('settings.lists', ['type' => 'subject_kind']) }}" wire:navigate class="t-label inline-flex items-center gap-1.5 text-ink-muted transition-colors hover:text-copper">
                                             {{ __('Manage kinds') }}
-                                            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" class="h-3.5 w-3.5" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" /></svg>
-                                        </a>
-                                        <a href="{{ route('settings.lists', ['type' => 'report_card_part']) }}" wire:navigate class="t-label inline-flex items-center gap-1.5 text-ink-muted transition-colors hover:text-copper">
-                                            {{ __('Report card parts') }}
                                             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" class="h-3.5 w-3.5" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" /></svg>
                                         </a>
                                     </div>

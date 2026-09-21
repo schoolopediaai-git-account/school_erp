@@ -45,7 +45,7 @@ class StudentController extends Controller
     public function show(Student $student): JsonResource
     {
         return new StudentResource($student->load([
-            'currentEnrollment.schoolClass', 'currentEnrollment.section',
+            'currentEnrollment.schoolClass', 'currentEnrollment.section', 'family',
             'familyMembers.currentEnrollment.schoolClass', 'familyMembers.currentEnrollment.section',
         ]));
     }

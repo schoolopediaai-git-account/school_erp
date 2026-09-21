@@ -166,6 +166,31 @@ class AcademicStructureService
     }
 
     /**
+     * The subject's kind: the one asked for, else the kind named like the
+     * part asked for (`category`), else what it has, else the first kind a
+     * new subject is marked in.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function subjectKind(array $data, ?Subject $subject): string
+    {
+        $catalogue = app(LookupCatalogue::class);
+        $asked = trim((string) ($data['kind_code'] ?? '')) ?: trim((string) ($data['category'] ?? ''));
+
+        if ($asked !== '') {
+            if ($catalogue->find('subject_kind', $asked) === null) {
+                throw DomainRefusal::forField('kind_code', __('That choice is not on the list. Pick another, or add it under Settings → Lists.'));
+            }
+
+            return $asked;
+        }
+
+        return $subject?->kind_code
+            ?? $catalogue->firstMappedTo('subject_kind', 'MARKS')
+            ?? 'SCHOLASTIC';
+    }
+
+    /**
      * Save a subject: what it is, how it is examined, where it shows, and the
      * percentage it takes to pass.
      *
@@ -183,9 +208,10 @@ class AcademicStructureService
 
             [$sourceCode, $source] = $this->listChoice('subject_source', $data, 'source_code', 'source', $subject, 'BOARD');
             [$typeCode, $type] = $this->listChoice('subject_exam_type', $data, 'exam_type_code', 'type', $subject, 'THEORY');
-            // A kind's behaviour is the report card part it prints in.
-            [$kind, $category] = $this->listChoice('subject_kind', $data, 'kind_code', 'category', $subject,
-                $catalogue->firstMappedTo('report_card_part', 'MARKS') ?? 'SCHOLASTIC');
+            // A kind is its own part of the report card, so its code is also
+            // the part (`category`). Older callers name only the part.
+            $kind = $this->subjectKind($data, $subject);
+            $category = $kind;
 
             $attributes = [
                 'code' => strtoupper(trim($data['code'])),
@@ -211,7 +237,7 @@ class AcademicStructureService
             // existing subject's alone; a new one starts the way its report
             // card part says - graded in a co-scholastic part, marked otherwise.
             $result = $this->listChoice('subject_result', $data, 'result_code', 'result_as', $subject,
-                $catalogue->mapsTo('report_card_part', $category) ?? 'MARKS');
+                $catalogue->mapsTo('subject_kind', $kind) ?? 'MARKS');
 
             if ($result) {
                 [$attributes['result_code'], $attributes['result_as']] = $result;

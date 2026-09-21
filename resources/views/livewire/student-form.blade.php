@@ -1,6 +1,9 @@
 @php $key = $this->currentKey(); @endphp
 
-<div class="flex flex-col gap-10">
+{{-- formDraft keeps what is typed in this tab until the page is left or the
+     student is saved, so a reload does not lose an admission half done. --}}
+<div class="flex flex-col gap-10" x-data="formDraft">
+
     <x-page-header
         :title="$this->isEditing() ? __('Edit student') : __('New admission')"
         :subtitle="$this->isEditing()
@@ -142,12 +145,13 @@
                     @if ($key === 'parents')
                         @php
                             $linked = $this->linkedSiblings();
-                            $matches = $this->siblingMatches();
+                            $families = $this->familyMatches();
                             $linkedIds = $linked->pluck('id')->all();
+                            $parentCode = $this->parentCode();
                         @endphp
                         <x-fieldset
-                            :title="__('Brother or sister in this school')"
-                            :note="__('If the family already has a child here, find them by the parent\'s mobile number and link them. Their parents and address are copied into this form, so nothing is typed twice.')"
+                            :title="__('Parent already in this school?')"
+                            :note="__('If the parents already have a child here, find them by their mobile number and link. The child joins their Parent ID, and the parents and address are copied into this form, so nothing is typed twice.')"
                             :columns="1"
                         >
                             <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
@@ -157,7 +161,7 @@
                                         :label="__('Parent\'s mobile number')"
                                         inputmode="search"
                                         autocomplete="off"
-                                        :helper="__('Or a name or admission number')"
+                                        :helper="__('Or a Parent ID, or a child\'s name or admission number')"
                                         wire:model="siblingSearch"
                                         wire:keydown.enter.prevent="searchSiblings"
                                     />
@@ -166,39 +170,78 @@
                             </div>
 
                             @if ($this->siblingSearched)
-                                <div class="flex flex-col gap-2" wire:key="sibling-matches">
-                                    @forelse ($matches as $match)
-                                        <div wire:key="sibling-match-{{ $match->id }}" class="flex flex-col gap-3 border border-line-soft px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-                                            <div class="min-w-0">
-                                                <p class="text-body font-medium text-ink">
-                                                    {{ $match->fullName() }}
-                                                    <span class="t-num font-normal text-ink-muted">· {{ $match->admission_no }}</span>
-                                                </p>
-                                                <p class="text-sm text-ink-soft">
-                                                    {{ $match->currentEnrollment?->classLabel() ?? __('Not enrolled this session') }}
-                                                    @if ($match->father)
-                                                        · {{ __('Father') }}: {{ $match->father->name }}
-                                                    @endif
-                                                    @if ($match->mother)
-                                                        · {{ __('Mother') }}: {{ $match->mother->name }}
-                                                    @endif
-                                                </p>
+                                <div class="flex flex-col gap-3" wire:key="family-matches">
+                                    @forelse ($families as $family)
+                                        @php
+                                            $latest = $family->latestChild();
+                                            $isLinked = $family->students->every(fn ($child) => in_array($child->id, $linkedIds, true));
+                                            $address = $latest ? collect([$latest->permanent_address, $latest->permanent_city, $latest->permanent_pin])->filter()->implode(', ') : null;
+                                            $parents = collect(['Father' => $latest?->father, 'Mother' => $latest?->mother])->filter();
+                                        @endphp
+                                        <div wire:key="family-match-{{ $family->id }}" @class([
+                                            'flex flex-col gap-4 border px-4 py-4',
+                                            'border-copper bg-surface-tint' => $isLinked,
+                                            'border-line-soft' => ! $isLinked,
+                                        ])>
+                                            <div class="flex items-start justify-between gap-3">
+                                                <div class="min-w-0">
+                                                    <p class="t-overline text-ink-muted">{{ __('Parent ID') }}</p>
+                                                    <p class="t-num pt-1 text-body font-medium text-ink">{{ $family->code }}</p>
+                                                </div>
+                                                @if ($isLinked)
+                                                    <span class="t-overline shrink-0 pt-1 text-success">{{ __('Linked') }}</span>
+                                                @else
+                                                    <x-button type="button" size="sm" wire:click="linkFamily({{ $family->id }})" wire:loading.attr="disabled" wire:target="linkFamily">{{ __('Link') }}</x-button>
+                                                @endif
                                             </div>
-                                            @if (in_array($match->id, $linkedIds, true))
-                                                <span class="t-overline shrink-0 text-success">{{ __('Linked') }}</span>
-                                            @else
-                                                <x-button type="button" size="sm" wire:click="linkSibling({{ $match->id }})" wire:loading.attr="disabled" wire:target="linkSibling">{{ __('Link') }}</x-button>
-                                            @endif
+
+                                            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                                @forelse ($parents as $role => $parent)
+                                                    <div class="min-w-0">
+                                                        <p class="t-overline text-ink-muted">{{ __($role) }}</p>
+                                                        <p class="text-body text-ink">{{ $parent->name }}</p>
+                                                        @if ($parent->mobile)
+                                                            <p class="t-num text-sm text-ink-soft">+91 {{ substr($parent->mobile, 0, 5) }} {{ substr($parent->mobile, 5) }}</p>
+                                                        @endif
+                                                    </div>
+                                                @empty
+                                                    <p class="text-sm text-ink-muted">{{ __('No parent recorded.') }}</p>
+                                                @endforelse
+
+                                                @if ($address)
+                                                    <div class="min-w-0 sm:col-span-2">
+                                                        <p class="t-overline text-ink-muted">{{ __('Address') }}</p>
+                                                        <p class="text-sm text-ink-soft">{{ $address }}</p>
+                                                    </div>
+                                                @endif
+                                            </div>
+
+                                            <div class="flex flex-col gap-1 border-t border-line-soft pt-3">
+                                                <p class="t-overline text-ink-muted">{{ trans_choice('{1}Child in this school|[2,*]Children in this school', $family->students->count()) }}</p>
+                                                @foreach ($family->students as $child)
+                                                    <p class="text-sm text-ink-soft">
+                                                        <span class="font-medium text-ink">{{ $child->fullName() }}</span>
+                                                        · <span class="t-num">{{ $child->admission_no }}</span>
+                                                        · {{ $child->currentEnrollment?->classLabel() ?? __('Not enrolled this session') }}
+                                                    </p>
+                                                @endforeach
+                                            </div>
                                         </div>
                                     @empty
-                                        <p class="text-sm text-ink-muted">{{ __('No student found for this. Check the number, or fill the parents in below.') }}</p>
+                                        <p class="text-sm text-ink-muted">{{ __('No parent found for this. Check the number, or fill the parents in below.') }}</p>
                                     @endforelse
                                 </div>
                             @endif
 
                             @if ($linked->isNotEmpty())
                                 <div class="flex flex-col gap-2" wire:key="sibling-linked">
-                                    <p class="t-overline text-ink-muted">{{ __('Linked brothers and sisters') }}</p>
+                                    <p class="t-overline text-ink-muted">
+                                        {{ __('Linked to Parent ID') }}
+                                        @if ($parentCode)
+                                            <span class="t-num text-ink">{{ $parentCode }}</span>
+                                        @endif
+                                        · {{ __('brothers and sisters') }}
+                                    </p>
                                     @foreach ($linked as $sibling)
                                         <div wire:key="sibling-linked-{{ $sibling->id }}" class="flex items-center justify-between gap-3 border-l-[3px] border-l-copper bg-surface-alt px-4 py-3">
                                             <div class="min-w-0">
@@ -212,6 +255,10 @@
                                         </div>
                                     @endforeach
                                 </div>
+                            @elseif ($parentCode)
+                                <p class="text-sm text-ink-soft">
+                                    {{ __('Parent ID') }} <span class="t-num font-medium text-ink">{{ $parentCode }}</span> · {{ __('no brother or sister linked') }}
+                                </p>
                             @endif
 
                             @error('form.sibling_ids')

@@ -200,7 +200,7 @@
                         <x-form.checkbox name="scaleForm.active" :label="__('In use')" :helper="__('Untick to stop grading with it; grades already given stay')" wire:model="scaleForm.active" />
 
                         <fieldset class="flex flex-col gap-2">
-                            <legend class="t-overline mb-1 text-ink-muted">{{ __('Report card parts') }}</legend>
+                            <legend class="t-overline mb-1 text-ink-muted">{{ __('Subject kinds') }}</legend>
                             <p class="text-sm text-ink-muted">{{ __('None ticked: every part') }}</p>
                             @foreach ($partIds as $id => $label)
                                 <label class="flex items-center gap-2 text-body text-ink" wire:key="part-{{ $id }}">

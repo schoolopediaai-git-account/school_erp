@@ -88,21 +88,14 @@ class LookupBehaviours
                 'options' => Room::builtInKinds(),
                 'sync' => null,
             ],
-            'report_card_part' => [
+            // A kind is its own part of the report card: its subjects print
+            // together under its name. What it decides is how a new subject
+            // of the kind starts - the subject can still be changed after.
+            'subject_kind' => [
                 'label' => __('New subjects start as'),
-                'helper' => __('Whether a new subject in this part is marked or graded, until somebody decides otherwise'),
+                'helper' => __('Whether a new subject of this kind is marked or graded, until somebody decides otherwise. Each kind prints as its own part of the report card.'),
                 'options' => ['MARKS' => __('Marks'), 'GRADE' => __('Grade')],
                 'sync' => null,
-            ],
-            'subject_kind' => [
-                'label' => __('Report card part'),
-                'helper' => __('Where subjects of this kind print on the report card'),
-                // The parts are a list too, so a school's own part is offered
-                // here - and can be added or renamed from here.
-                'options' => app(LookupCatalogue::class)->options('report_card_part'),
-                'list' => 'report_card_part',
-                'noun' => __('part'),
-                'sync' => [Subject::class, 'kind_id', 'category'],
             ],
             'subject_source' => [
                 'label' => __('Works as'),
@@ -166,12 +159,13 @@ class LookupBehaviours
 
     /**
      * Lists whose values other lists point at by code (maps_to), and which
-     * list does the pointing: a report card part is held by the kinds in it.
+     * list does the pointing. None now: report card parts used to be held by
+     * the kinds in them, until a kind became its own part.
      *
      * @return array<string, string>
      */
     public static function referencedBy(): array
     {
-        return ['report_card_part' => 'subject_kind'];
+        return [];
     }
 }

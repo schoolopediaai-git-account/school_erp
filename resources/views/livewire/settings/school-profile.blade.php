@@ -45,9 +45,10 @@
                     :label="__('Number prefix')"
                     maxlength="10"
                     autocomplete="off"
-                    :helper="__('Letters and digits. Admission numbers look like :admission, staff codes like :staff', [
+                    :helper="__('Letters and digits. Admission numbers look like :admission, staff codes like :staff, Parent IDs like :parent', [
                         'admission' => ($prefix ? $prefix.'-' : '').'00001',
                         'staff' => \App\Models\School::staffCodeFor($prefix, 1),
+                        'parent' => \App\Models\School::parentCodeFor($prefix, 1),
                     ])"
                     wire:model.live.debounce.400ms="form.admission_prefix"
                 />

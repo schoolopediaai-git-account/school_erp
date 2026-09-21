@@ -68,6 +68,8 @@ class StudentResource extends JsonResource
                 'cwsn' => (bool) $this->is_cwsn,
                 'needs_transport' => (bool) $this->needs_transport,
             ],
+            // The Parent ID brothers and sisters share (SPH-PAR-00001).
+            'parent_id' => $this->whenLoaded('family', fn () => $this->family?->code),
             // Brothers and sisters on the register - on the single record only.
             'siblings' => $this->whenLoaded('familyMembers', fn () => $this->siblings()->map(fn ($sibling) => [
                 'id' => $sibling->id,

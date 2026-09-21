@@ -69,7 +69,7 @@ class GradeScaleService
                 'fail' => $band['fail'] ?? false,
             ], $template['bands']), null, $userId);
 
-            $part = $template['part'] ? $this->catalogue->find('report_card_part', $template['part']) : null;
+            $part = $template['part'] ? $this->catalogue->find('subject_kind', $template['part']) : null;
             $classes = $template['classes']
                 ? SchoolClass::query()->whereIn('code', $template['classes'])->pluck('id')->all()
                 : [];
@@ -223,13 +223,13 @@ class GradeScaleService
      * Where the scale applies: every part with every class. Neither is
      * "everywhere a more particular scale does not".
      *
-     * @param  list<int|string>  $partIds  report_card_part lookup ids
+     * @param  list<int|string>  $partIds  subject_kind lookup ids - a kind is a report card part
      * @param  list<int|string>  $classIds
      */
     public function setUses(GradeScale $scale, array $partIds, array $classIds): void
     {
         $parts = collect($partIds)->map(fn ($id) => (int) $id)->filter()
-            ->intersect($this->catalogue->idsOf('report_card_part'))->values();
+            ->intersect($this->catalogue->idsOf('subject_kind'))->values();
         $classes = SchoolClass::query()->whereKey(collect($classIds)->map(fn ($id) => (int) $id)->filter()->all())->pluck('id');
 
         DB::transaction(function () use ($scale, $parts, $classes) {
@@ -263,7 +263,7 @@ class GradeScaleService
     public function scaleFor(Subject $subject, SchoolClass|int $class, ?bool $marks = null): ?GradeScale
     {
         $classId = $class instanceof SchoolClass ? $class->id : $class;
-        $partId = $this->catalogue->find('report_card_part', $subject->category);
+        $partId = $this->catalogue->find('subject_kind', $subject->category);
         $needsMarks = $marks ?? $subject->result_as === 'MARKS_TO_GRADE';
 
         $best = null;

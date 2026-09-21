@@ -17,7 +17,7 @@ use Livewire\Livewire;
 
 /*
 | Every choice on the subject form is a list the school manages: whose subject,
-| examined as, kind, report card part, result type. Values are renamed and
+| examined as, kind (which is its report card part), result type. Values are renamed and
 | added; each says how it behaves, so marks, grades and the TC keep working.
 */
 
@@ -50,38 +50,36 @@ it('ships every subject choice as a list', function () {
     expect($catalogue->options('subject_source'))->toHaveKeys(['BOARD', 'SCHOOL'])
         ->and($catalogue->options('subject_exam_type'))->toHaveKeys(['THEORY', 'PRACTICAL', 'BOTH'])
         ->and($catalogue->options('subject_result'))->toHaveKeys(['MARKS', 'GRADE', 'MARKS_TO_GRADE'])
-        ->and($catalogue->options('report_card_part'))->toBe(['SCHOLASTIC' => 'Scholastic', 'CO_SCHOLASTIC' => 'Co-scholastic'])
-        ->and(LookupMaster::types())->toHaveKeys(['subject_source', 'subject_exam_type', 'subject_result', 'report_card_part']);
+        ->and($catalogue->options('subject_kind'))->toBe(['SCHOLASTIC' => 'Scholastic', 'CO_SCHOLASTIC' => 'Co-scholastic'])
+        ->and(LookupMaster::types())->toHaveKeys(['subject_source', 'subject_exam_type', 'subject_result', 'subject_kind'])
+        ->and(LookupMaster::types())->not->toHaveKey('report_card_part');
 });
 
 it('offers an ICSE school the ICSE groups, and a CBSE school none of them', function () {
     subjectListsSchool('ICSE');
 
-    expect(app(LookupCatalogue::class)->options('report_card_part'))
+    expect(app(LookupCatalogue::class)->options('subject_kind'))
         ->toHaveKeys(['SCHOLASTIC', 'ICSE_GROUP_1', 'ICSE_GROUP_2', 'ICSE_GROUP_3', 'ICSE_SUPW'])
-        ->and(app(LookupCatalogue::class)->mapsTo('subject_kind', 'ICSE_SUPW'))->toBe('ICSE_SUPW');
+        ->and(app(LookupCatalogue::class)->mapsTo('subject_kind', 'ICSE_SUPW'))->toBe('GRADE');
 
     // The same install, now a CBSE school.
     School::query()->update(['board_code' => 'CBSE']);
     app(SchoolContext::class)->forget();
     app(LookupCatalogue::class)->forget();
 
-    expect(app(LookupCatalogue::class)->options('report_card_part'))->not->toHaveKey('ICSE_GROUP_1');
+    expect(app(LookupCatalogue::class)->options('subject_kind'))->not->toHaveKey('ICSE_GROUP_1');
 });
 
-it('prints a subject in a part the school added, starting it the way the part says', function () {
+it('prints a subject in a kind the school added, starting it the way the kind says', function () {
     subjectListsSchool();
-    $lookups = app(LookupService::class);
-
-    $lookups->addSchoolValue('report_card_part', 'Activities', 'GRADE');
-    $lookups->addSchoolValue('subject_kind', 'Club', 'ACTIVITIES');
+    app(LookupService::class)->addSchoolValue('subject_kind', 'Activities', 'GRADE');
 
     Livewire::actingAs($this->admin)
         ->test(SubjectMaster::class)
         ->call('startAdding')
-        ->set('form.kind_code', 'CLUB')
+        ->set('form.kind_code', 'ACTIVITIES')
         ->assertSet('form.result_code', 'GRADE')
-        ->assertSee('Prints in the activities part of the report card')
+        ->assertSee('Each kind prints as its own part of the report card')
         ->set('form.code', 'ROBO')
         ->set('form.name', 'Robotics')
         ->call('save')
@@ -92,24 +90,6 @@ it('prints a subject in a part the school added, starting it the way the part sa
     expect($subject->category)->toBe('ACTIVITIES')
         ->and($subject->partLabel())->toBe('Activities')
         ->and($subject->isGraded())->toBeTrue();
-});
-
-it('adds a kind in a school part straight from the subject form', function () {
-    subjectListsSchool();
-    app(LookupService::class)->addSchoolValue('report_card_part', 'Additional subjects', 'MARKS');
-
-    Livewire::actingAs($this->admin)
-        ->test(SubjectMaster::class)
-        ->call('startAdding')
-        ->call('startAddingKind')
-        ->assertSee('Additional subjects')
-        ->set('kindForm.name', 'Third language')
-        ->set('kindForm.maps_to', 'ADDITIONAL_SUBJECTS')
-        ->call('addKind')
-        ->assertHasNoErrors()
-        ->assertSet('form.kind_code', 'THIRD_LANGUAGE');
-
-    expect(app(LookupCatalogue::class)->mapsTo('subject_kind', 'THIRD_LANGUAGE'))->toBe('ADDITIONAL_SUBJECTS');
 });
 
 it('uses a school’s own exam type, result type and source by how each behaves', function () {
@@ -150,20 +130,20 @@ it('uses a school’s own exam type, result type and source by how each behaves'
 
 it('renames a built-in value, keeping its code', function () {
     subjectListsSchool();
-    $part = Lookup::where(['school_id' => 0, 'type' => 'report_card_part', 'code' => 'SCHOLASTIC'])->sole();
+    $kind = Lookup::where(['school_id' => 0, 'type' => 'subject_kind', 'code' => 'SCHOLASTIC'])->sole();
 
     Livewire::actingAs($this->admin)
         ->test(LookupMaster::class)
-        ->set('type', 'report_card_part')
+        ->set('type', 'subject_kind')
         ->assertSee('Edit')
-        ->call('edit', $part->id)
+        ->call('edit', $kind->id)
         ->set('form.name', 'Main subjects')
         ->set('form.code', 'SOMETHING_ELSE')
         ->call('save')
         ->assertHasNoErrors();
 
-    expect($part->fresh()->name)->toBe('Main subjects')
-        ->and($part->fresh()->code)->toBe('SCHOLASTIC');
+    expect($kind->fresh()->name)->toBe('Main subjects')
+        ->and($kind->fresh()->code)->toBe('SCHOLASTIC');
 });
 
 it('still keeps the built-in values of other lists from being renamed', function () {
@@ -180,44 +160,52 @@ it('still keeps the built-in values of other lists from being renamed', function
     expect($gender->fresh()->name)->toBe('Male');
 });
 
-it('moves every subject of a kind when the kind moves to another part', function () {
+it('renames the report card part with the kind, and leaves existing subjects marked as they were', function () {
     subjectListsSchool();
-    $kind = app(LookupService::class)->addSchoolValue('subject_kind', 'Language', 'SCHOLASTIC');
+    $kind = app(LookupService::class)->addSchoolValue('subject_kind', 'Language', 'MARKS');
     $subject = app(AcademicStructureService::class)->saveSubject([
         'code' => 'HIN', 'name' => 'Hindi', 'kind_code' => 'LANGUAGE',
     ]);
 
-    expect($subject->category)->toBe('SCHOLASTIC');
+    expect($subject->category)->toBe('LANGUAGE')
+        ->and($subject->result_as)->toBe('MARKS');
 
     Livewire::actingAs($this->admin)
         ->test(LookupMaster::class)
         ->set('type', 'subject_kind')
         ->call('edit', $kind->id)
-        ->set('form.maps_to', 'CO_SCHOLASTIC')
+        ->set('form.name', 'Languages')
+        ->set('form.maps_to', 'GRADE')
         ->call('save')
         ->assertHasNoErrors();
 
-    expect($subject->fresh()->category)->toBe('CO_SCHOLASTIC');
+    app(LookupCatalogue::class)->forget();
+
+    // The part is the kind, so it prints under the new name - but "new
+    // subjects start as" is only for new subjects.
+    expect($subject->fresh()->partLabel())->toBe('Languages')
+        ->and($subject->fresh()->category)->toBe('LANGUAGE')
+        ->and($subject->fresh()->result_as)->toBe('MARKS');
 });
 
-it('counts a report card part as held by its kinds, and will not change a held code', function () {
+it('counts a kind as held by its subjects, and will not change a held code', function () {
     subjectListsSchool();
-    $part = app(LookupService::class)->addSchoolValue('report_card_part', 'Activities', 'GRADE');
-    app(LookupService::class)->addSchoolValue('subject_kind', 'Club', 'ACTIVITIES');
+    $kind = app(LookupService::class)->addSchoolValue('subject_kind', 'Club', 'GRADE');
+    app(AcademicStructureService::class)->saveSubject(['code' => 'ROBO', 'name' => 'Robotics', 'kind_code' => 'CLUB']);
 
     Livewire::actingAs($this->admin)
         ->test(LookupMaster::class)
-        ->set('type', 'report_card_part')
-        ->assertViewHas('counts', fn (array $counts) => ($counts[$part->id] ?? 0) === 1)
-        ->call('edit', $part->id)
+        ->set('type', 'subject_kind')
+        ->assertViewHas('counts', fn (array $counts) => ($counts[$kind->id] ?? 0) === 1)
+        ->call('edit', $kind->id)
         ->set('form.code', 'CLUBS')
         ->call('save')
         ->assertHasErrors('form.code')
-        ->set('confirmingDelete', $part->id)
+        ->set('confirmingDelete', $kind->id)
         ->call('delete');
 
-    expect($part->fresh())->not->toBeNull()
-        ->and($part->fresh()->code)->toBe('ACTIVITIES');
+    expect($kind->fresh())->not->toBeNull()
+        ->and($kind->fresh()->code)->toBe('CLUB');
 });
 
 it('refuses a list value that does not exist', function () {
@@ -236,32 +224,16 @@ it('refuses a list value that does not exist', function () {
         ->toThrow(DomainRefusal::class);
 });
 
-it('adds a report card part straight from the kind form and chooses it', function () {
+it('has no second list to add from the kind form', function () {
     subjectListsSchool();
 
     Livewire::actingAs($this->admin)
         ->test(LookupMaster::class)
         ->set('type', 'subject_kind')
         ->call('startAdding')
-        ->assertSee('Add a part')
-        ->assertSee(route('settings.lists', ['type' => 'report_card_part']))
+        ->assertDontSee('Add a part')
         ->call('startAddingOption')
-        ->set('optionForm.name', 'Scholastic')
-        ->call('addOption')
-        ->assertHasErrors('optionForm.name')
-        ->set('optionForm.name', 'Activities')
-        ->set('optionForm.maps_to', 'GRADE')
-        ->call('addOption')
-        ->assertHasNoErrors()
-        ->assertSet('addingOption', false)
-        ->assertSet('form.maps_to', 'ACTIVITIES')
-        ->set('form.name', 'Club')
-        ->set('form.code', 'CLUB')
-        ->call('save')
-        ->assertHasNoErrors();
-
-    expect(app(LookupCatalogue::class)->mapsTo('report_card_part', 'ACTIVITIES'))->toBe('GRADE')
-        ->and(Lookup::where(['type' => 'subject_kind', 'code' => 'CLUB'])->value('maps_to'))->toBe('ACTIVITIES');
+        ->assertNotFound();
 });
 
 it('offers the add-a-part shortcut only where the choices are a list', function () {

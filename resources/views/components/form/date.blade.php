@@ -113,31 +113,87 @@
             aria-label="{{ __('Choose a date') }}"
             class="absolute top-full left-0 z-40 mt-2 w-[21.5rem] max-w-[calc(100vw-2rem)] border border-line-strong bg-surface-raised p-4"
         >
-            <div class="flex items-center gap-2">
-                {{-- :value + @change rather than x-model: x-model reads the
-                     select before x-for has rendered its options, so it snaps
-                     back to the first month. --}}
-                <select
-                    :value="viewMonth"
-                    @change="viewMonth = Number($event.target.value)"
+            <div class="relative flex items-center gap-2">
+                {{-- Month and year are searchable lists, like every other
+                     select in the app: a date of birth is a hundred years to
+                     scroll, and typing "2014" is quicker. --}}
+                <button
+                    type="button"
+                    @click="openPick('month')"
+                    :aria-expanded="pick === 'month'"
+                    aria-haspopup="listbox"
                     aria-label="{{ __('Month') }}"
-                    class="u-input u-select min-w-0 flex-1 py-1 text-body font-normal"
+                    class="u-input flex min-w-0 flex-1 items-center justify-between gap-2 py-1 text-left text-body font-normal"
                 >
-                    <template x-for="(month, index) in months" :key="month">
-                        <option :value="index" :selected="index === viewMonth" x-text="month"></option>
-                    </template>
-                </select>
+                    <span class="truncate" x-text="months[viewMonth]"></span>
+                    <svg viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.5" class="h-2 w-3 shrink-0 text-ink-muted" aria-hidden="true"><path d="M1 1.5 6 6.5l5-5" /></svg>
+                </button>
 
-                <select
-                    :value="viewYear"
-                    @change="viewYear = Number($event.target.value)"
+                <button
+                    type="button"
+                    @click="openPick('year')"
+                    :aria-expanded="pick === 'year'"
+                    aria-haspopup="listbox"
                     aria-label="{{ __('Year') }}"
-                    class="u-input u-select w-20 shrink-0 py-1 text-body font-normal"
+                    class="u-input flex w-20 shrink-0 items-center justify-between gap-2 py-1 text-left text-body font-normal"
                 >
-                    <template x-for="year in years" :key="year">
-                        <option :value="year" :selected="year === viewYear" x-text="year"></option>
-                    </template>
-                </select>
+                    <span class="t-num" x-text="viewYear"></span>
+                    <svg viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.5" class="h-2 w-3 shrink-0 text-ink-muted" aria-hidden="true"><path d="M1 1.5 6 6.5l5-5" /></svg>
+                </button>
+
+                <div
+                    x-show="pick"
+                    x-cloak
+                    class="absolute top-full right-0 left-0 z-50 mt-1 flex flex-col border border-line-strong bg-surface-raised"
+                >
+                    <div class="border-b border-line-soft p-2">
+                        <input
+                            x-ref="pickSearch"
+                            x-model="pickQuery"
+                            @input="pickActive = 0"
+                            @keydown.arrow-down.prevent="movePick(1)"
+                            @keydown.arrow-up.prevent="movePick(-1)"
+                            @keydown.enter.prevent="choosePick()"
+                            @keydown.escape.stop="closePick()"
+                            type="text"
+                            autocomplete="off"
+                            :inputmode="pick === 'year' ? 'numeric' : 'text'"
+                            placeholder="{{ __('Type to search') }}"
+                            aria-label="{{ __('Search options') }}"
+                            class="w-full border-0 bg-transparent px-1 py-1 text-body text-ink outline-none placeholder:text-line-strong"
+                        />
+                    </div>
+
+                    <ul x-ref="pickList" role="listbox" class="max-h-56 overflow-y-auto py-1">
+                        <template x-for="(option, index) in pickOptions" :key="option.value">
+                            <li>
+                                <button
+                                    type="button"
+                                    role="option"
+                                    :aria-selected="option.value === pickCurrent()"
+                                    :data-active="index === pickActive"
+                                    @click="choosePick(option)"
+                                    @mouseenter="pickActive = index"
+                                    class="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-body transition-colors"
+                                    :class="{
+                                        'bg-copper text-ink-invert': option.value === pickCurrent(),
+                                        'bg-surface-sunk text-ink': option.value !== pickCurrent() && index === pickActive,
+                                        'text-ink-soft': option.value !== pickCurrent() && index !== pickActive,
+                                    }"
+                                >
+                                    <span x-text="option.label"></span>
+                                    <span x-show="option.value === pickCurrent()" class="t-overline shrink-0" aria-hidden="true">&check;</span>
+                                </button>
+                            </li>
+                        </template>
+
+                        <template x-if="pickOptions.length === 0">
+                            <li class="px-3 py-4 text-body text-ink-muted">
+                                {{ __('Nothing matches') }} <span class="text-ink" x-text="'“' + pickQuery + '”'"></span>
+                            </li>
+                        </template>
+                    </ul>
+                </div>
 
                 <button type="button" @click="shiftMonth(-1)" aria-label="{{ __('Previous month') }}"
                         class="shrink-0 border border-line px-2 py-1.5 text-ink-muted hover:bg-surface-sunk hover:text-ink">

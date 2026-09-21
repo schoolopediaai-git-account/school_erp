@@ -23,7 +23,6 @@ keywords:
   - exam term
   - room kind
   - subject kind
-  - report card part
 audience: office, principal
 ---
 
@@ -46,7 +45,7 @@ grouped by where they are used:
 | School | Boards, States |
 | Students | Admission types, Student statuses, Streams, Houses, Fee concessions, Student document types |
 | Staff | Designations, Departments, Employment types, Qualifications, Staff statuses, Staff document types |
-| Subjects | Whose subject, Examined as, Subject kinds, Report card parts, Result types |
+| Subjects | Whose subject, Examined as, Subject kinds, Result types |
 | Exams | Exam kinds, Exam terms |
 | Timetable | Room kinds |
 | People | Genders, Categories, Religions, Mother tongues, Nationalities, Blood groups, Marital statuses, Relationships |
@@ -80,7 +79,7 @@ and the app follows that:
 | Student / staff document types | Photograph, document (staff: also *expires*) | Which upload is the photo; which asks for dates |
 | Exam kinds | Unit test, Periodic test, Term exam, Pre-board, Practical, Other | Tests are what a term exam can carry marks from |
 | Room kinds | Classroom, Science lab, Computer lab… | The icon, and whether a section can call the room home |
-| Subject lists, Report card parts | see *Subjects* | Marks or grade, theory or practical, the TC |
+| Subject lists | see *Subjects* | Marks or grade, theory or practical, the TC |
 
 So a school can add *Lateral entry* that works as a transfer, *On deputation*
 that works as long leave, *Weekly test* that works as a unit test, or *IB*
@@ -93,8 +92,8 @@ gets a Music room, not just any activity room.
 ## Board-only values
 
 Some built-in values come only with a board. An ICSE school also gets the
-report card parts *Group I*, *Group II*, *Group III* and *SUPW and Community
-Service*, along with subject kinds for each. A CBSE school does not see them.
+subject kinds *Group I*, *Group II*, *Group III* and *SUPW and Community
+Service*, each its own part of the report card. A CBSE school does not see them.
 Changing the board on **Settings → School** changes which of these are offered.
 
 ## When something does not work

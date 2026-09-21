@@ -5,7 +5,9 @@ namespace App\Livewire;
 use App\Exceptions\DomainRefusal;
 use App\Http\Requests\StudentRequest;
 use App\Livewire\Concerns\InteractsWithToasts;
+use App\Livewire\Concerns\RemembersDraft;
 use App\Livewire\Concerns\TracksFormSteps;
+use App\Models\Family;
 use App\Models\SchoolClass;
 use App\Models\Student;
 use App\Services\StudentService;
@@ -33,7 +35,7 @@ use Livewire\WithFileUploads;
  */
 class StudentForm extends Component
 {
-    use InteractsWithToasts, TracksFormSteps, WithFileUploads;
+    use InteractsWithToasts, RemembersDraft, TracksFormSteps, WithFileUploads;
 
     public ?Student $student = null;
 
@@ -192,6 +194,42 @@ class StudentForm extends Component
         $this->form = StudentRequest::withEmergencyFromParent($this->form);
     }
 
+    /**
+     * A new class brings its own sections. A section the new class does not
+     * run is cleared, or it would be saved against the wrong class - the rule
+     * only checks that the section exists.
+     */
+    public function updatedForm(mixed $value, ?string $key = null): void
+    {
+        if ($key === 'school_class_id'
+            && ! array_key_exists((int) ($this->form['section_id'] ?? 0), $this->sectionsForClass())) {
+            $this->form['section_id'] = null;
+        }
+    }
+
+    /**
+     * What a browser draft may set: every field on a step, and the few the
+     * form keeps beside them.
+     *
+     * @return list<string>
+     */
+    protected function draftFields(): array
+    {
+        return collect($this->steps)->pluck('fields')->flatten()
+            ->merge(array_keys($this->blankForm()))
+            ->merge(['sibling_ids', 'emergency_source', 'school_class_id', 'section_id'])
+            ->unique()->values()->all();
+    }
+
+    protected function draftRestored(int $fields): void
+    {
+        $this->syncEmergencyContact();
+
+        if ($fields > 0) {
+            $this->toast(__('Your unsaved changes on this form are back.'));
+        }
+    }
+
     public function isEditing(): bool
     {
         return $this->student !== null;
@@ -301,11 +339,22 @@ class StudentForm extends Component
             return;
         }
 
-        session()->flash('status', $this->student
-            ? __(':name has been updated.', ['name' => $student->fullName()])
-            : __(':name has been admitted as :admission.', ['name' => $student->fullName(), 'admission' => $student->admission_no]));
+        if ($this->student) {
+            session()->flash('status', __(':name has been updated.', ['name' => $student->fullName()]));
 
-        $this->redirectRoute('students.index', navigate: true);
+            $this->redirectRoute('students.index', navigate: true);
+
+            return;
+        }
+
+        // Documents attach to a record, so a new admission lands on its own
+        // Documents step to upload them - what that step promised it would.
+        session()->flash('status', __(':name has been admitted as :admission. Upload their documents now.', [
+            'name' => $student->fullName(),
+            'admission' => $student->admission_no,
+        ]));
+
+        $this->redirectRoute('students.edit', ['student' => $student, 'step' => $this->stepIndex('documents')], navigate: true);
     }
 
     /**
@@ -360,9 +409,9 @@ class StudentForm extends Component
     }
 
     /**
-     * Brothers and sisters already on the register whose parent has this
-     * number. Found here, linked by linkSibling - nothing is stored until the
-     * student is saved.
+     * Parents already on the register: found by their mobile number (or a
+     * child's name, admission number, or the Parent ID), linked by
+     * linkFamily - nothing is stored until the student is saved.
      */
     public function searchSiblings(): void
     {
@@ -370,28 +419,27 @@ class StudentForm extends Component
     }
 
     /**
-     * Link a brother or sister, and bring their parents and address into the
+     * Put this child under an existing Parent ID: every child of that family
+     * becomes a brother or sister, and the parents and address come into the
      * form - but only into fields still empty, so linking never overwrites
-     * what the clerk has already typed. Their own brothers and sisters come
-     * too: one household, one family.
+     * what the clerk has already typed.
      */
-    public function linkSibling(int $id, StudentService $students): void
+    public function linkFamily(int $familyId, StudentService $students): void
     {
-        $sibling = Student::query()->with(['father', 'mother', 'familyMembers'])->find($id);
+        $family = Family::query()->with(['students.father', 'students.mother'])->find($familyId);
+        $children = $family?->students->reject(fn (Student $child) => $child->id === $this->student?->id);
 
-        if (! $sibling || $sibling->id === $this->student?->id) {
+        if (! $family || $children->isEmpty()) {
             return;
         }
 
         $this->form['sibling_ids'] = collect($this->form['sibling_ids'] ?? [])
-            ->merge($sibling->familyMembers->pluck('id'))
-            ->push($sibling->id)
+            ->merge($children->pluck('id'))
             ->map(fn ($value) => (int) $value)
-            ->reject(fn (int $value) => $value === $this->student?->id)
             ->unique()->values()->all();
 
         $filled = 0;
-        $details = $students->detailsFromSibling($sibling);
+        $details = $students->detailsFromFamily($family);
         $hadEmergency = filled($this->form['emergency_mobile'] ?? null);
 
         foreach ($details as $field => $value) {
@@ -401,9 +449,9 @@ class StudentForm extends Component
             }
         }
 
-        // The emergency contact follows the sibling's choice of who to call.
-        if (! $hadEmergency && filled($details['emergency_mobile'])) {
-            $this->form['emergency_source'] = $this->emergencySourceFor($sibling);
+        // The emergency contact follows the family's choice of who to call.
+        if (! $hadEmergency && filled($details['emergency_mobile'] ?? null) && ($latest = $family->latestChild())) {
+            $this->form['emergency_source'] = $this->emergencySourceFor($latest);
         }
 
         $this->syncEmergencyContact();
@@ -412,8 +460,8 @@ class StudentForm extends Component
         $this->resetErrorBag('form.sibling_ids');
 
         $this->toast($filled > 0
-            ? __('Linked :name. Parents and address copied — check them before you continue.', ['name' => $sibling->fullName()])
-            : __('Linked :name.', ['name' => $sibling->fullName()]));
+            ? __('Linked to parent :code. Parents and address copied — check them before you continue.', ['code' => $family->code])
+            : __('Linked to parent :code.', ['code' => $family->code]));
     }
 
     public function unlinkSibling(int $id): void
@@ -431,19 +479,40 @@ class StudentForm extends Component
 
         return $ids === [] ? collect() : Student::query()
             ->whereKey($ids)
-            ->with(['currentEnrollment.schoolClass', 'currentEnrollment.section', 'father'])
+            ->with(['currentEnrollment.schoolClass', 'currentEnrollment.section', 'family'])
             ->orderBy('first_name')
             ->get();
     }
 
-    /** @return Collection<int, Student> */
-    public function siblingMatches(): Collection
+    /**
+     * The Parent ID this child is under, or will be once saved: the linked
+     * brothers' and sisters' (the oldest, as the service keeps it), else
+     * their own.
+     */
+    public function parentCode(): ?string
+    {
+        return $this->linkedSiblings()->pluck('family')->filter()->sortBy('id')->first()?->code
+            ?? ($this->student?->family_id ? $this->student->family?->code : null);
+    }
+
+    /**
+     * One result per family, each with its children - never this child.
+     *
+     * @return Collection<int, Family>
+     */
+    public function familyMatches(): Collection
     {
         if (! $this->siblingSearched) {
             return collect();
         }
 
-        return app(StudentService::class)->findSiblings($this->siblingSearch, $this->student?->id);
+        return app(StudentService::class)->findFamilies($this->siblingSearch)
+            ->each(fn (Family $family) => $family->setRelation(
+                'students',
+                $family->students->reject(fn (Student $child) => $child->id === $this->student?->id)->values(),
+            ))
+            ->filter(fn (Family $family) => $family->students->isNotEmpty())
+            ->values();
     }
 
     private function stepIndex(string $key): int

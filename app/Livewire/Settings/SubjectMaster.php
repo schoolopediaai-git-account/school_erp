@@ -95,7 +95,7 @@ class SubjectMaster extends Component
             'name' => '',
             'short_name' => '',
             'exam_type_code' => $this->firstOf('subject_exam_type', 'THEORY'),
-            'kind_code' => $this->firstOf('subject_kind', app(LookupCatalogue::class)->firstMappedTo('report_card_part', 'MARKS') ?? ''),
+            'kind_code' => $this->firstOf('subject_kind', 'MARKS'),
             'result_code' => '',
             'is_elective' => false,
             'is_active' => true,
@@ -114,15 +114,12 @@ class SubjectMaster extends Component
     }
 
     /**
-     * What a new subject of this kind starts as: whatever its report card part
-     * says - graded in a co-scholastic part, marked otherwise.
+     * What a new subject of this kind starts as: whatever the kind says -
+     * graded for a co-scholastic kind, marked otherwise.
      */
     private function defaultResultFor(?string $kind): string
     {
-        $catalogue = app(LookupCatalogue::class);
-        $part = $catalogue->mapsTo('subject_kind', $kind);
-
-        return $this->firstOf('subject_result', $catalogue->mapsTo('report_card_part', $part) ?? 'MARKS');
+        return $this->firstOf('subject_result', app(LookupCatalogue::class)->mapsTo('subject_kind', $kind) ?? 'MARKS');
     }
 
     /**
@@ -158,8 +155,9 @@ class SubjectMaster extends Component
         $this->addingKind = true;
         $this->kindForm = [
             'name' => '',
-            'maps_to' => app(LookupCatalogue::class)->mapsTo('subject_kind', $this->form['kind_code'] ?? '')
-                ?? (string) array_key_first(app(LookupCatalogue::class)->options('report_card_part')),
+            // Marks or grade for new subjects of the kind; start on the
+            // one the chosen kind has.
+            'maps_to' => app(LookupCatalogue::class)->mapsTo('subject_kind', $this->form['kind_code'] ?? '') ?? 'MARKS',
         ];
         $this->resetValidation(['kindForm.name', 'kindForm.maps_to']);
     }
@@ -177,10 +175,10 @@ class SubjectMaster extends Component
 
         $this->validate([
             'kindForm.name' => ['required', 'string', 'max:120'],
-            'kindForm.maps_to' => ['required', Rule::in(app(LookupCatalogue::class)->codes('report_card_part', activeOnly: true))],
+            'kindForm.maps_to' => ['required', Rule::in(Subject::PART_RESULTS)],
         ], [
-            'kindForm.maps_to.in' => __('Choose a part of the report card from the list.'),
-        ], ['kindForm.name' => 'name', 'kindForm.maps_to' => 'report card part']);
+            'kindForm.maps_to.in' => __('Choose marks or grade.'),
+        ], ['kindForm.name' => 'name', 'kindForm.maps_to' => 'new subjects start as']);
 
         try {
             $kind = $lookups->addSchoolValue('subject_kind', $this->kindForm['name'], $this->kindForm['maps_to']);
@@ -449,8 +447,8 @@ class SubjectMaster extends Component
             'sources' => $this->sourceOptions(),
             'types' => $this->optionsFor('subject_exam_type', 'exam_type_code'),
             'kinds' => $this->optionsFor('subject_kind', 'kind_code'),
-            'kindPart' => $catalogue->labelFor('report_card_part', $catalogue->mapsTo('subject_kind', $this->form['kind_code'] ?? '')),
-            'parts' => $catalogue->options('report_card_part'),
+            // What a new subject of the chosen kind starts as.
+            'kindStartsAs' => $catalogue->mapsTo('subject_kind', $this->form['kind_code'] ?? ''),
             'canManageLists' => Gate::allows('settings.lists'),
             // The school's result types, for the switch on each row and the form.
             'results' => $catalogue->options('subject_result'),

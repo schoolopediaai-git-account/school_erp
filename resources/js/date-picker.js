@@ -152,6 +152,81 @@ export default function datePicker(config = {}) {
 
         close() {
             this.open = false
+            this.closePick()
+        },
+
+        /*
+         | Month and year are searchable lists, like every other select in the
+         | app: typing "20" narrows a hundred birth years, "ma" offers March
+         | and May. `pick` is which list is open - 'month', 'year' or null.
+         */
+        pick: null,
+        pickQuery: '',
+        pickActive: 0,
+
+        get pickOptions() {
+            const all = this.pick === 'month'
+                ? this.months.map((label, value) => ({ value, label }))
+                : this.pick === 'year'
+                    ? this.years.map((value) => ({ value, label: String(value) }))
+                    : []
+
+            const query = this.pickQuery.trim().toLowerCase()
+            if (query === '') return all
+
+            // Prefix matches first, as in the searchable select.
+            const starts = all.filter((o) => o.label.toLowerCase().startsWith(query))
+            const contains = all.filter((o) => ! o.label.toLowerCase().startsWith(query) && o.label.toLowerCase().includes(query))
+
+            return [...starts, ...contains]
+        },
+
+        pickCurrent() {
+            return this.pick === 'month' ? this.viewMonth : this.viewYear
+        },
+
+        openPick(kind) {
+            if (this.pick === kind) {
+                this.closePick()
+                return
+            }
+
+            this.pick = kind
+            this.pickQuery = ''
+            this.pickActive = Math.max(0, this.pickOptions.findIndex((o) => o.value === this.pickCurrent()))
+
+            this.$nextTick(() => {
+                this.$refs.pickSearch?.focus()
+                this.scrollPick()
+            })
+        },
+
+        closePick() {
+            this.pick = null
+            this.pickQuery = ''
+            this.pickActive = 0
+        },
+
+        choosePick(option) {
+            option ??= this.pickOptions[this.pickActive]
+            if (! option) return
+
+            if (this.pick === 'month') this.viewMonth = option.value
+            else this.viewYear = option.value
+
+            this.closePick()
+        },
+
+        movePick(step) {
+            const count = this.pickOptions.length
+            if (count === 0) return
+
+            this.pickActive = (this.pickActive + step + count) % count
+            this.$nextTick(() => this.scrollPick())
+        },
+
+        scrollPick() {
+            this.$refs.pickList?.querySelector('[data-active="true"]')?.scrollIntoView({ block: 'nearest' })
         },
 
         select(day) {
