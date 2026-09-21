@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToSchool;
 use App\Models\Concerns\HasLookups;
+use App\Models\Concerns\SoftDeletesKeepingKeys;
 use App\Support\Lookups\LookupCatalogue;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -20,7 +21,10 @@ use Illuminate\Database\Eloquent\Model;
  */
 class Room extends Model
 {
-    use BelongsToSchool, HasLookups;
+    use BelongsToSchool, HasLookups, SoftDeletesKeepingKeys;
+
+    /** Its unique code or name carries `alive`, so a removed row frees it. */
+    protected bool $keepsKeysAlive = true;
 
     /** The built-in kinds a school's own kind can look like. */
     public const KINDS = ['CLASSROOM', 'SCIENCE_LAB', 'COMPUTER_LAB', 'LIBRARY', 'GROUND', 'ACTIVITY', 'HALL'];

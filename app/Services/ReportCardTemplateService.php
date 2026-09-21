@@ -159,18 +159,20 @@ class ReportCardTemplateService
      */
     public function delete(ReportCardTemplate $template): void
     {
-        $files = $this->signatureFiles($template->layout ?? []);
-
+        // A soft delete: the design and its signature images are kept, so a
+        // result that printed with it can still be explained later.
         DB::transaction(function () use ($template) {
             $wasDefault = $template->is_default;
+
+            // What the foreign key used to do on a hard delete: results that
+            // used it print in the default design from now on.
+            ResultSetup::query()->where('report_card_template_id', $template->id)->update(['report_card_template_id' => null]);
             $template->delete();
 
             if ($wasDefault && ($next = ReportCardTemplate::query()->orderBy('name')->first())) {
                 $next->update(['is_default' => true]);
             }
         });
-
-        Storage::disk(self::DISK)->delete($files);
     }
 
     /**

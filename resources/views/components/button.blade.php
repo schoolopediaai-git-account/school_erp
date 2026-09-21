@@ -29,9 +29,9 @@
         // Warms to the brand tint on hover, so a row of three reads as three
         // separate targets rather than one grey strip.
         'ghost' => 'u-btn-light bg-transparent text-ink border-line-strong hover:bg-surface-tint hover:border-copper hover:text-copper-text',
-        // A ghost that deletes. Quiet at rest like its neighbours, and turns
-        // the error colour under the pointer so the click is never a surprise.
-        'ghost-danger' => 'u-btn-light bg-transparent text-ink border-line-strong hover:bg-error-fill hover:border-error hover:text-error',
+        // A ghost that deletes. Red at rest, not only on hover: a destructive button that looks like
+        // Cancel until the pointer reaches it gets pressed as Cancel.
+        'ghost-danger' => 'u-btn-light bg-transparent text-error border-error hover:bg-error-fill',
         'invert' => 'u-btn-light bg-surface text-ink border-surface hover:bg-surface-tint hover:border-surface-tint',
         'danger' => 'bg-error text-ink-invert border-error hover:opacity-90',
     ];

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToSchool;
+use App\Models\Concerns\SoftDeletesKeepingKeys;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -17,7 +18,7 @@ use Illuminate\Support\Carbon;
  */
 class GradeScale extends Model
 {
-    use BelongsToSchool;
+    use BelongsToSchool, SoftDeletesKeepingKeys;
 
     /** A percentage is turned into a grade. */
     public const MARKS = 'MARKS';

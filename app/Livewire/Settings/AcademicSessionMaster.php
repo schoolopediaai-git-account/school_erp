@@ -6,6 +6,7 @@ use App\Livewire\Concerns\InteractsWithToasts;
 use App\Models\AcademicSession;
 use App\Services\AcademicStructureService;
 use App\Support\Context\SchoolContext;
+use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 use RuntimeException;
@@ -73,9 +74,8 @@ class AcademicSessionMaster extends Component
 
     public function save(AcademicStructureService $structure): void
     {
-        $unique = $this->editing
-            ? 'unique:academic_sessions,name,'.$this->editing
-            : 'unique:academic_sessions,name';
+        // A removed session does not hold its name against a new one.
+        $unique = Rule::unique('academic_sessions', 'name')->ignore($this->editing)->whereNull('deleted_at');
 
         $this->validate([
             'form.name' => ['required', 'string', 'max:20', $unique],

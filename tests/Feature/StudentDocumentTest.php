@@ -61,5 +61,7 @@ it('removes a document and its file', function () {
     $component->call('removeDocument', $document->id);
 
     expect($this->student->documents()->count())->toBe(0);
-    Storage::disk('local')->assertMissing($document->path);
+    // Nothing a page removes leaves storage: the row is soft-deleted and the
+    // file stays.
+    Storage::disk('local')->assertExists($document->path);
 });

@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\BelongsToSchool;
 use App\Models\Concerns\BelongsToSession;
 use App\Models\Concerns\RecordsActivity;
+use App\Models\Concerns\SoftDeletesKeepingKeys;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -27,7 +28,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class FeeStructureVersion extends Model
 {
-    use BelongsToSchool, BelongsToSession, RecordsActivity;
+    use BelongsToSchool, BelongsToSession, RecordsActivity, SoftDeletesKeepingKeys;
+
+    /** Its unique code or name carries `alive`, so a removed row frees it. */
+    protected bool $keepsKeysAlive = true;
 
     protected $guarded = [];
 

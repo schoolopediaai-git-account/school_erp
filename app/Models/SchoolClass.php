@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\BelongsToSchool;
 use App\Models\Concerns\HasLookups;
 use App\Models\Concerns\RecordsActivity;
+use App\Models\Concerns\SoftDeletesKeepingKeys;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -14,7 +15,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class SchoolClass extends Model
 {
-    use BelongsToSchool, HasFactory, HasLookups, RecordsActivity;
+    use BelongsToSchool, HasFactory, HasLookups, RecordsActivity, SoftDeletesKeepingKeys;
+
+    /** Its unique code or name carries `alive`, so a removed row frees it. */
+    protected bool $keepsKeysAlive = true;
 
     protected $table = 'school_classes';
 

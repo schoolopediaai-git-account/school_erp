@@ -5,12 +5,12 @@ namespace App\Models;
 use App\Models\Concerns\BelongsToSchool;
 use App\Models\Concerns\HasLookups;
 use App\Models\Concerns\RecordsActivity;
+use App\Models\Concerns\SoftDeletesKeepingKeys;
 use App\Support\Lookups\LookupCatalogue;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
-use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * A subject: what the school teaches, how it is examined, the percentage it
@@ -24,7 +24,10 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  */
 class Subject extends Model
 {
-    use BelongsToSchool, HasFactory, HasLookups, RecordsActivity, SoftDeletes;
+    use BelongsToSchool, HasFactory, HasLookups, RecordsActivity, SoftDeletesKeepingKeys;
+
+    /** Its unique code or name carries `alive`, so a removed row frees it. */
+    protected bool $keepsKeysAlive = true;
 
     protected $guarded = [];
 

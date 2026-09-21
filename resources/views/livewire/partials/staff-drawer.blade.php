@@ -136,8 +136,11 @@
         @endforelse
     </x-drawer.section>
 
+    {{-- Remove sits at the far end, red, and named - see the student panel. --}}
     <x-slot:footer>
         <x-button :href="route('staff.edit', $person)" wire:navigate>{{ __('Edit record') }}</x-button>
-        <x-button variant="ghost-danger" wire:click="confirmDelete({{ $person->id }})">{{ __('Remove') }}</x-button>
+        <div class="ml-auto">
+            <x-button variant="ghost-danger" size="sm" wire:click="confirmDelete({{ $person->id }})"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" class="h-3.5 w-3.5" aria-hidden="true"><path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.7 9h6.6l.7-9"/></svg> {{ __('Remove staff member') }}</x-button>
+        </div>
     </x-slot:footer>
 </x-drawer>

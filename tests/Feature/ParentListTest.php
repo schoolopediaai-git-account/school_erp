@@ -169,6 +169,7 @@ it('refuses a file that is not an image, and removes a photograph', function () 
         ->call('edit', $this->elder->family_id)
         ->call('removePhoto', 'MOTHER');
 
+    // Unlinked from the parent; the file itself stays on disk.
     expect($this->elder->fresh()->mother->hasPhoto())->toBeFalse();
-    Storage::disk('local')->assertMissing($path);
+    Storage::disk('local')->assertExists($path);
 });

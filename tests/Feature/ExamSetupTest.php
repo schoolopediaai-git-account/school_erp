@@ -443,7 +443,10 @@ it('will not remove an exam whose date sheet is out', function () {
     expect(fn () => $this->exams->deleteExam($this->exam->fresh()))->toThrow(RuntimeException::class, 'back to draft');
 
     $this->exams->deleteExam($this->exams->unpublish($this->exam->fresh()));
-    expect(Exam::count())->toBe(0)->and(ExamSubject::count())->toBe(0)->and(ExamComponent::count())->toBe(0);
+    // Removed from every list, kept in the database - papers and all.
+    expect(Exam::count())->toBe(0)
+        ->and(Exam::withTrashed()->count())->toBe(1)
+        ->and(ExamSubject::count())->toBe(1);
 });
 
 // ------------------------------------------------------------- copying

@@ -76,7 +76,7 @@ class RoleMaster extends Component
         $this->validate([
             'form.code' => [
                 'required', 'string', 'max:40', 'regex:/^[a-z][a-z0-9_]*$/',
-                Rule::unique('roles', 'code')->ignore($role?->id),
+                Rule::unique('roles', 'code')->ignore($role?->id)->whereNull('deleted_at'),
             ],
             'form.name' => ['required', 'string', 'max:80'],
             'form.scope' => ['required', Rule::in(Role::SCOPES)],

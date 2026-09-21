@@ -91,9 +91,8 @@ class ClassMaster extends Component
 
     public function saveClass(AcademicStructureService $structure): void
     {
-        $unique = $this->editingClass
-            ? 'unique:school_classes,code,'.$this->editingClass
-            : 'unique:school_classes,code';
+        // A removed class does not hold its code against a new one.
+        $unique = Rule::unique('school_classes', 'code')->ignore($this->editingClass)->whereNull('deleted_at');
 
         $this->validate([
             'classForm.code' => ['required', 'string', 'max:10', $unique],

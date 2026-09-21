@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToSchool;
+use App\Models\Concerns\SoftDeletesKeepingKeys;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -14,7 +15,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class SessionRollover extends Model
 {
-    use BelongsToSchool;
+    use BelongsToSchool, SoftDeletesKeepingKeys;
+
+    /** Its unique code or name carries `alive`, so a removed row frees it. */
+    protected bool $keepsKeysAlive = true;
 
     public const DRAFT = 'DRAFT';
 

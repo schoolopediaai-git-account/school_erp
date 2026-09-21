@@ -150,7 +150,11 @@ class AttendanceService
     /** Make a declared holiday a working day again. Sundays stay shut. */
     public function removeHoliday(CarbonInterface $date): bool
     {
-        return Holiday::query()->whereDate('date', $date)->delete() > 0;
+        // One by one, not a mass delete: the soft delete has to free the
+        // date (SoftDeletesKeepingKeys), and only a model delete does that.
+        return Holiday::query()->whereDate('date', $date)->get()
+            ->each(fn (Holiday $holiday) => $holiday->delete())
+            ->isNotEmpty();
     }
 
     /** The declared holiday on a day, or null - Sundays are not stored. */

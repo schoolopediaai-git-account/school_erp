@@ -270,10 +270,8 @@ class StudentService
 
     public function removeDocument(StudentDocument $document): void
     {
-        DB::transaction(function () use ($document) {
-            $this->uploads->delete($document->path, $document->disk);
-            $document->delete();
-        });
+        // Soft delete: the record and its file stay, out of every list.
+        $document->delete();
     }
 
     /**
@@ -471,13 +469,9 @@ class StudentService
     {
         $guardian = $this->parentOf($family, $relationship);
         $stored = $this->uploads->store($file, "families/{$family->id}/photos");
-        $old = $guardian->hasPhoto() ? [$guardian->photo_path, $guardian->photo_disk] : null;
-
+        // The photograph it replaces stays on disk: nothing a page removes
+        // leaves the school's storage.
         $guardian->update(['photo_disk' => $stored->disk, 'photo_path' => $stored->path]);
-
-        if ($old) {
-            $this->uploads->delete($old[0], $old[1]);
-        }
 
         return $guardian;
     }
@@ -486,8 +480,8 @@ class StudentService
     {
         $guardian = $this->parentOf($family, $relationship);
 
+        // Unlinked, not erased: the file stays on disk.
         if ($guardian->hasPhoto()) {
-            $this->uploads->delete($guardian->photo_path, $guardian->photo_disk);
             $guardian->update(['photo_disk' => null, 'photo_path' => null]);
         }
     }

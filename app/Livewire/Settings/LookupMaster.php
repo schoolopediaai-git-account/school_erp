@@ -278,7 +278,8 @@ class LookupMaster extends Component
                 // catalogue resolves whichever it happens to read first.
                 Rule::unique('lookups', 'code')
                     ->where(fn ($q) => $q->where('type', $this->type)
-                        ->whereIn('school_id', array_unique([0, $schoolId ?? 0])))
+                        ->whereIn('school_id', array_unique([0, $schoolId ?? 0]))
+                        ->whereNull('deleted_at'))
                     ->ignore($lookup?->id),
             ],
             'form.is_active' => ['boolean'],

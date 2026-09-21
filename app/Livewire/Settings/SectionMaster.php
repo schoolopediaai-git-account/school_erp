@@ -5,6 +5,7 @@ namespace App\Livewire\Settings;
 use App\Livewire\Concerns\InteractsWithToasts;
 use App\Models\Section;
 use App\Services\AcademicStructureService;
+use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 use RuntimeException;
@@ -75,9 +76,8 @@ class SectionMaster extends Component
 
     public function save(AcademicStructureService $structure): void
     {
-        $unique = $this->editing
-            ? 'unique:sections,name,'.$this->editing
-            : 'unique:sections,name';
+        // A removed section does not hold its name against a new one.
+        $unique = Rule::unique('sections', 'name')->ignore($this->editing)->whereNull('deleted_at');
 
         $this->validate(
             ['form.name' => ['required', 'string', 'max:10', $unique]],

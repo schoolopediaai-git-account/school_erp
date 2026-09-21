@@ -308,7 +308,7 @@
 
                                         <div class="flex shrink-0 gap-2">
                                             <x-button variant="ghost" size="sm" href="{{ $document->url() }}" target="_blank">{{ __('View') }}</x-button>
-                                            <x-button variant="ghost-danger" size="sm" wire:click="removeDocument({{ $document->id }})" wire:confirm="{{ __('Remove this document permanently?') }}">{{ __('Remove') }}</x-button>
+                                            <x-button variant="ghost-danger" size="sm" wire:click="removeDocument({{ $document->id }})" wire:confirm="{{ __('Remove this document from the record?') }}">{{ __('Remove') }}</x-button>
                                         </div>
                                     </div>
                                 @empty

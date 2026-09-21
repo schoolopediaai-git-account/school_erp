@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToSchool;
 use App\Models\Concerns\HasLookups;
+use App\Models\Concerns\SoftDeletesKeepingKeys;
 use App\Support\Lookups\LookupCatalogue;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -11,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class StudentDocument extends Model
 {
-    use BelongsToSchool, HasFactory, HasLookups;
+    use BelongsToSchool, HasFactory, HasLookups, SoftDeletesKeepingKeys;
 
     protected $guarded = [];
 

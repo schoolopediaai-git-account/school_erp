@@ -88,10 +88,8 @@ class StaffService
 
     public function removeDocument(StaffDocument $document): void
     {
-        DB::transaction(function () use ($document) {
-            $this->uploads->delete($document->path, $document->disk);
-            $document->delete();
-        });
+        // Soft delete: the record and its file stay, out of every list.
+        $document->delete();
     }
 
     /**

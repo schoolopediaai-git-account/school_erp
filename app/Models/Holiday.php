@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToSchool;
 use App\Models\Concerns\BelongsToSession;
+use App\Models\Concerns\SoftDeletesKeepingKeys;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -12,7 +13,10 @@ use Illuminate\Database\Eloquent\Model;
  */
 class Holiday extends Model
 {
-    use BelongsToSchool, BelongsToSession;
+    use BelongsToSchool, BelongsToSession, SoftDeletesKeepingKeys;
+
+    /** Its unique code or name carries `alive`, so a removed row frees it. */
+    protected bool $keepsKeysAlive = true;
 
     protected $guarded = [];
 
