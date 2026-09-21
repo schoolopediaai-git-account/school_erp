@@ -34,6 +34,7 @@ Thumbs.db
 # Kept private. PROJECT.md is the public summary; docs/ stays in the repository.
 /PROJECT_PLAN.md
 /TASKS.md
+/WEBSITE_PLAN.md
 /SETUP.md
 
 # Deployment scratch - archives, upload staging, host-specific scripts. Built

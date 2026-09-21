@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RecordsActivity;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
@@ -18,6 +19,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 class Lookup extends Model
 {
+    use RecordsActivity;
+
     protected $guarded = [];
 
     protected function casts(): array
@@ -25,11 +28,17 @@ class Lookup extends Model
         return ['is_active' => 'boolean'];
     }
 
-    /** National rows plus this school's own, national first. */
+    /**
+     * National rows plus this school's own, national first. A national row
+     * with a board is only for schools of that board - ICSE's groups are not
+     * offered to a CBSE school.
+     */
     public function scopeVisibleTo(Builder $query, ?int $schoolId): Builder
     {
         return $query
             ->where(fn (Builder $q) => $q->where('school_id', 0)->orWhere('school_id', $schoolId))
+            ->where(fn (Builder $q) => $q->whereNull('board_code')
+                ->orWhereIn('board_code', School::query()->withoutGlobalScopes()->select('board_code')->whereKey($schoolId ?? 0)))
             ->orderBy('type')
             ->orderBy('sort_order')
             ->orderBy('name');

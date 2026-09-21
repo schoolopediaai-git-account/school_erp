@@ -73,7 +73,14 @@ php artisan migrate --force          # --force: production refuses otherwise
 php artisan config:cache
 php artisan route:cache
 php artisan view:cache
+php artisan exams:rebuild-summary    # the exam summary figures; safe to run any time
+php artisan content:scan             # the words the school can reword; safe to run any time
 ```
+
+`content:scan` reads every `__()` string out of the source into **System →
+Content**. A screen added since the last upload says nothing new until it has
+run, so it belongs in every deploy rather than in somebody's memory. It never
+overwrites a wording the school has changed.
 
 **Never** run `migrate:fresh`, `migrate:refresh` or `db:seed` here. The first two
 drop every table; the third adds ten fictional students to a real register.
@@ -110,10 +117,15 @@ this host; 0775 if the web user differs from the FTP user).
 - **Mail is `log`.** Password resets and notifications are written into the log
   file instead of being sent. Fill in the SMTP block in `.env` when there are
   real credentials, then clear the config cache.
-- **Queues run on the `database` driver but nothing runs the worker.** Shared
-  hosting has no supervisor, so add a cron entry when the first queued job
-  ships:
+- **Queues run on the `database` driver, drained by the scheduler.** Shared
+  hosting has no supervisor, so `routes/console.php` schedules a worker every
+  minute that empties the `reports` and `default` queues and stops
+  (`--stop-when-empty --max-time=50`). **The one cron entry this needs:**
   `* * * * * cd /path/to/app && php artisan schedule:run >> /dev/null 2>&1`
+  Without it, report cards asked for on Examination → Results sit at *Waiting
+  for the queue*. The same schedule throws away built report files after a
+  week, and at 02:00 rebuilds the exam summary figures (`rpt_exam_results`)
+  from the stored results.
 - **No backup job.** ADR-014 asks for a nightly dump plus binlog; StackCP's own
   backup is not that, and RPO ≤ 15 min is not met by it.
 

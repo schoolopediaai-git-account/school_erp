@@ -76,6 +76,28 @@ class DocumentController extends Controller
     }
 
     /**
+     * The school's print header (letterhead image), for pages printed from the
+     * browser. Signed-in users only - it is printed on the school's documents.
+     */
+    public function printHeader(Request $request, SchoolContext $context): StreamedResponse
+    {
+        abort_unless($request->user() !== null, 403);
+
+        $school = $context->school();
+
+        abort_unless($school?->print_header_path !== null, 404);
+
+        $disk = Storage::disk($school->print_header_disk);
+
+        abort_unless($disk->exists($school->print_header_path), 404);
+
+        return $disk->response($school->print_header_path, 'print-header', [
+            'Content-Type' => 'image/webp',
+            'Cache-Control' => 'private, max-age=3600',
+        ]);
+    }
+
+    /**
      * The school logo. It lives on the private disk and is streamed by the app
      * like everything else, but it is readable without signing in: it is public
      * branding, and the sign-in screen is a guest page.

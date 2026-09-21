@@ -147,7 +147,7 @@ it('shows the employee code it is about to issue', function () {
 
         $code = $browser->script("return document.getElementById('employee_code_display').value;")[0];
 
-        expect($code)->toMatch('#^EMP/\d{4}/\d{4}$#');
+        expect($code)->toMatch('#^([A-Z0-9]+-)?MEM-\d{5}$#');
 
         $readOnly = $browser->script("return document.getElementById('employee_code_display').disabled;")[0];
 

@@ -18,7 +18,7 @@
             wire:key="assign-{{ $schoolClass->id }}-{{ $section->id }}-{{ $revision }}"
             class="flex flex-wrap items-center justify-between gap-4 border-b border-line-soft py-3 last:border-0"
         >
-            <label class="flex items-center gap-3 text-[15px] text-ink">
+            <label class="flex items-center gap-3 text-body text-ink">
                 <input
                     type="checkbox"
                     class="h-4 w-4 accent-copper"

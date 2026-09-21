@@ -3,6 +3,9 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToSchool;
+use App\Models\Concerns\HasLookups;
+use App\Models\Concerns\RecordsActivity;
+use App\Support\Lookups\LookupCatalogue;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -10,40 +13,202 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
- * A subject, and the marks scheme that decides whether a child passes it.
+ * A subject: what the school teaches, how it is examined, the percentage it
+ * takes to pass, and where it shows.
  *
- * The scheme lives here as the school's default and may be overridden per class
- * on the assignment, because CBSE marks Class X English at 80 + 20 internal and
- * Class VI English out of 100 - one number cannot be both.
+ * What each paper is marked out of is not the subject's. It is set per exam in
+ * exam setup (M11-02), because a unit test and the annual exam mark the same
+ * subject differently. The pass mark stays here as a percentage, which holds
+ * whatever the exam is out of. The old marks columns on `subjects` and
+ * `class_subject` are kept, unread, for exam setup to import.
  */
 class Subject extends Model
 {
-    use BelongsToSchool, HasFactory, SoftDeletes;
+    use BelongsToSchool, HasFactory, HasLookups, RecordsActivity, SoftDeletes;
 
     protected $guarded = [];
 
-    /** A subject is examined as theory, as practical, or as both. */
+    /*
+     * The choices on the subject form are lists the school manages (Settings ->
+     * Lists -> Subjects): whose subject, examined as, kind, report card part,
+     * result type. A school renames them and adds its own; every value says
+     * which of the behaviours below it has (lookups.maps_to), and the subject
+     * keeps that behaviour in the column the code branches on - `source`,
+     * `type`, `result_as` - beside the id of the school's value.
+     */
+
+    /** How a subject is examined: theory, practical, or both. */
     public const TYPES = ['THEORY', 'PRACTICAL', 'BOTH'];
 
-    /** Scholastic subjects carry marks; co-scholastic ones carry a grade. */
-    public const CATEGORIES = ['SCHOLASTIC', 'CO_SCHOLASTIC'];
+    /**
+     * How a subject's result is recorded and shown, decided by the admin or
+     * principal: marks entered and reported; a grade given directly, no marks;
+     * or marks entered and shown as a grade on the report card. The scale that
+     * turns marks into a grade is exam setup's (M11-05).
+     */
+    public const RESULTS = ['MARKS', 'GRADE', 'MARKS_TO_GRADE'];
 
-    /** The three components a mark can be made of. */
+    /**
+     * The three parts a paper can be made of. Nothing on the subject reads it
+     * now; it stays because a migration names the old marks columns from it,
+     * and exam setup will use the same three.
+     */
     public const COMPONENTS = ['theory', 'practical', 'internal'];
+
+    /**
+     * Whose subject it is, as behaviour: the board's, or the school's own.
+     * Private schools routinely teach subjects no board prescribes - Moral
+     * Science, GK, Abacus - and those stay off the transfer certificate.
+     */
+    public const SOURCES = ['BOARD', 'SCHOOL'];
+
+    /**
+     * What a report card part says about a new subject in it: marked or
+     * graded. The parts themselves are the school's (report_card_part).
+     */
+    public const PART_RESULTS = ['MARKS', 'GRADE'];
+
+    /**
+     * Every part of the app a subject can appear in. Codes, because modules
+     * branch on them (ADR-017); the labels live in modules().
+     */
+    public const MODULES = [
+        'timetable', 'attendance', 'homework', 'lesson_plan', 'study_material',
+        'exams', 'report_card', 'tc',
+    ];
 
     protected function casts(): array
     {
-        return ['is_active' => 'boolean', 'is_elective' => 'boolean'];
+        return [
+            'is_active' => 'boolean',
+            'is_elective' => 'boolean',
+            'modules' => 'array',
+            'pass_percent' => 'integer',
+        ];
+    }
+
+    /**
+     * The school's value for each choice. `kind_code` is its word for the
+     * subject - Language, Additional; `category` is the code of the report card
+     * part that kind prints in, copied from the kind on save.
+     *
+     * @return array<string, array{0: string, 1: string}>
+     */
+    public static function lookupAttributes(): array
+    {
+        return [
+            'kind_code' => ['subject_kind', 'kind_id'],
+            'source_code' => ['subject_source', 'source_id'],
+            'exam_type_code' => ['subject_exam_type', 'exam_type_id'],
+            'result_code' => ['subject_result', 'result_id'],
+        ];
+    }
+
+    /** @return array<string, string> */
+    public static function lookupBehaviourColumns(): array
+    {
+        return [
+            'kind_code' => 'category',
+            'source_code' => 'source',
+            'exam_type_code' => 'type',
+            'result_code' => 'result_as',
+        ];
+    }
+
+    /** The report card part it prints in, as the school names it. */
+    public function partLabel(): ?string
+    {
+        return app(LookupCatalogue::class)->labelFor('report_card_part', $this->category);
+    }
+
+    /**
+     * What each module code means to a school, grouped the way the form shows
+     * them.
+     *
+     * @return array<string, array<string, array{label: string, helper: string}>>
+     */
+    public static function modules(): array
+    {
+        return [
+            __('Teaching') => [
+                'timetable' => ['label' => __('Timetable'), 'helper' => __('Gets periods in the weekly timetable')],
+                'attendance' => ['label' => __('Subject-wise attendance'), 'helper' => __('Attendance taken period by period')],
+                'homework' => ['label' => __('Homework and assignments'), 'helper' => __('Teachers can set work under it')],
+                'lesson_plan' => ['label' => __('Syllabus and lesson plans'), 'helper' => __('Chapters, topics and progress')],
+                'study_material' => ['label' => __('Study material and library'), 'helper' => __('Notes and books are filed under it')],
+            ],
+            __('Assessment and records') => [
+                'exams' => ['label' => __('Exams and marks entry'), 'helper' => __('On the exam schedule and marks register')],
+                'report_card' => ['label' => __('Report card'), 'helper' => __('Printed on the report card and marksheet')],
+                'tc' => ['label' => __('Transfer certificate'), 'helper' => __('Listed under "subjects studied"')],
+            ],
+        ];
+    }
+
+    /** Module code => label, flattened. */
+    public static function moduleLabels(): array
+    {
+        return collect(self::modules())->flatMap(fn (array $group) => collect($group)->map(fn ($m) => $m['label']))->all();
+    }
+
+    /**
+     * Where a new subject shows up unless someone unticks it: everywhere. A
+     * school's own subject stays off the transfer certificate, whose "subjects
+     * studied" line is the board's curriculum.
+     *
+     * @return list<string>
+     */
+    public static function defaultModules(string $source = 'BOARD'): array
+    {
+        return $source === 'SCHOOL'
+            ? array_values(array_diff(self::MODULES, ['tc']))
+            : self::MODULES;
+    }
+
+    public function isSchoolOwn(): bool
+    {
+        return $this->source === 'SCHOOL';
+    }
+
+    public function isShownIn(string $module): bool
+    {
+        return in_array($module, $this->modules ?? [], true);
+    }
+
+    /** Subjects that appear in one module - what the timetable or library asks for. */
+    public function scopeShownIn(Builder $query, string $module): Builder
+    {
+        return $query->whereJsonContains('modules', $module);
+    }
+
+    /**
+     * One line for the list: "Everywhere", "Not in Attendance, TC", or "Only
+     * in Timetable" - whichever is shorter to read.
+     */
+    public function modulesSummary(): string
+    {
+        $labels = self::moduleLabels();
+        $on = array_values(array_intersect(self::MODULES, $this->modules ?? []));
+        $off = array_values(array_diff(self::MODULES, $on));
+
+        if ($off === []) {
+            return __('Everywhere');
+        }
+
+        if ($on === []) {
+            return __('Nowhere yet');
+        }
+
+        return count($off) <= count($on)
+            ? __('Not in :list', ['list' => collect($off)->map(fn ($c) => $labels[$c])->implode(', ')])
+            : __('Only in :list', ['list' => collect($on)->map(fn ($c) => $labels[$c])->implode(', ')]);
     }
 
     /** @return BelongsToMany<SchoolClass, $this> */
     public function schoolClasses(): BelongsToMany
     {
         return $this->belongsToMany(SchoolClass::class, 'class_subject')
-            ->withPivot(array_merge(
-                ['id', 'is_active'],
-                collect(self::COMPONENTS)->flatMap(fn ($c) => ["{$c}_max", "{$c}_pass"])->all(),
-            ))
+            ->withPivot(['id', 'is_active'])
             ->withTimestamps();
     }
 
@@ -67,80 +232,56 @@ class Subject extends Model
         return in_array($this->type, ['PRACTICAL', 'BOTH'], true);
     }
 
+    /** A grade is given directly - no marks are ever entered for it. */
     public function isGraded(): bool
     {
-        return $this->category === 'CO_SCHOLASTIC';
+        return $this->result_as === 'GRADE';
+    }
+
+    /** Marks are entered for it, whatever the report card then shows. */
+    public function entersMarks(): bool
+    {
+        return ! $this->isGraded();
+    }
+
+    /** The report card shows a grade, given directly or worked out from marks. */
+    public function showsGrade(): bool
+    {
+        return in_array($this->result_as, ['GRADE', 'MARKS_TO_GRADE'], true);
+    }
+
+    /** The school's name for the result type, else the built-in one. */
+    public function resultLabel(): string
+    {
+        if ($label = $this->lookupLabel('result_code')) {
+            return $label;
+        }
+
+        return match ($this->result_as) {
+            'GRADE' => __('Grade'),
+            'MARKS_TO_GRADE' => __('Marks → grade'),
+            default => __('Marks'),
+        };
     }
 
     /**
-     * The scheme in force somewhere: the override where the class-subject row
-     * has one, this subject's own numbers everywhere else.
-     *
-     * Takes whatever is carrying the pivot - the subject as loaded from a
-     * class, or the class as loaded from a subject - because both sides of the
-     * relation ask this question.
-     *
-     * @return array<string, int>
+     * The pass mark in force: the stored percentage, or none for a graded
+     * subject. The number is kept while a subject is graded, so switching it
+     * back to marks does not lose it - it is just not read.
      */
-    public function schemeFor(?object $withPivot = null): array
+    public function passMark(): ?int
     {
-        $pivot = $withPivot?->pivot;
-        $scheme = [];
-
-        foreach (self::COMPONENTS as $component) {
-            foreach (['max', 'pass'] as $part) {
-                $key = "{$component}_{$part}";
-                $scheme[$key] = $pivot?->{$key} ?? (int) $this->{$key};
-            }
-        }
-
-        return $scheme;
+        return $this->isGraded() ? null : $this->pass_percent;
     }
 
-    /** @param array<string, int>|null $scheme */
-    public function totalMax(?array $scheme = null): int
+    /** What the list shows: "33% to pass", "No pass mark", or "Graded". */
+    public function passLabel(): string
     {
-        $scheme ??= $this->schemeFor();
-
-        return (int) collect(self::COMPONENTS)->sum(fn ($c) => $scheme["{$c}_max"] ?? 0);
-    }
-
-    /** @param array<string, int>|null $scheme */
-    public function totalPass(?array $scheme = null): int
-    {
-        $scheme ??= $this->schemeFor();
-
-        return (int) collect(self::COMPONENTS)->sum(fn ($c) => $scheme["{$c}_pass"] ?? 0);
-    }
-
-    /** What a school actually reads: "80 + 20 · pass 33". */
-    public function marksSummary(?array $scheme = null): string
-    {
-        $scheme ??= $this->schemeFor();
-
-        if ($this->isGraded()) {
-            return __('Graded, not marked');
-        }
-
-        $parts = collect(self::COMPONENTS)
-            ->filter(fn ($c) => ($scheme["{$c}_max"] ?? 0) > 0)
-            ->map(fn ($c) => $scheme["{$c}_max"])
-            ->all();
-
-        if ($parts === []) {
-            return __('No marks set');
-        }
-
-        return implode(' + ', $parts).' · '.__('pass :n', ['n' => $this->totalPass($scheme)]);
-    }
-
-    /** Pass mark as a percentage of the total, which is how a board states it. */
-    public function passPercent(?array $scheme = null): int
-    {
-        $scheme ??= $this->schemeFor();
-        $total = $this->totalMax($scheme);
-
-        return $total > 0 ? (int) round($this->totalPass($scheme) / $total * 100) : 0;
+        return match (true) {
+            $this->isGraded() => __('Graded'),
+            $this->passMark() === null => __('No pass mark'),
+            default => __(':n% to pass', ['n' => $this->passMark()]),
+        };
     }
 
     public function label(): string

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RecordsActivity;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -16,6 +17,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class Role extends Model
 {
+    use RecordsActivity;
+
     protected $guarded = [];
 
     /** Every population that signs in, not only the ones on the payroll. */
@@ -23,13 +26,24 @@ class Role extends Model
 
     protected function casts(): array
     {
-        return ['is_system' => 'boolean'];
+        return ['is_system' => 'boolean', 'abilities_configured_at' => 'datetime'];
     }
 
     /** @return HasMany<User, $this> */
     public function users(): HasMany
     {
         return $this->hasMany(User::class);
+    }
+
+    /**
+     * What the school decided this role may use, when it has decided anything
+     * (Settings -> Permissions). Read through Support\Access\RoleAbilities.
+     *
+     * @return HasMany<RoleAbility, $this>
+     */
+    public function abilities(): HasMany
+    {
+        return $this->hasMany(RoleAbility::class);
     }
 
     /** @return HasMany<Staff, $this> */

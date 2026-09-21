@@ -6,6 +6,20 @@
     'helper' => null,
     'required' => false,
     'searchThreshold' => 8,
+    // The label still exists for a screen reader, but a table column heading
+    // already says what the field is.
+    'hideLabel' => false,
+    // true: the keys are the values, even when they happen to run 0, 1, 2
+    // (a "0 = whole class" option followed by section 1). null: guess.
+    'keyed' => null,
+    // What is chosen now, for a select that saves through an action
+    // (wire:change) rather than binding to a property. With wire:model the
+    // binding says it and this stays null.
+    'selected' => null,
+    // Disables the control somebody can actually see, as well as the real one
+    // underneath it - a field that looks live and refuses to open is worse
+    // than one that says it is closed.
+    'disabled' => false,
 ])
 
 @php
@@ -31,7 +45,7 @@
      | the id looks like a list index, so the option carries the label as its
      | value and nothing ever matches the model. That bug shipped once.
      */
-    $isList = array_is_list($options);
+    $isList = $keyed === null ? array_is_list($options) : ! $keyed;
 @endphp
 
 <div
@@ -40,7 +54,7 @@
     @keydown.escape.stop="close()"
     @click.outside="close()"
 >
-    <label id="{{ $fieldId }}-label" class="t-overline text-ink-muted">
+    <label id="{{ $fieldId }}-label" @class(['t-overline text-ink-muted', 'sr-only' => $hideLabel])>
         {{ $label }}
         @if ($required)<span class="text-error" aria-hidden="true">*</span>@endif
     </label>
@@ -54,11 +68,16 @@
         tabindex="-1"
         aria-hidden="true"
         class="sr-only"
+        @disabled($disabled)
         {{ $attributes }}
     >
         <option value="">{{ $placeholder }}</option>
         @foreach ($options as $optionValue => $optionLabel)
-            <option value="{{ $isList ? $optionLabel : $optionValue }}">{{ $optionLabel }}</option>
+            @php($thisValue = $isList ? $optionLabel : $optionValue)
+            <option
+                value="{{ $thisValue }}"
+                @selected($selected !== null && (string) $thisValue === (string) $selected)
+            >{{ $optionLabel }}</option>
         @endforeach
     </select>
 
@@ -77,9 +96,11 @@
             aria-controls="{{ $fieldId }}-listbox"
             aria-labelledby="{{ $fieldId }}-label"
             @if ($hasError) aria-invalid="true" @endif
+            @disabled($disabled)
             @class([
                 'u-input flex items-center justify-between gap-2 text-left',
                 'border-error' => $hasError,
+                'cursor-not-allowed opacity-50' => $disabled,
             ])
         >
             <span
@@ -114,7 +135,7 @@
                         autocomplete="off"
                         placeholder="{{ __('Type to search') }}"
                         aria-label="{{ __('Search options') }}"
-                        class="w-full border-0 bg-transparent px-1 py-1 text-[15px] text-ink outline-none placeholder:text-line-strong"
+                        class="w-full border-0 bg-transparent px-1 py-1 text-body text-ink outline-none placeholder:text-line-strong"
                     />
                 </div>
             </template>
@@ -136,7 +157,7 @@
                             :data-active="index === active"
                             @click="select(option)"
                             @mouseenter="active = index"
-                            class="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-[15px] transition-colors"
+                            class="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-body transition-colors"
                             :class="{
                                 'bg-copper text-ink-invert': option.value === value,
                                 'bg-surface-sunk text-ink': option.value !== value && index === active,
@@ -151,7 +172,7 @@
 
                 {{-- An empty result says what happened, not nothing at all. --}}
                 <template x-if="filtered.length === 0">
-                    <li class="px-3 py-4 text-[15px] text-ink-muted">
+                    <li class="px-3 py-4 text-body text-ink-muted">
                         {{ __('Nothing matches') }} <span class="text-ink" x-text="'“' + query + '”'"></span>
                     </li>
                 </template>
@@ -170,10 +191,10 @@
     </div>
 
     @if ($helper && ! $hasError)
-        <p class="font-mono text-[11px] leading-4 tracking-[0.06em] text-ink-muted">{{ $helper }}</p>
+        <p class="font-mono text-sm leading-4 tracking-[0.06em] text-ink-muted">{{ $helper }}</p>
     @endif
 
     @error($name)
-        <p class="font-mono text-[11px] leading-4 tracking-[0.06em] text-error">{{ $message }}</p>
+        <p class="font-mono text-sm leading-4 tracking-[0.06em] text-error">{{ $message }}</p>
     @enderror
 </div>

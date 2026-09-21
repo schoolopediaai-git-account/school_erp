@@ -1,7 +1,7 @@
 @props(['name', 'label', 'helper' => null])
 
 <div class="flex w-full flex-col gap-1">
-    <label class="flex items-start gap-3 text-[15px] leading-6 text-ink">
+    <label class="flex items-start gap-3 text-body leading-6 text-ink">
         <input
             type="checkbox"
             id="{{ $name }}"
@@ -13,10 +13,10 @@
     </label>
 
     @if ($helper)
-        <p class="pl-7 font-mono text-[10px] leading-4 tracking-[0.06em] text-ink-muted">{{ $helper }}</p>
+        <p class="pl-7 font-mono text-sm leading-4 tracking-[0.06em] text-ink-muted">{{ $helper }}</p>
     @endif
 
     @error($name)
-        <p class="pl-7 font-mono text-[10px] leading-4 tracking-[0.06em] text-error">{{ $message }}</p>
+        <p class="pl-7 font-mono text-sm leading-4 tracking-[0.06em] text-error">{{ $message }}</p>
     @enderror
 </div>

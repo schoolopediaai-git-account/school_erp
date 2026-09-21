@@ -37,7 +37,12 @@ return [
     |
     */
 
-    'guard' => ['web'],
+    // Empty on purpose (ADR-003). Sanctum's default is ['web'], which lets a
+    // browser session authenticate an API call; this app's /api/v1 exists for
+    // the mobile apps and must accept a bearer token and nothing else. With
+    // 'web' here, a signed-in tab could reach every endpoint with no token at
+    // all, and CSRF does not guard a route group that never loads the session.
+    'guard' => [],
 
     /*
     |--------------------------------------------------------------------------

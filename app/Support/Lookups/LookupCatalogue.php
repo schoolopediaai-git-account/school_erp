@@ -71,6 +71,20 @@ class LookupCatalogue
         return $row->id;
     }
 
+    /** @return list<int> ids of every value of a type, retired ones included */
+    public function idsOf(string $type): array
+    {
+        return $this->rows()->where('type', $type)->pluck('id')->values()->all();
+    }
+
+    /** The id for a code, or null when the list has no such code - for filters. */
+    public function find(string $type, ?string $code): ?int
+    {
+        return $code === null || $code === ''
+            ? null
+            : $this->rows()->first(fn (Lookup $r) => $r->type === $type && $r->code === $code)?->id;
+    }
+
     /** The code a column's id stands for. */
     public function code(?int $id): ?string
     {
@@ -89,6 +103,60 @@ class LookupCatalogue
         return $code === null || $code === ''
             ? null
             : $this->rows()->first(fn (Lookup $r) => $r->type === $type && $r->code === $code)?->name;
+    }
+
+    /**
+     * For a list whose values drive behaviour: the built-in value this code
+     * behaves like (lookups.maps_to) - "LANGUAGE" is SCHOLASTIC, say.
+     */
+    public function mapsTo(string $type, ?string $code): ?string
+    {
+        return $code === null || $code === ''
+            ? null
+            : $this->rows()->first(fn (Lookup $r) => $r->type === $type && $r->code === $code)?->maps_to;
+    }
+
+    /**
+     * The value to use when a caller names only a behaviour ("SCHOLASTIC",
+     * "MARKS"): the one whose code is that behaviour, else the first active
+     * one that behaves like it.
+     */
+    public function firstMappedTo(string $type, string $behaviour): ?string
+    {
+        $rows = $this->rows()->filter(fn (Lookup $r) => $r->type === $type && $r->maps_to === $behaviour);
+
+        return $rows->firstWhere('code', $behaviour)?->code
+            ?? $rows->first(fn (Lookup $r) => $r->is_active)?->code
+            ?? $rows->first()?->code;
+    }
+
+    /**
+     * Ids of every value that behaves like $behaviour, retired ones included -
+     * for a query over records that already hold them.
+     *
+     * @return list<int>
+     */
+    public function idsMappedTo(string $type, string $behaviour): array
+    {
+        return $this->rows()
+            ->filter(fn (Lookup $r) => $r->type === $type && $r->maps_to === $behaviour)
+            ->pluck('id')
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Codes of every value that behaves like $behaviour.
+     *
+     * @return list<string>
+     */
+    public function codesMappedTo(string $type, string $behaviour): array
+    {
+        return $this->rows()
+            ->filter(fn (Lookup $r) => $r->type === $type && $r->maps_to === $behaviour)
+            ->pluck('code')
+            ->values()
+            ->all();
     }
 
     /** @return list<string> every type in the catalogue */

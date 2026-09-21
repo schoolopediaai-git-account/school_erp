@@ -12,7 +12,7 @@
     <div class="w-full max-w-md border border-line-strong bg-surface-raised p-6" role="alertdialog" aria-modal="true">
         <h2 class="t-title text-xl">{{ $title }}</h2>
 
-        <p class="mt-4 text-[15px] leading-6 text-ink-soft">{{ $body }}</p>
+        <p class="mt-4 text-body leading-6 text-ink-soft">{{ $body }}</p>
 
         {{ $slot }}
 

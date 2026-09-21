@@ -50,13 +50,14 @@ These values are the reference's own, taken from `design/reference/css/tokens.cs
 | **Action colour** | `#9F6104` copper for fills · `#7D4E03` copper-deep for hover, and for copper text on paper |
 | **Amber** | `#F9A321` — **decorative only.** White on it is 1.94:1, so it never carries text. Bars, rules, marks, gradients |
 | **Stone** | `#67665F` secondary text and hairlines. Lines: `#D3CEC6` · `#E9E6DF` soft · `#BAB9AD` strong |
-| **Depth** | **One shadow in the whole system** — the sticky navbar. Nothing else casts one. Separation is a tone step or a border |
+| **Depth** | **Shadows only on the sticky navbar and on hover** — `--shadow-navbar`; a button on hover (`--shadow-button`, copper-tinted `--shadow-button-brand` on primary); a dashboard card on hover via the opt-in `u-lift` class (`--shadow-card`). The owner's call, 2026-09-11. Nothing rests with a shadow, and form panels do not lift. Separation at rest is a tone step or a border |
+| **Motion** | **Every chart and progress bar animates in** — now and in every graph added later (the owner's call, 2026-09-11). Horizontal fill `u-grow-x`, vertical bar `u-grow-y`, a label on a mark `u-fade-in`; set `--i` to the mark's index to stagger a series. Timing is `--dur-grow` / `--stagger`. Reduced motion turns it all off. Never hand-roll a keyframe for a chart |
 | **Gradients** | **They exist**, within the brand hue only, on bars, rules and full panels. Never behind body copy, never on a button |
 | **Inputs** | **Underlined** — `border-bottom: 1px`, transparent background, 20px sans weight 500. Focus turns the underline copper |
 | **Field labels** | Mono **10px**, `0.1em`, uppercase, stone |
 | **CTA** | Copper fill + 1px copper border, mono uppercase 14px / `0.04em`, **48px tall** (36px small), square. **One primary per page** |
 | **Cards** | Sand fill, **`border-top: 3px`** in a brand colour, no other border. Across a row of four the top border steps amber → copper → stone → ink, positionally |
-| **Container** | `1280px`, gutter `24px` (16px on mobile), navbar `64px` |
+| **Container** | App screens run **full width** — no 1280px cap (the owner's call, 2026-09-11); the reference's `1280px` applies to marketing pages only. Gutter `24px` (16px on mobile), navbar `64px`. Cap prose and forms on their own (`max-w-prose`, `max-w-3xl`), not the page |
 
 > **Overrides exist and they are legitimate.** The reference is the default, not a contract. Where the client has asked for something else it is listed in ADR-016 → **Deliberate overrides**, and there the repo is right and the reference is not. Check that list before "fixing" anything against the reference — and if you diverge for a new reason, add it there in the same change.
 
@@ -64,7 +65,7 @@ These values are the reference's own, taken from `design/reference/css/tokens.cs
 
 **Layout comes from the reference too** — this is the half that usually gets missed:
 
-- Content sits in a **max-width container**, the same one on every screen — never edge-to-edge.
+- Content runs **full width** inside the gutter on every app screen (see Container above); prose and forms carry their own max width.
 - A **header band** at the top: school name/logo left, actions right, thin border below. Same shape on every page.
 - **Section rhythm:** heading → thin rule → content. The spacing scale is the reference's, not per-screen improvisation.
 - **Card grids** are even and separated by borders, not shadows.

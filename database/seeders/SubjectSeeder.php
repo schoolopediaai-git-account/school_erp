@@ -30,35 +30,39 @@ class SubjectSeeder extends Seeder
         }
 
         $rows = [
-            ['code' => 'ENG', 'name' => 'English', 'short_name' => 'Eng', 'type' => 'THEORY',
-                'theory_max' => 80, 'theory_pass' => 26, 'internal_max' => 20, 'internal_pass' => 7],
-            ['code' => 'HIN', 'name' => 'Hindi', 'short_name' => 'Hin', 'type' => 'THEORY',
-                'theory_max' => 80, 'theory_pass' => 26, 'internal_max' => 20, 'internal_pass' => 7],
-            ['code' => 'MATH', 'name' => 'Mathematics', 'short_name' => 'Math', 'type' => 'THEORY',
-                'theory_max' => 80, 'theory_pass' => 26, 'internal_max' => 20, 'internal_pass' => 7],
-            // Theory and practical: the case a single "max marks" column cannot
-            // express at all.
-            ['code' => 'SCI', 'name' => 'Science', 'short_name' => 'Sci', 'type' => 'BOTH',
-                'theory_max' => 80, 'theory_pass' => 26, 'practical_max' => 20, 'practical_pass' => 7],
-            ['code' => 'SST', 'name' => 'Social Science', 'short_name' => 'SSt', 'type' => 'THEORY',
-                'theory_max' => 80, 'theory_pass' => 26, 'internal_max' => 20, 'internal_pass' => 7],
-            ['code' => 'COMP', 'name' => 'Computer Science', 'short_name' => 'Comp', 'type' => 'BOTH',
-                'theory_max' => 70, 'theory_pass' => 23, 'practical_max' => 30, 'practical_pass' => 10],
+            ['code' => 'ENG', 'name' => 'English', 'short_name' => 'Eng', 'type' => 'THEORY'],
+            ['code' => 'HIN', 'name' => 'Hindi', 'short_name' => 'Hin', 'type' => 'THEORY'],
+            ['code' => 'MATH', 'name' => 'Mathematics', 'short_name' => 'Math', 'type' => 'THEORY'],
+            // Theory and practical.
+            ['code' => 'SCI', 'name' => 'Science', 'short_name' => 'Sci', 'type' => 'BOTH'],
+            ['code' => 'SST', 'name' => 'Social Science', 'short_name' => 'SSt', 'type' => 'THEORY'],
+            ['code' => 'COMP', 'name' => 'Computer Science', 'short_name' => 'Comp', 'type' => 'BOTH'],
             ['code' => 'SANS', 'name' => 'Sanskrit', 'short_name' => 'Sans', 'type' => 'THEORY',
-                'is_elective' => true, 'theory_max' => 80, 'theory_pass' => 26, 'internal_max' => 20, 'internal_pass' => 7],
+                'is_elective' => true],
             // Practical only.
             ['code' => 'PE', 'name' => 'Physical Education', 'short_name' => 'PE', 'type' => 'PRACTICAL',
-                'practical_max' => 100, 'practical_pass' => 33],
+                // Marked, and shown as a grade on the report card.
+                'result_as' => 'MARKS_TO_GRADE'],
             // Co-scholastic: graded, never marked.
             ['code' => 'ART', 'name' => 'Art Education', 'short_name' => 'Art', 'type' => 'PRACTICAL',
                 'category' => 'CO_SCHOLASTIC'],
             ['code' => 'WORK', 'name' => 'Work Education', 'short_name' => 'Work', 'type' => 'PRACTICAL',
                 'category' => 'CO_SCHOLASTIC'],
+            // The school's own: no board prescribes these. Moral Science is
+            // examined but sets no pass mark - nobody is held back over it -
+            // and GK is graded. Neither goes on the transfer certificate.
+            ['code' => 'MORAL', 'name' => 'Moral Science', 'short_name' => 'Moral', 'type' => 'THEORY', 'pass_percent' => null,
+                'source' => 'SCHOOL'],
+            ['code' => 'GK', 'name' => 'General Knowledge', 'short_name' => 'GK', 'type' => 'THEORY',
+                'source' => 'SCHOOL', 'category' => 'CO_SCHOLASTIC'],
         ];
 
         foreach ($rows as $row) {
             $structure->saveSubject($row + [
+                'source' => 'BOARD',
                 'category' => 'SCHOLASTIC',
+                // CBSE's pass mark. A graded subject has none whatever this says.
+                'pass_percent' => 33,
                 'is_elective' => false,
                 'is_active' => true,
             ]);
@@ -72,20 +76,6 @@ class SubjectSeeder extends Seeder
             foreach ($core as $subject) {
                 $structure->assignSubject($class, $subject);
             }
-        }
-
-        // Class X marks Science at 80 + 20 practical; the primary classes mark
-        // it out of 100 with no practical at all. This is exactly the override
-        // the class-subject row exists for.
-        $science = Subject::where('code', 'SCI')->first();
-
-        foreach (SchoolClass::query()->where('sequence', '<=', 50)->get() as $primary) {
-            $structure->setClassSubjectScheme($primary, $science, [
-                'theory_max' => 100,
-                'theory_pass' => 33,
-                'practical_max' => 0,
-                'practical_pass' => 0,
-            ]);
         }
     }
 }

@@ -1,5 +1,11 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+@php
+    // Theme & fonts (AppearanceService): this person's own theme, text sizes
+    // and light or dark - on <html>, so the first paint is right.
+    $appearance = app(\App\Services\AppearanceService::class);
+    $appearanceSizes = $appearance->cssVariables(auth()->user());
+@endphp
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" data-brand="{{ $appearance->current(auth()->user())['brand'] }}" data-mode="{{ $appearance->modeFor(auth()->user()) }}"@if ($appearanceSizes) style="{{ $appearanceSizes }}"@endif>
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -31,7 +37,32 @@
          Livewire would have produced on its own. --}}
     <meta name="livewire-update-uri" data-update-uri="{{ url('livewire/update') }}">
 </head>
-<body class="min-h-dvh">
+@php
+    // Editing the wording in place (M22-08): super admin only, and only while
+    // the pencil in the top bar is on. Collecting starts here, so everything
+    // the page says below is noted.
+    $textEdit = auth()->user()?->isSuperAdmin() && session(App\Livewire\TextEditToggle::SESSION_KEY);
+
+    if ($textEdit) {
+        app(App\Support\Content\UiTextStore::class)->collect();
+    }
+@endphp
+
+<body
+    class="min-h-dvh"
+    @if ($textEdit)
+        data-text-edit
+        data-text-edit-url="{{ url('settings/content/__what__') }}"
+        data-text-edit-labels="{{ json_encode([
+            'heading' => __('Reword this'),
+            'save' => __('Save'),
+            'cancel' => __('Never mind'),
+            'undo' => __('Use the original'),
+            'refused' => __('Only the super admin may change the wording.'),
+            'failed' => __('That could not be saved.'),
+        ], JSON_UNESCAPED_UNICODE) }}"
+    @endif
+>
 {{--
     App shell. One sidebar decision for the whole app (ADR-018): a drawer below
     lg, a fixed sidebar at lg and above. Alpine owns only the open/closed and
@@ -60,6 +91,7 @@
     ></div>
 
     <aside
+        data-print-hide
         x-cloak
         :class="nav ? 'translate-x-0' : '-translate-x-full'"
         class="fixed inset-y-0 left-0 z-40 flex w-(--sidebar-width) flex-col border-r border-line bg-surface-alt transition-transform duration-200 lg:translate-x-0"
@@ -67,12 +99,13 @@
         {{-- The crest gets 80px. At 28px a school badge is a smudge, and this
              is the one place the school sees its own identity all day. --}}
         <div class="relative flex flex-col items-center gap-3 border-b border-line px-4 py-5">
-            <a href="{{ route('dashboard') }}" wire:navigate class="flex max-w-full flex-col items-center gap-3">
+            <a href="{{ route('dashboard') }}" wire:navigate class="flex max-w-full flex-col items-center gap-3" :class="collapsed && 'mark-compact'">
                 {{-- Rendered once. Two copies behind x-show would put a hidden
-                     crest in the DOM ahead of the real one. --}}
-                <x-school-mark size="lg" :show-name="false" />
+                     crest in the DOM ahead of the real one. Framed like the
+                     sign-in screen's; smaller on the collapsed rail. --}}
+                <x-school-mark size="lg" framed :show-name="false" />
 
-                <span x-show="! collapsed" class="line-clamp-2 text-center text-[15px] leading-tight font-medium text-ink">
+                <span x-show="! collapsed" class="line-clamp-2 text-center text-body leading-tight font-medium text-ink">
                     {{ app(App\Support\Context\SchoolContext::class)->school()?->name ?? config('app.name') }}
                 </span>
             </a>
@@ -102,45 +135,65 @@
             >&times;</button>
         </div>
 
-        <nav class="flex-1 overflow-y-auto px-3 py-4" aria-label="{{ __('Main') }}">
+        {{-- Every wire:navigate click draws the sidebar again, which put its
+             scroll back at the top: pick an entry low in the menu and it
+             vanished from view (owner, 2026-09-14). The scroll is remembered
+             for the tab and put back, and if the page's own entry is still out
+             of sight - a bookmark, a link from elsewhere - it is brought to the
+             middle, so the menu always shows where you are. --}}
+        <nav
+            class="flex-1 overflow-y-auto px-3 py-4"
+            aria-label="{{ __('Main') }}"
+            {{-- A frame later: the aside is still x-cloak (display none) while
+                 this runs, and a hidden box ignores scrollTop. --}}
+            x-init="requestAnimationFrame(() => {
+                try { const top = sessionStorage.getItem('sidebar-scroll'); if (top !== null) $el.scrollTop = Number(top) } catch (e) {}
+                const here = $el.querySelector('[aria-current=page]');
+                if (here) {
+                    const item = here.getBoundingClientRect(), box = $el.getBoundingClientRect();
+                    if (item.top < box.top || item.bottom > box.bottom) {
+                        $el.scrollTop += item.top - box.top - (box.height - item.height) / 2;
+                    }
+                }
+            })"
+            x-on:scroll.debounce.100ms="try { sessionStorage.setItem('sidebar-scroll', $el.scrollTop) } catch (e) {}"
+        >
             @php
-                // Nav is a placeholder until each module ships its own routes.
-                // Only Dashboard is live; the rest are shown disabled so the shape
-                // is visible without pretending the screens exist.
-                $sections = [
-                    __('Overview') => [
-                        ['icon' => 'dashboard', 'label' => __('Dashboard'), 'route' => 'dashboard', 'ready' => true],
-                    ],
-                    __('Academics') => [
-                        ['icon' => 'students', 'label' => __('Students'), 'route' => 'students.index', 'ready' => true],
-                        // Classes and sections are what a school teaches, not how
-                        // the software is configured - they belong next to the
-                        // students who sit in them, not under System.
-                        ['icon' => 'classes', 'label' => __('Classes'), 'route' => 'settings.classes', 'ready' => true],
-                        ['icon' => 'sections', 'label' => __('Sections'), 'route' => 'settings.sections', 'ready' => true],
-                        ['icon' => 'subjects', 'label' => __('Subjects'), 'route' => 'settings.subjects', 'ready' => true],
-                        ['icon' => 'attendance', 'label' => __('Attendance'), 'route' => null, 'ready' => false],
-                        ['icon' => 'timetable', 'label' => __('Timetable'), 'route' => null, 'ready' => false],
-                        ['icon' => 'exams', 'label' => __('Examinations'), 'route' => null, 'ready' => false],
-                    ],
-                    // Staff gets its own group: attendance, leave and payroll
-                    // all land here, and none of them is academics.
-                    __('Staff') => [
-                        ['icon' => 'staff', 'label' => __('Staff directory'), 'route' => 'staff.index', 'ready' => true],
-                        ['icon' => 'leave', 'label' => __('Leave'), 'route' => null, 'ready' => false],
-                        ['icon' => 'payroll', 'label' => __('Payroll'), 'route' => null, 'ready' => false],
-                    ],
-                    __('Finance') => [
-                        ['icon' => 'fees', 'label' => __('Fees'), 'route' => null, 'ready' => false],
-                        ['icon' => 'accounts', 'label' => __('Accounts'), 'route' => null, 'ready' => false],
-                    ],
-                    __('System') => [
-                        ['icon' => 'school', 'label' => __('School details'), 'route' => 'settings.school', 'ready' => true],
-                        ['icon' => 'sessions', 'label' => __('Academic sessions'), 'route' => 'settings.sessions', 'ready' => true],
-                        ['icon' => 'roles', 'label' => __('Roles'), 'route' => 'settings.roles', 'ready' => true],
-                        ['icon' => 'lists', 'label' => __('Master lists'), 'route' => 'settings.lists', 'ready' => true],
-                    ],
-                ];
+                /*
+                 | The main menu lives in App\Support\Navigation\Menu, because
+                 | Settings -> Permissions offers exactly the same list and
+                 | a second copy would drift. Every entry names its ability.
+                 */
+                $sections = \App\Support\Navigation\Menu::sections();
+
+                // An entry shows only to those its ability allows - the same
+                // Gate the entry's route checks, so nobody is shown a door
+                // they cannot open (Settings -> Permissions decides it).
+                $sections = collect($sections)
+                    ->map(fn (array $items) => array_values(array_filter($items, fn (array $item) => ! isset($item['ability'])
+                        || ! \Illuminate\Support\Facades\Gate::has($item['ability'])
+                        || \Illuminate\Support\Facades\Gate::allows($item['ability']))))
+                    ->filter()
+                    ->all();
+
+                // Whether an entry is the screen being shown. An entry can list
+                // the routes it covers ('active'); otherwise its own route, and
+                // for an `.index` entry its create and edit screens as well
+                // (students.index -> students.*). The breadcrumb asks the same.
+                $isCurrent = function (array $item): bool {
+                    if (! $item['route']) {
+                        return false;
+                    }
+
+                    $patterns = $item['active'] ?? array_filter([
+                        $item['route'],
+                        \Illuminate\Support\Str::endsWith($item['route'], '.index')
+                            ? \Illuminate\Support\Str::beforeLast($item['route'], '.index').'.*'
+                            : null,
+                    ]);
+
+                    return request()->routeIs(...$patterns);
+                };
             @endphp
 
             @foreach ($sections as $heading => $items)
@@ -155,14 +208,19 @@
                                 <a
                                     href="{{ route($item['route']) }}"
                                     wire:navigate
+                                    @if ($isCurrent($item)) aria-current="page" @endif
                                     {{-- Only the rail needs a tooltip: with the
                                          label right there it just repeats itself. --}}
                                     :title="collapsed ? @js($item['label']) : false"
                                     :class="collapsed ? 'justify-center px-0' : 'gap-3 px-3'"
+                                    {{-- The current page wears the primary button's
+                                         copper, with an amber edge; the rest warm
+                                         up on hover. Both get the same light sweep
+                                         as a button (u-sheen). --}}
                                     @class([
-                                        'flex items-center border-l-[3px] py-2.5 text-[15px] transition-colors',
-                                        'border-l-copper bg-surface-sunk font-medium text-ink' => request()->routeIs($item['route'].'*'),
-                                        'border-l-transparent text-ink-soft hover:bg-surface-sunk' => ! request()->routeIs($item['route'].'*'),
+                                        'u-sheen flex items-center border-l-[3px] py-2.5 t-nav transition-colors duration-200',
+                                        'border-l-amber bg-copper font-medium text-ink-invert hover:bg-copper-deep' => $isCurrent($item),
+                                        'u-sheen-light border-l-transparent text-ink-soft hover:bg-surface-tint hover:text-ink' => ! $isCurrent($item),
                                     ])
                                 >
                                     <x-nav-icon :name="$item['icon']" />
@@ -171,7 +229,7 @@
                             @else
                                 <span
                                     :class="collapsed ? 'justify-center px-0' : 'gap-3 px-3'"
-                                    class="flex items-center border-l-[3px] border-l-transparent py-2.5 text-[15px] text-ink-muted"
+                                    class="flex items-center border-l-[3px] border-l-transparent py-2.5 t-nav text-ink-muted"
                                     :title="collapsed ? @js($item['label'].' - '.__('Not built yet')) : @js(__('Not built yet'))"
                                 >
                                     <x-nav-icon :name="$item['icon']" class="h-5 w-5 shrink-0 opacity-60" />
@@ -187,10 +245,11 @@
 
     </aside>
 
-    <div class="lg:pl-(--sidebar-width)">
+    <div class="lg:pl-(--sidebar-width)" data-print-full>
         {{-- The one sanctioned shadow in the system: it lifts the sticky header
              off content scrolling underneath. Nothing else casts one. --}}
         <header
+            data-print-hide
             class="sticky top-0 z-20 flex h-(--navbar-height) items-center gap-4 border-b border-line bg-surface px-(--gutter)"
             style="box-shadow: var(--shadow-navbar);"
         >
@@ -213,17 +272,28 @@
                  of whose school this is. --}}
             <a href="{{ route('dashboard') }}" wire:navigate class="flex min-w-0 items-center gap-2 lg:hidden">
                 <x-school-mark size="sm" :show-name="false" />
-                <span class="truncate text-[15px] leading-tight font-medium text-ink">
+                <span class="truncate text-body leading-tight font-medium text-ink">
                     {{ app(App\Support\Context\SchoolContext::class)->school()?->name ?? config('app.name') }}
                 </span>
             </a>
 
-            <p class="t-overline hidden truncate text-ink-muted lg:block">{{ $breadcrumb ?? __('Dashboard') }}</p>
+            @php
+                // Named after the nav entry for this screen, so no page has to
+                // remember to set it.
+                $crumb = collect($sections)->flatten(1)->first($isCurrent);
+            @endphp
+            <p class="t-overline hidden truncate text-ink-muted lg:block">{{ $breadcrumb ?? $crumb['label'] ?? __('Dashboard') }}</p>
 
             <div class="ml-auto flex items-center gap-3">
                 {{-- Session picker. Switching moves this user's view only. --}}
                 @livewire('session-switcher')
                 <span class="t-overline hidden text-ink-muted lg:inline">{{ now()->format('d M Y') }}</span>
+                {{-- The words on the screen, for the super admin only. --}}
+                @livewire('text-edit-toggle')
+                {{-- This person's light or dark. --}}
+                @livewire('theme-toggle')
+                {{-- What has happened that this person should know about. --}}
+                @livewire('notification-bell')
                 {{-- Account menu. Sign out is a rare, destructive-feeling action,
                      so it sits one deliberate click away under the person it acts
                      on, rather than as a permanent button in the nav.
@@ -257,9 +327,20 @@
                     >
                         <div class="border-b border-line px-4 py-3">
                             <p class="t-overline text-ink-muted">{{ __('Signed in as') }}</p>
-                            <p class="truncate pt-1 text-[15px] font-medium text-ink">{{ auth()->user()?->name }}</p>
+                            <p class="truncate pt-1 text-body font-medium text-ink">{{ auth()->user()?->name }}</p>
                             <p class="truncate text-sm text-ink-muted">{{ auth()->user()?->email }}</p>
                         </div>
+
+                        <a
+                            href="{{ route('notifications.index') }}"
+                            wire:navigate
+                            @click="account = false"
+                            class="flex items-center justify-between gap-3 border-b border-line px-4 py-3 text-body text-ink transition-colors hover:bg-surface-tint"
+                            role="menuitem"
+                        >
+                            {{ __('Notifications') }}
+                            <x-nav-icon name="bell" class="h-4 w-4 text-ink-muted" />
+                        </a>
 
                         <form method="POST" action="{{ route('logout') }}" class="p-2">
                             @csrf
@@ -270,8 +351,11 @@
             </div>
         </header>
 
-        <main class="px-(--gutter) py-12">
-            <div class="mx-auto w-full max-w-(--container-max)">
+        {{-- Full width at every size, like the header and sidebar around it.
+             No max-width cap: on a wide monitor a centred 1280px column left
+             bands of empty paper either side of the tables. --}}
+        <main class="px-(--gutter) py-12" data-print-full>
+            <div class="w-full">
                 {{ $slot }}
             </div>
         </main>
@@ -288,5 +372,20 @@
      Hardcoding the minified name 404s on a development machine and works in
      production, which is the worst way round to find out. --}}
 @livewireScripts(['url' => url(config('app.debug') ? 'livewire/livewire.js' : 'livewire/livewire.min.js')])
+
+@if ($textEdit)
+    {{-- Every string this page said, and what the code called it. Written
+         here, at the end, because that is when the page has finished saying
+         them. Strings with :placeholders are left out: they are not on the
+         page as the code wrote them, so nothing could match them. --}}
+    <script type="application/json" id="ui-text-map">@json(app(App\Support\Content\UiTextStore::class)->onThisPage())</script>
+
+    <div class="fixed inset-x-0 bottom-0 z-40 border-t border-copper bg-surface-tint px-(--gutter) py-3" data-text-edit-skip>
+        <p class="text-body text-ink-soft">
+            {{ __('Editing the wording. Click any heading, label or sentence to change it.') }}
+            <a href="{{ route('settings.content') }}" class="t-label ml-2 text-copper-text underline underline-offset-4" wire:navigate>{{ __('See every string') }}</a>
+        </p>
+    </div>
+@endif
 </body>
 </html>

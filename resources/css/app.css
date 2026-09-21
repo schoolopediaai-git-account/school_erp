@@ -15,7 +15,9 @@
 | The rules that matter:
 |   - Sharp rectangles. Radius 0 everywhere. Pill and avatar are the only
 |     exceptions and neither appears on the reference.
-|   - One shadow in the whole system, for the sticky header. Nothing else.
+|   - Shadows only on the sticky header, and on hover: a button (u-btn) or a
+|     dashboard card (u-lift). Nothing rests with a shadow; at rest, cards and
+|     panels separate by tone or border.
 |   - Gradients exist, but only within the brand hue, and only on bars, rules
 |     and full panels. Never behind body copy. Never on a button.
 |   - Inputs are underlined, in every state.
@@ -42,11 +44,20 @@
     /* ---------- surfaces ----------
        Depth is a tone step, never a shadow:
        paper -> paper-cool -> sand -> sand-warm -> ink. */
-    --color-surface: #faf9f5;
-    --color-surface-alt: #f7f6f2;
-    --color-surface-sunk: #efeeea;
-    --color-surface-tint: #f0e9dc;
+    /* CLIENT OVERRIDE (2026-09-14): the main page area behind the content
+       (canvas) is a deeper tint of the theme - on near-white every panel
+       read as one white sheet. The top bar (surface) and the sidebar
+       (surface-alt) stay light, and cards stay pure white. Each theme
+       below sets its own; ink-muted holds 4.5:1 on the canvas. */
+    --color-canvas: #e9e3d7;
+    --color-surface: #faf8f3;
+    --color-surface-alt: #f5f2ec;
+    --color-surface-sunk: #f1ede6;
+    --color-surface-tint: #f3e8d4;
     --color-surface-raised: #ffffff;
+    /* Amber washed out to a surface, for a tile behind copper text or icons.
+       The brightest step on the tint ladder; still carries ink at 15:1. */
+    --color-amber-fill: #f8ead1;
 
     /* CLIENT OVERRIDE of the reference - see ADR-016 "Deliberate overrides".
        The reference's dark panels are a warm near-black (#191918); the client
@@ -60,10 +71,15 @@
     --color-ink-muted: #67665f;
     --color-ink-invert: #faf9f5;
     --color-ink-invert-muted: #bab9ad;
+    /* Text on the dark panels (dashboard hero, sign-in pane, chart tips).
+       Light in both modes - unlike ink-invert, which turns dark in dark mode
+       because there it sits on the brighter brand fills. */
+    --color-on-dark: #faf9f5;
+    --color-on-dark-muted: #bab9ad;
 
     /* ---------- lines ---------- */
     --color-line: #d3cec6;
-    --color-line-soft: #e9e6df;
+    --color-line-soft: #e1dcd2;
     --color-line-strong: #bab9ad;
 
     /* ---------- state ----------
@@ -85,11 +101,21 @@
     --overlay-hairline: rgba(var(--rgb-ink), 0.08);
     --overlay-hairline-invert: rgba(var(--rgb-surface), 0.16);
 
-    /* The one sanctioned shadow: it lifts the sticky header off content
-       scrolling underneath. Do not reuse this token anywhere else. */
+    /* Lifts the sticky header off content scrolling underneath. Do not reuse
+       this token anywhere else. */
     --shadow-navbar:
         0 1px 2px rgba(var(--rgb-ink), 0.05),
         0 4px 12px rgba(var(--rgb-ink), 0.04);
+
+    /* Button hover only - a button never rests with a shadow. */
+    --shadow-button: 0 6px 14px -6px rgba(var(--rgb-ink), 0.35);
+    --shadow-button-brand: 0 8px 20px -8px rgba(var(--rgb-copper), 0.75);
+
+    /* A dashboard card on hover (u-lift). Long and soft, so the card reads as
+       lifted off the page rather than outlined. */
+    --shadow-card:
+        0 18px 36px -18px rgba(var(--rgb-ink), 0.28),
+        0 3px 8px -3px rgba(var(--rgb-ink), 0.08);
 
     /* ---------- gradients ---------- */
     --gradient-brand: linear-gradient(
@@ -113,6 +139,25 @@
     --font-sans: 'Geist', 'Helvetica Neue', Arial, sans-serif;
     --font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
 
+    /* ---------- type sizes ----------
+       One property a kind of text. Project settings -> Theme & fonts can
+       override any of them for the whole school (AppearanceService puts
+       them on <html style>), so every size in the app reads from here:
+       the t-* classes, the text-* utilities (@theme below), inputs. */
+    --fs-display: 40px;
+    --fs-title: 24px;
+    --fs-heading: 20px;
+    --fs-lead: 17px;
+    --fs-body: 15px;
+    --fs-base: 16px;
+    --fs-small: 14px;
+    --fs-label: 14px;
+    --fs-button: 14px;
+    --fs-input: 15px;
+    --fs-nav: 15px;
+    --fs-figure: 36px;
+    --fs-card: 11px;
+
     /* ---------- spacing scale ---------- */
     --space-1: 4px;
     --space-2: 8px;
@@ -124,8 +169,9 @@
     --space-10: 40px;
     --space-12: 48px;
 
-    /* ---------- layout ---------- */
-    --container-max: 1280px;
+    /* ---------- layout ----------
+       No --container-max: the reference caps content at 1280px, but the app
+       shell runs full width so it matches the header and sidebar. */
     --gutter: 24px;
     --navbar-height: 64px;
     --sidebar-width: 15.5rem;
@@ -133,12 +179,182 @@
     /* ---------- motion ---------- */
     --ease-out: cubic-bezier(0.2, 0, 0, 1);
     --dur-fast: 200ms;
+    /* The focus underline drawing across a field */
+    --dur-line: 320ms;
+    /* The light band sweeping across a hovered button */
+    --dur-sheen: 1200ms;
+    /* A chart bar or progress fill growing in, and the gap between the
+       marks of one series as they follow each other */
+    --dur-grow: 900ms;
+    --stagger: 80ms;
+    /* The reference's reveal curve and mid duration (tokens.css) */
+    --ease-reveal: cubic-bezier(0.65, 0, 0.35, 1);
+    --dur-mid: 400ms;
 }
 
 @media (max-width: 640px) {
     :root {
         --gutter: 16px;
     }
+}
+
+/* --------------------------------------------------------------------------
+   Colour themes and dark mode - Project settings -> Theme & fonts, and the
+   moon in the top bar.
+
+   A theme swaps only the brand family (amber, copper, their tints and the dark
+   panels); dark mode swaps the neutrals. Both are attributes on <html> set by
+   the layout from AppearanceService - data-brand and data-mode - and a theme
+   can sit on any element too: the theme cards paint themselves in their own.
+
+   In dark mode the brand fill gets brighter and the text on it dark
+   (ink-invert), because bright copper with dark text reads better on a dark
+   page than dim copper with white. Text on the dark panels uses on-dark,
+   which stays light in both. Every text pair holds 4.5:1 or better.
+   -------------------------------------------------------------------------- */
+
+[data-brand='copper'] {
+    --color-amber: #f9a321;
+    --color-copper: #9f6104;
+    --color-copper-deep: #7d4e03;
+    --color-copper-text: #7d4e03;
+    --color-canvas: #e9e3d7;
+    --color-surface: #faf8f3;
+    --color-surface-alt: #f5f2ec;
+    --color-surface-sunk: #f1ede6;
+    --color-surface-tint: #f3e8d4;
+    --color-amber-fill: #f8ead1;
+    --color-line: #d3cec6;
+    --color-line-soft: #e1dcd2;
+    --color-surface-dark: #362419;
+    --rgb-copper: 159, 97, 4;
+    --gradient-dark: linear-gradient(135deg, #43301f 0%, #1f1309 100%);
+}
+
+[data-brand='forest'] {
+    --color-amber: #5fbf7a;
+    --color-copper: #2f6b4f;
+    --color-copper-deep: #22503b;
+    --color-copper-text: #22503b;
+    --color-canvas: #e2e9e0;
+    --color-surface: #f7faf6;
+    --color-surface-alt: #f1f5f0;
+    --color-surface-sunk: #edf2ec;
+    --color-surface-tint: #e5f0e8;
+    --color-amber-fill: #dff0e4;
+    --color-line: #cbd4ca;
+    --color-line-soft: #dce3db;
+    --color-surface-dark: #1d2e25;
+    --rgb-copper: 47, 107, 79;
+    --gradient-dark: linear-gradient(135deg, #2a4535 0%, #0f1a14 100%);
+}
+
+[data-brand='royal'] {
+    --color-amber: #5aa0f2;
+    --color-copper: #2d5da8;
+    --color-copper-deep: #21477f;
+    --color-copper-text: #21477f;
+    --color-canvas: #e3e8f0;
+    --color-surface: #f7f9fc;
+    --color-surface-alt: #f1f4f9;
+    --color-surface-sunk: #edf1f7;
+    --color-surface-tint: #e6edf8;
+    --color-amber-fill: #dde8f9;
+    --color-line: #ccd3de;
+    --color-line-soft: #dde2ea;
+    --color-surface-dark: #1b2436;
+    --rgb-copper: 45, 93, 168;
+    --gradient-dark: linear-gradient(135deg, #26375a 0%, #0e1320 100%);
+}
+
+[data-mode='dark'] {
+    color-scheme: dark;
+
+    --color-stone: #8f8c83;
+    --color-stone-deep: #b3b0a6;
+
+    --color-canvas: #151412;
+    --color-surface: #151412;
+    --color-surface-alt: #1a1917;
+    --color-surface-sunk: #0f0e0d;
+    --color-surface-raised: #1f1e1b;
+
+    --color-ink: #f2f0e9;
+    --color-ink-soft: #d6d3ca;
+    --color-ink-muted: #a3a097;
+    --color-ink-invert: #17120c;
+    --color-ink-invert-muted: #4a3e30;
+
+    --color-line: #3a3833;
+    --color-line-soft: #2a2825;
+    --color-line-strong: #57544d;
+
+    --color-error: #f08e80;
+    --color-error-fill: #3a201c;
+    --color-success: #8ccb95;
+    --color-success-fill: #1c3021;
+    --color-warning: #e0bb62;
+    --color-warning-fill: #352b15;
+
+    /* Shadows and the scrim stay black, not the light ink. */
+    --rgb-ink: 0, 0, 0;
+}
+
+[data-mode='dark'] [data-brand] {
+    --color-canvas: #151412;
+    --color-surface: #151412;
+    --color-surface-alt: #1a1917;
+    --color-surface-sunk: #0f0e0d;
+    --color-line: #3a3833;
+    --color-line-soft: #2a2825;
+}
+
+[data-mode='dark'][data-brand] {
+    --color-canvas: #151412;
+    --color-surface: #151412;
+    --color-surface-alt: #1a1917;
+    --color-surface-sunk: #0f0e0d;
+    --color-line: #3a3833;
+    --color-line-soft: #2a2825;
+}
+
+[data-mode='dark'][data-brand='copper'],
+[data-mode='dark'] [data-brand='copper'] {
+    --color-amber: #f9b44a;
+    --color-copper: #d8932f;
+    --color-copper-deep: #c07e1c;
+    --color-copper-text: #eab15e;
+    --color-surface-tint: #2e2418;
+    --color-amber-fill: #33271a;
+    --color-surface-dark: #2b1d13;
+    --rgb-copper: 216, 147, 47;
+    --gradient-dark: linear-gradient(135deg, #3a2819 0%, #120b06 100%);
+}
+
+[data-mode='dark'][data-brand='forest'],
+[data-mode='dark'] [data-brand='forest'] {
+    --color-amber: #7fd69a;
+    --color-copper: #5cb883;
+    --color-copper-deep: #4aa270;
+    --color-copper-text: #86d3a5;
+    --color-surface-tint: #1c2b22;
+    --color-amber-fill: #1b3024;
+    --color-surface-dark: #15251c;
+    --rgb-copper: 92, 184, 131;
+    --gradient-dark: linear-gradient(135deg, #1f3328 0%, #080d0a 100%);
+}
+
+[data-mode='dark'][data-brand='royal'],
+[data-mode='dark'] [data-brand='royal'] {
+    --color-amber: #8fbdf7;
+    --color-copper: #6fa2ee;
+    --color-copper-deep: #5a8ede;
+    --color-copper-text: #9bc0f5;
+    --color-surface-tint: #1c2536;
+    --color-amber-fill: #1b2842;
+    --color-surface-dark: #151d2d;
+    --rgb-copper: 111, 162, 238;
+    --gradient-dark: linear-gradient(135deg, #1f2b45 0%, #080b12 100%);
 }
 
 /* Expose tokens to Tailwind so utilities read the same source of truth */
@@ -148,12 +364,15 @@
     --color-copper-deep: var(--color-copper-deep);
     --color-copper-text: var(--color-copper-text);
     --color-stone: var(--color-stone);
+    --color-stone-deep: var(--color-stone-deep);
 
     --color-surface: var(--color-surface);
     --color-surface-alt: var(--color-surface-alt);
     --color-surface-sunk: var(--color-surface-sunk);
     --color-surface-tint: var(--color-surface-tint);
     --color-surface-raised: var(--color-surface-raised);
+    --color-canvas: var(--color-canvas);
+    --color-amber-fill: var(--color-amber-fill);
     --color-surface-dark: var(--color-surface-dark);
 
     --color-ink: var(--color-ink);
@@ -161,6 +380,8 @@
     --color-ink-muted: var(--color-ink-muted);
     --color-ink-invert: var(--color-ink-invert);
     --color-ink-invert-muted: var(--color-ink-invert-muted);
+    --color-on-dark: var(--color-on-dark);
+    --color-on-dark-muted: var(--color-on-dark-muted);
 
     --color-line: var(--color-line);
     --color-line-soft: var(--color-line-soft);
@@ -172,6 +393,26 @@
     --color-success-fill: var(--color-success-fill);
     --color-warning: var(--color-warning);
     --color-warning-fill: var(--color-warning-fill);
+
+    /* Sizes, from the --fs-* properties, so Theme & fonts moves them. The
+       named ones replace the hand-set text-[15px] of old views. */
+    --text-xs: var(--fs-small);
+    --text-sm: var(--fs-small);
+    --text-base: var(--fs-base);
+    --text-lg: calc(var(--fs-heading) - 2px);
+    --text-xl: var(--fs-heading);
+    --text-2xl: calc(var(--fs-heading) + 4px);
+    --text-3xl: calc(var(--fs-heading) + 10px);
+    --text-4xl: calc(var(--fs-heading) + 16px);
+    --text-body: var(--fs-body);
+    --text-body-lg: calc(var(--fs-body) + 1px);
+    --text-lead: var(--fs-lead);
+    --text-lead-lg: calc(var(--fs-lead) + 1px);
+    --text-heading: var(--fs-heading);
+    --text-heading-lg: calc(var(--fs-heading) + 2px);
+    --text-figure-sm: calc(var(--fs-figure) - 10px);
+    --text-figure-md: calc(var(--fs-figure) - 8px);
+    --text-figure-xl: calc(var(--fs-figure) + 8px);
 
     --font-sans: var(--font-sans);
     --font-mono: var(--font-mono);
@@ -191,11 +432,12 @@
     }
 
     body {
-        background-color: var(--color-surface);
+        /* The main page area; the top bar and sidebar paint their own. */
+        background-color: var(--color-canvas);
         color: var(--color-ink-soft);
         font-family: var(--font-sans);
-        font-size: 16px;
-        line-height: 24px;
+        font-size: var(--fs-base);
+        line-height: 1.5;
         -webkit-font-smoothing: antialiased;
         -moz-osx-font-smoothing: grayscale;
         /* The body never scrolls sideways - ADR-018. */
@@ -217,13 +459,19 @@
         outline: 2px solid var(--color-copper);
         outline-offset: 2px;
     }
+
+    /* A table is a white sheet on the tinted page, never the page showing
+       through its rows (owner, 2026-09-14). A utility on the table still wins. */
+    table {
+        background-color: var(--color-surface-raised);
+    }
 }
 
 @layer components {
     /* Type scale, from the reference's base.css */
     .t-display {
         font-weight: 500;
-        font-size: clamp(28px, 3.6vw, 40px);
+        font-size: clamp(calc(var(--fs-display) * 0.7), 3.6vw, var(--fs-display));
         line-height: 1.2;
         letter-spacing: -0.01em;
         color: var(--color-ink);
@@ -231,17 +479,18 @@
 
     .t-title {
         font-weight: 500;
-        font-size: 24px;
-        line-height: 32px;
+        font-size: var(--fs-title);
+        line-height: 1.33;
         color: var(--color-ink);
     }
 
-    /* Mono label, 14px / 0.04em - buttons and section labels */
+    /* Mono label, buttons and section labels. 14px is the floor for any text
+       in this app - the owner's call, 2026-09-12: nothing should need a squint. */
     .t-label {
         font-family: var(--font-mono);
         font-weight: 500;
-        font-size: 13px;
-        line-height: 20px;
+        font-size: var(--fs-button);
+        line-height: 1.43;
         letter-spacing: 0.04em;
         text-transform: uppercase;
     }
@@ -253,9 +502,9 @@
     .t-overline {
         font-family: var(--font-mono);
         font-weight: 500;
-        font-size: 11px;
-        line-height: 16px;
-        letter-spacing: 0.08em;
+        font-size: var(--fs-label);
+        line-height: 1.43;
+        letter-spacing: 0.06em;
         text-transform: uppercase;
     }
 
@@ -265,20 +514,47 @@
         font-variant-numeric: tabular-nums;
     }
 
-    /* Underlined input, in every state (reference .field__input) */
+    /* Page names in the sidebar. */
+    .t-nav {
+        font-size: var(--fs-nav);
+    }
+
+    /* A tile's big figure, a little smaller on a narrow screen. */
+    .t-figure {
+        font-size: clamp(calc(var(--fs-figure) * 0.78), 2.6vw, var(--fs-figure));
+    }
+
+    /* Underlined input, in every state (reference .field__input).
+       On focus a 2px copper line draws in from the left over the grey
+       underline. Both lines are background layers: an <input> has no ::after
+       to animate, and a real border would paint over the copper line. The
+       border stays, transparent, so the field keeps its height. */
     .u-input {
+        --line-color: var(--color-line-strong);
+        --focus-color: var(--color-copper);
+        --line: linear-gradient(var(--line-color), var(--line-color));
+        --focus-line: linear-gradient(var(--focus-color), var(--focus-color));
         width: 100%;
         background-color: transparent;
+        background-image: var(--focus-line), var(--line);
+        background-repeat: no-repeat;
+        background-position: left bottom;
+        background-size:
+            0% 2px,
+            100% 1px;
+        background-origin: border-box;
         border: 0;
-        border-bottom: 1px solid var(--color-line-strong);
+        border-bottom: 1px solid transparent;
         border-radius: var(--radius-control);
         padding-block: var(--space-2);
         font-family: var(--font-sans);
         font-weight: 400;
-        font-size: 15px;
-        line-height: 24px;
+        font-size: var(--fs-input);
+        line-height: 1.6;
         color: var(--color-ink);
-        transition: border-color var(--dur-fast) var(--ease-out);
+        transition:
+            border-color var(--dur-fast) var(--ease-out),
+            background-size var(--dur-line) var(--ease-out);
     }
 
     .u-input::placeholder {
@@ -288,11 +564,14 @@
 
     .u-input:focus {
         outline: none;
-        border-bottom-color: var(--color-copper);
+        background-size:
+            100% 2px,
+            100% 1px;
     }
 
     .u-input[aria-invalid='true'] {
-        border-bottom-color: var(--color-error);
+        --line-color: var(--color-error);
+        --focus-color: var(--color-error);
     }
 
     .u-input:disabled {
@@ -305,26 +584,508 @@
     .u-select {
         appearance: none;
         padding-right: var(--space-6);
-        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%2367665f' stroke-width='1.5'%3E%3Cpath d='M1 1.5 6 6.5l5-5'/%3E%3C/svg%3E");
+        background-image:
+            url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%2367665f' stroke-width='1.5'%3E%3Cpath d='M1 1.5 6 6.5l5-5'/%3E%3C/svg%3E"),
+            var(--focus-line),
+            var(--line);
         background-repeat: no-repeat;
-        background-position: right 2px center;
-        background-size: 12px 8px;
+        background-position:
+            right 2px center,
+            left bottom,
+            left bottom;
+        background-size:
+            12px 8px,
+            0% 2px,
+            100% 1px;
         cursor: pointer;
+    }
+
+    .u-select:focus {
+        background-size:
+            12px 8px,
+            100% 2px,
+            100% 1px;
+    }
+
+    /* The same focus line for a field whose underline sits on a wrapper
+       around the input (phone, date), because the wrapper holds a prefix or
+       a button as well. The input inside keeps no line of its own. */
+    .u-underline {
+        position: relative;
+    }
+
+    .u-underline::after {
+        content: '';
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: -1px;
+        height: 2px;
+        background-color: var(--color-copper);
+        transform: scaleX(0);
+        transform-origin: left;
+        transition: transform var(--dur-line) var(--ease-out);
+        pointer-events: none;
+    }
+
+    .u-underline:focus-within::after {
+        transform: scaleX(1);
+    }
+
+    .u-underline:has([aria-invalid='true'])::after {
+        background-color: var(--color-error);
+    }
+
+    .u-underline > .u-input {
+        background-image: none;
     }
 
     /* A textarea is the one field that gets a full box - an underline under a
        four-line block reads as a stray rule rather than a field. */
     .u-textarea {
+        background-image: none;
         border: 1px solid var(--color-line-strong);
         padding: var(--space-3);
-        font-size: 16px;
+        font-size: calc(var(--fs-input) + 1px);
         font-weight: 400;
-        line-height: 24px;
+        line-height: 1.5;
         resize: vertical;
     }
 
     .u-textarea:focus {
         border-color: var(--color-copper);
+    }
+
+    .u-textarea[aria-invalid='true'] {
+        border-bottom-color: var(--color-error);
+    }
+
+    /* Buttons lift a pixel and cast a soft shadow on hover, and settle back
+       down when pressed. The primary's shadow is copper-tinted so it reads
+       as a glow of the button rather than a grey smudge under it. */
+    .u-btn {
+        transition:
+            color var(--dur-fast) var(--ease-out),
+            background-color var(--dur-fast) var(--ease-out),
+            border-color var(--dur-fast) var(--ease-out),
+            box-shadow var(--dur-fast) var(--ease-out),
+            transform var(--dur-fast) var(--ease-out);
+    }
+
+    /* A band of light that sweeps across once each time the pointer arrives,
+       on buttons (u-btn) and sidebar links (u-sheen). It waits off the left
+       edge, runs past the right edge on hover, and jumps back unseen on
+       leave (no transition on the way back). */
+    .u-btn,
+    .u-sheen {
+        --sheen: rgba(var(--rgb-surface), 0.35);
+        position: relative;
+        overflow: hidden;
+    }
+
+    .u-btn::before,
+    .u-sheen::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        width: 60%;
+        background-image: linear-gradient(100deg, transparent 0%, var(--sheen) 50%, transparent 100%);
+        transform: translateX(-130%) skewX(-20deg);
+        pointer-events: none;
+    }
+
+    .u-btn:not(:disabled):hover::before,
+    .u-sheen:hover::before {
+        transform: translateX(230%) skewX(-20deg);
+        /* ease-in-out, not the house ease-out: ease-out spends most of the
+           distance in the first frames and the band is gone before it is seen. */
+        transition: transform var(--dur-sheen) ease-in-out;
+    }
+
+    .u-btn:not(:disabled):hover {
+        transform: translateY(-1px);
+        box-shadow: var(--btn-shadow, var(--shadow-button));
+    }
+
+    .u-btn:not(:disabled):active {
+        transform: translateY(0);
+        box-shadow: none;
+    }
+
+    .u-btn-brand {
+        --btn-shadow: var(--shadow-button-brand);
+    }
+
+    /* On a light surface a white sheen would vanish; tint it copper instead. */
+    .u-btn-light,
+    .u-sheen-light {
+        --sheen: rgba(var(--rgb-copper), 0.14);
+    }
+
+    /* Cards rise a few pixels and cast a long soft shadow on hover - every
+       x-card by default and every stat tile (owner, 2026-09-14). A form card
+       opts out with :lift="false": a panel that moved under the pointer while
+       someone typed would feel loose.
+       Only where there is a real pointer: on a phone a tap leaves :hover stuck,
+       and the card would sit raised until the next tap elsewhere. */
+    .u-lift {
+        transition:
+            transform var(--dur-fast) var(--ease-out),
+            box-shadow var(--dur-fast) var(--ease-out),
+            background-color var(--dur-fast) var(--ease-out),
+            border-color var(--dur-fast) var(--ease-out);
+    }
+
+    @media (hover: hover) {
+        .u-lift:hover {
+            transform: translateY(-3px);
+            box-shadow: var(--shadow-card);
+        }
+    }
+
+    /* The same hover shadow without the rise, for every panel people type,
+       tick or pick in - forms, registers, filter bars (owner, 2026-09-14: the
+       floating panels get the shadow too). x-card puts it on :lift="false".
+       No transform, so a panel never shifts under the pointer mid-entry and
+       nothing positioned inside it moves. */
+    .u-hover-shadow {
+        transition: box-shadow var(--dur-fast) var(--ease-out);
+    }
+
+    @media (hover: hover) {
+        .u-hover-shadow:hover {
+            box-shadow: var(--shadow-card);
+        }
+    }
+
+    /* A tile's own subject slides up into its corner on hover: a ticked
+       month on the attendance tile, books on enrolment, coins on fees.
+       x-stat renders it (.u-art-img) through x-tile-art when the tile has an
+       icon; put u-art on the tile to switch the hover on. Subjects with an
+       illustration get .u-art-scene (below); any other falls back to its icon
+       at 9x - the same line drawing. Inline SVG either way, so there is no
+       image file to break under a subfolder deploy.
+       isolation + z-index -1 keeps it above the tile's fill, under its text. */
+    .u-art {
+        position: relative;
+        isolation: isolate;
+        overflow: hidden;
+    }
+
+    .u-art-img {
+        position: absolute;
+        right: -1.25rem;
+        bottom: -1.75rem;
+        z-index: -1;
+        /* !important: x-nav-icon carries h-5 w-5 utilities, and utilities
+           outrank this layer. Scoped to this one class. */
+        width: 9rem !important;
+        height: 9rem !important;
+        color: var(--color-copper);
+        /* The icon is drawn at 1.5 on a 20px box; at this size that is a
+           ten-pixel line. Thinner reads as an illustration, not a logo. */
+        stroke-width: 0.9;
+        opacity: 0;
+        transform: translate(1.5rem, 1.5rem) rotate(-12deg) scale(0.9);
+        transition:
+            opacity var(--dur-mid) var(--ease-reveal),
+            transform var(--dur-mid) var(--ease-reveal);
+        pointer-events: none;
+    }
+
+    .u-art:hover .u-art-img {
+        opacity: 0.16;
+        transform: translate(0, 0) rotate(-6deg) scale(1);
+    }
+
+    /* A subject with no scene of its own still rests on the tile, as its own
+       line drawing, and grows the same way. */
+    .u-art-img:not(.u-art-scene) {
+        opacity: 0.08;
+        transform: translate(0, 0) rotate(-6deg) scale(1);
+        transform-origin: 100% 100%;
+    }
+
+    .u-art:hover .u-art-img:not(.u-art-scene) {
+        opacity: 0.16;
+        transform: rotate(-6deg) scale(1.12);
+    }
+
+    /* The owner's call (2026-09-11, revised 2026-09-12): a full-colour
+       illustration of the tile's subject rather than its icon outline -
+       x-tile-art. It sits in the bottom-right corner of every tile at rest
+       and zooms in under the pointer. It fades out towards the text on its
+       left, so the number and label always read over it, and is capped at a
+       share of the tile so a narrow one on a phone keeps its words clear. */
+    .u-art-img.u-art-scene {
+        right: -0.5rem;
+        bottom: -0.25rem;
+        width: min(10.5rem, 46%) !important;
+        height: auto !important;
+        stroke-width: 1;
+        -webkit-mask-image: linear-gradient(to right, transparent 0, rgb(0 0 0 / 0.3) 38%, #000 68%);
+        mask-image: linear-gradient(to right, transparent 0, rgb(0 0 0 / 0.3) 38%, #000 68%);
+        /* Resting: there, but behind the words. */
+        opacity: 0.62;
+        transform: none;
+        transform-origin: 100% 100%;
+    }
+
+    /* Under the pointer it comes up to full colour and grows into its corner. */
+    .u-art:hover .u-art-img.u-art-scene {
+        opacity: 1;
+        transform: scale(1.12);
+    }
+
+    @media (max-width: 640px) {
+        .u-art-img.u-art-scene {
+            opacity: 0.5;
+        }
+    }
+
+    /* A table row that warms to the brand tint under the pointer while a band
+       of light crosses it, the row-sized cousin of u-sheen.
+       Done with a background layer, not a ::before: a <tr> is no reliable
+       containing block and cannot clip, so the band is a gradient four-fifths
+       transparent, two and a half rows wide, slid from 100% to 0% - off the
+       left edge to off the right. On the way back it snaps (no transition),
+       unseen, ready for the next hover. */
+    .u-row {
+        /* Peaks at pure white: paper-on-sand alone was too faint to see. It
+           paints under the text, so nothing gets harder to read. */
+        background-image: linear-gradient(
+            100deg,
+            transparent 42%,
+            var(--color-surface-raised) 50%,
+            transparent 58%
+        );
+        background-size: 250% 100%;
+        background-repeat: no-repeat;
+        background-position: 100% 0;
+        transition: background-color var(--dur-fast) var(--ease-out);
+    }
+
+    .u-row:hover {
+        background-color: var(--color-surface-tint);
+        background-position: 0 0;
+        transition:
+            background-color var(--dur-fast) var(--ease-out),
+            background-position var(--dur-sheen) ease-in-out;
+    }
+
+    /* A sticky name cell carries its own opaque fill so scrolled columns do
+       not show through it; it takes the row's tint along with the row. */
+    .u-row:hover > .sticky {
+        background-color: var(--color-surface-tint);
+    }
+
+    /* A list item that is a card (a notice, a leave request) keeps the row's
+       tint and sweep and adds the hover shadow. u-row sits after u-hover-shadow
+       in this file, so its transition would otherwise win and the shadow would
+       snap in. */
+    .u-row.u-hover-shadow {
+        transition:
+            background-color var(--dur-fast) var(--ease-out),
+            box-shadow var(--dur-fast) var(--ease-out);
+    }
+
+    .u-row.u-hover-shadow:hover {
+        transition:
+            background-color var(--dur-fast) var(--ease-out),
+            background-position var(--dur-sheen) ease-in-out,
+            box-shadow var(--dur-fast) var(--ease-out);
+    }
+
+    /* A brighter sweep for a tinted tile, where the default barely shows. */
+    .u-sheen-bright {
+        --sheen: rgba(var(--rgb-surface), 0.85);
+    }
+
+    /* Every data mark animates in - progress bars, chart bars, and any graph
+       added later. Rule for new charts: a horizontal fill gets u-grow-x, a
+       vertical bar u-grow-y, a label that sits on a mark u-fade-in. Set --i
+       to the mark's index for a stagger across a series.
+       Transform, not width/height, so nothing reflows while it plays. A
+       Livewire update keeps the element, so the keyframe does not replay;
+       the width transition carries a bar to its new value instead. */
+    .u-grow-x {
+        transform-origin: left center;
+        animation: grow-x var(--dur-grow) var(--ease-out) both;
+        animation-delay: calc(var(--i, 0) * var(--stagger));
+        transition: width var(--dur-grow) var(--ease-out);
+    }
+
+    .u-grow-y {
+        transform-origin: center bottom;
+        animation: grow-y var(--dur-grow) var(--ease-out) both;
+        animation-delay: calc(var(--i, 0) * var(--stagger));
+        transition:
+            height var(--dur-grow) var(--ease-out),
+            background-color var(--dur-fast) var(--ease-out);
+    }
+
+    /* Waits for the marks to land before it appears. */
+    .u-fade-in {
+        animation: fade-in var(--dur-fast) var(--ease-out) both;
+        animation-delay: calc(var(--dur-grow) + var(--i, 0) * var(--stagger));
+    }
+
+    /* Chart tooltip: hidden until its mark is hovered or focused. Values are
+       also in the table beside the chart, so this only ever adds. */
+    .u-tip {
+        opacity: 0;
+        transform: translate(-50%, 4px);
+        transition:
+            opacity var(--dur-fast) var(--ease-out),
+            transform var(--dur-fast) var(--ease-out);
+        pointer-events: none;
+    }
+
+    .group:hover > .u-tip,
+    .group:focus-visible > .u-tip {
+        opacity: 1;
+        transform: translate(-50%, 0);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .u-input,
+        .u-underline::after,
+        .u-btn,
+        .u-lift,
+        .u-art-img,
+        .u-tip {
+            transition-duration: 0s;
+        }
+
+        .u-btn:not(:disabled):hover,
+        .u-lift:hover {
+            transform: none;
+        }
+
+        .u-grow-x,
+        .u-grow-y,
+        .u-fade-in {
+            animation: none;
+            transition: none;
+        }
+
+        .u-btn::before,
+        .u-sheen::before {
+            display: none;
+        }
+
+        .u-row,
+        .u-row:hover {
+            background-image: none;
+        }
+    }
+
+    /* Sign-in headline. The caret is decoration, so it may be amber. */
+    .typewriter-caret {
+        display: inline-block;
+        width: 3px;
+        height: 0.9em;
+        margin-left: 0.08em;
+        vertical-align: -0.08em;
+        background-color: var(--color-amber);
+        animation: typewriter-blink 1s steps(1) infinite;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .typewriter-caret {
+            display: none;
+        }
+    }
+
+    /* The marks grid (Marks entry). One set of rules for every row instead
+       of forty copies of the same utility classes: the class attributes were
+       a quarter of each response, against a 100 KB budget (R-9, PROJECT_PLAN
+       8.2). Kept in this layer on purpose, so the data-stack rules - outside
+       any layer - still turn each row into a card below 768px. */
+    .u-marks > tbody > tr {
+        border-bottom: 1px solid var(--color-line-soft);
+    }
+
+    .u-marks > tbody > tr > td {
+        padding: 0.625rem 0.75rem;
+        vertical-align: top;
+    }
+
+    .u-marks > tbody > tr > td:has(> input) {
+        padding-block: 0.5rem;
+    }
+
+    .u-marks > tbody > tr > td:first-child {
+        padding-left: 1rem;
+    }
+
+    @media (min-width: 48rem) {
+        .u-marks > tbody > tr > td:first-child {
+            padding-left: 1.5rem;
+        }
+
+        .u-marks > tbody > tr > td:last-child {
+            padding-right: 1.5rem;
+        }
+    }
+
+    /* Roll number, then the name beside it. */
+    .u-marks .m-who {
+        display: flex;
+        align-items: baseline;
+        gap: 0.75rem;
+    }
+
+    .u-marks .m-who > :last-child {
+        min-width: 0;
+    }
+
+    .u-marks .m-roll {
+        width: 1.75rem;
+        flex-shrink: 0;
+        color: var(--color-ink-muted);
+    }
+
+    .u-marks .m-name {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-weight: 500;
+        color: var(--color-ink);
+    }
+
+    /* A mark box. */
+    .u-marks .m-box {
+        width: 5rem;
+        padding-block: 0.375rem;
+        text-align: center;
+    }
+}
+
+@keyframes grow-x {
+    from {
+        transform: scaleX(0);
+    }
+}
+
+@keyframes grow-y {
+    from {
+        transform: scaleY(0);
+    }
+}
+
+@keyframes fade-in {
+    from {
+        opacity: 0;
+    }
+}
+
+@keyframes typewriter-blink {
+    50% {
+        opacity: 0;
     }
 }
 
@@ -351,6 +1112,7 @@
     table[data-stack] {
         display: block;
         min-width: 0;
+        background-color: transparent;
     }
 
     /* The headings are not lost, they move into each cell as data-label. Kept
@@ -372,7 +1134,7 @@
         display: flex;
         flex-direction: column;
         border: 1px solid var(--color-line);
-        background-color: var(--color-surface);
+        background-color: var(--color-surface-raised);
         padding: 0.75rem 1rem 1rem;
     }
 
@@ -395,8 +1157,8 @@
         content: attr(data-label);
         font-family: var(--font-mono);
         font-weight: 500;
-        font-size: 11px;
-        line-height: 16px;
+        font-size: var(--fs-card);
+        line-height: 1.45;
         letter-spacing: 0.08em;
         text-transform: uppercase;
         color: var(--color-ink-muted);
@@ -434,6 +1196,17 @@
     table[data-stack] > tbody > tr > td:empty {
         display: none;
     }
+
+    /* A row that is switched off - a room not used today - shows only what
+       switches it on. Fifty-six full cards to reach the three in use was the
+       seat plan on a phone. */
+    table[data-stack] > tbody > tr[data-collapsed] > td:not([data-cell='identity']) {
+        display: none;
+    }
+
+    table[data-stack] > tbody > tr[data-collapsed] > td[data-cell='identity'] {
+        padding-bottom: 0;
+    }
 }
 
 @media (min-width: 768px) and (max-width: 1023px) {
@@ -441,11 +1214,13 @@
        table just scrolls. Without a pinned identity that scroll is useless -
        four columns of numbers and no name attached to them. */
     table[data-pin] > tbody > tr {
-        background-color: var(--color-surface);
+        background-color: var(--color-surface-raised);
     }
 
+    /* The same tint as .u-row's hover. This block sits outside @layer, so it
+       would otherwise win and put the old grey back on a tablet. */
     table[data-pin] > tbody > tr:hover {
-        background-color: var(--color-surface-alt);
+        background-color: var(--color-surface-tint);
     }
 
     /* The second pinned column is placed at a fixed offset, so the first one
@@ -470,12 +1245,12 @@
         /* An explicit opaque colour, not `inherit`: inheriting the row's
            background left the pinned cells letting slivers of the scrolled
            columns show through. The hover state is repainted below instead. */
-        background-color: var(--color-surface);
+        background-color: var(--color-surface-raised);
     }
 
     table[data-pin] > tbody > tr:hover > td:first-child,
     table[data-pin='2'] > tbody > tr:hover > td:nth-child(2) {
-        background-color: var(--color-surface-alt);
+        background-color: var(--color-surface-tint);
     }
 
     table[data-pin] > thead > tr > th:first-child,
@@ -488,9 +1263,10 @@
         left: var(--pin-offset, 7.5rem);
     }
 
-    table[data-pin] > thead > tr > th:first-child,
-    table[data-pin='2'] > thead > tr > th:nth-child(2) {
-        background-color: var(--color-surface-sunk);
+    /* Pinned headings keep the brand heading colour (see the block below). */
+    table[data-pin] > thead:not([data-plain]) > tr > th:first-child,
+    table[data-pin='2'] > thead:not([data-plain]) > tr > th:nth-child(2) {
+        background-color: var(--color-copper);
     }
 
     /* The seam, so it is obvious that content continues to the right. A border
@@ -501,5 +1277,189 @@
     table[data-pin='2'] > thead > tr > th:nth-child(2),
     table[data-pin='2'] > tbody > tr > td:nth-child(2) {
         border-right: 1px solid var(--color-line);
+    }
+}
+
+/* ----------------------------------------------------------------------------
+   Table headings wear the theme's brand colour (owner, 2026-09-14): copper,
+   forest or royal from --color-copper, with the light-on-brand text the primary
+   button uses, so they follow the theme and dark mode by themselves.
+
+   Outside @layer on purpose, like the blocks above: every heading row still
+   carries its old bg-surface-sunk / text-ink-muted utilities, and this has to
+   beat them - and any new table gets it without being told.
+
+   Contrast: ink-invert on copper is 4.8:1 (forest 6.0, royal 6.2, dark 7.1), so
+   secondary text inside a heading stays full ink-invert, never a muted grey.
+
+     <thead data-plain>   opts out - a grid of labels that is not a data table
+     <tr data-plain>      one row of a heading that is not headings - the
+                          marks grid's "fill empty boxes" row of inputs, which
+                          on the brand colour was dark text on blue
+     <th data-closed>     a closed day in a register: the deeper brand shade
+   -------------------------------------------------------------------------- */
+
+thead:not([data-plain]) > tr:not([data-plain]),
+thead:not([data-plain]) > tr:not([data-plain]) > th {
+    background-color: var(--color-copper);
+    color: var(--color-ink-invert);
+}
+
+thead:not([data-plain]) > tr:not([data-plain]) > th {
+    border-color: color-mix(in srgb, var(--color-ink-invert) 22%, transparent);
+}
+
+thead:not([data-plain]) > tr:not([data-plain]) > th :is(.text-ink, .text-ink-soft, .text-ink-muted) {
+    color: var(--color-ink-invert);
+}
+
+thead:not([data-plain]) > tr > th[data-closed] {
+    background-color: var(--color-copper-deep);
+}
+
+/* Printing a page - a seat plan for the hall door - prints the page, not the
+   app around it: no sidebar, no header, no screen-only controls, and each
+   [data-print-page] block on its own sheet. */
+/* Only on paper: the letterhead of a printed page (x-print-header). */
+[data-print-only] {
+    display: none;
+}
+
+/* --------------------------------------------------------------------------
+   The walk-through balloon (x-guide)
+
+   A small card that points at the thing it is talking about, and a copper ring
+   around that thing. Outside @layer for the same reason as the table rules
+   below: the ring has to beat whatever border the element already carries.
+
+   The balloon is teleported to <body>, so it inherits nothing from the card it
+   came from - every colour here is a token, and dark mode follows for free.
+   -------------------------------------------------------------------------- */
+
+.u-guide {
+    width: min(22rem, calc(100vw - 2rem));
+    padding: 1rem 1.25rem 1rem;
+    background-color: var(--color-surface-raised);
+    border: 1px solid var(--color-copper);
+    border-left-width: 3px;
+    box-shadow: var(--shadow-card);
+}
+
+.u-guide:focus {
+    outline: none;
+}
+
+/* The tail. Two triangles - the border, then the fill a pixel inside it. */
+.u-guide-arrow,
+.u-guide-arrow::after {
+    position: absolute;
+    width: 0;
+    height: 0;
+    border-left: 8px solid transparent;
+    border-right: 8px solid transparent;
+}
+
+.u-guide-arrow::after {
+    content: '';
+    left: -8px;
+}
+
+.u-guide[data-placement='bottom'] .u-guide-arrow {
+    top: -8px;
+    margin-left: -8px;
+    border-bottom: 8px solid var(--color-copper);
+}
+
+.u-guide[data-placement='bottom'] .u-guide-arrow::after {
+    top: 1px;
+    border-bottom: 8px solid var(--color-surface-raised);
+}
+
+.u-guide[data-placement='top'] .u-guide-arrow {
+    bottom: -8px;
+    margin-left: -8px;
+    border-top: 8px solid var(--color-copper);
+}
+
+.u-guide[data-placement='top'] .u-guide-arrow::after {
+    bottom: 1px;
+    border-top: 8px solid var(--color-surface-raised);
+}
+
+/* A balloon with nothing to point at sits in the middle and grows no tail. */
+.u-guide[data-placement='none'] .u-guide-arrow {
+    display: none;
+}
+
+[data-guide-ring] {
+    outline: 2px solid var(--color-copper);
+    outline-offset: 3px;
+    border-radius: 1px;
+    scroll-margin: 6rem;
+}
+
+/* --------------------------------------------------------------------------
+   Rewording the application in place (M22-08)
+
+   Only ever on screen for a super admin who has turned the pencil on. The mark
+   is an outline on an element that is already there - nothing is wrapped, so no
+   layout moves when the mode goes on.
+   -------------------------------------------------------------------------- */
+
+[data-text-edit] [data-ui-text] {
+    outline: 1px dashed var(--color-copper);
+    outline-offset: 2px;
+    cursor: text;
+}
+
+[data-text-edit] [data-ui-text]:hover {
+    outline-style: solid;
+    background-color: var(--color-surface-tint);
+}
+
+/* Room for the bar at the foot of the page, so it covers nothing. */
+[data-text-edit] main {
+    padding-bottom: 6rem;
+}
+
+.u-textedit {
+    position: fixed;
+    z-index: 60;
+    width: min(26rem, calc(100vw - 2rem));
+    padding: 1rem 1.25rem;
+    background-color: var(--color-surface-raised);
+    border: 1px solid var(--color-copper);
+    border-left-width: 3px;
+    box-shadow: var(--shadow-card);
+}
+
+.u-textedit[hidden] {
+    display: none;
+}
+
+.u-textedit textarea {
+    min-height: 5rem;
+}
+
+@media print {
+    [data-print-only] {
+        display: block !important;
+    }
+
+    [data-print-hide] {
+        display: none !important;
+    }
+
+    [data-print-full] {
+        padding: 0 !important;
+    }
+
+    [data-print-page] {
+        break-after: page;
+        box-shadow: none !important;
+    }
+
+    body {
+        background: #fff !important;
     }
 }

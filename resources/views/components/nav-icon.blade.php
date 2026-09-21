@@ -14,7 +14,8 @@
         'attendance' => '<rect x="2.5" y="3.5" width="15" height="14"/><path d="M2.5 7.5h15M6.5 2v3M13.5 2v3M7 12l2 2 4-4"/>',
         'timetable' => '<rect x="2.5" y="3.5" width="15" height="14"/><path d="M2.5 8h15M7.5 8v9.5M12.5 8v9.5"/>',
         'exams' => '<path d="M4.5 2.5h11v15l-5.5-3-5.5 3z"/><path d="M7.5 7h5M7.5 10h5"/>',
-        'fees' => '<circle cx="10" cy="10" r="7.5"/><path d="M12.5 7H9a1.75 1.75 0 0 0 0 3.5h2a1.75 1.75 0 0 1 0 3.5H7.5M10 5.5v9"/>',
+        // A rupee, not a dollar: this is an Indian school's fee counter.
+        'fees' => '<circle cx="10" cy="10" r="7.5"/><path d="M7.25 6.5h5.5M7.25 9h5.5M9 6.5c1.9 0 2.9 1 2.9 2.4 0 1.5-1.1 2.5-3 2.5H7.5l4.5 3.6"/>',
         'accounts' => '<path d="M2.5 7.5 10 3l7.5 4.5"/><path d="M4.5 7.5v8M8 7.5v8M12 7.5v8M15.5 7.5v8M2.5 17.5h15"/>',
         'school' => '<path d="M2.5 17.5h15M4.5 17.5V8L10 4.5 15.5 8v9.5"/><path d="M8.5 17.5v-4h3v4"/>',
         'classes' => '<rect x="2.5" y="4.5" width="15" height="11"/><path d="M6 8.5h8M6 11.5h5"/>',
@@ -26,6 +27,21 @@
         'roles' => '<path d="M10 2.5 3.5 5v4.5c0 3.6 2.7 6.6 6.5 8 3.8-1.4 6.5-4.4 6.5-8V5z"/><path d="m7.5 10 1.8 1.8L13 8"/>',
         'lists' => '<path d="M7 5h10.5M7 10h10.5M7 15h10.5"/><path d="M2.5 5h1.5M2.5 10h1.5M2.5 15h1.5"/>',
         'subjects' => '<path d="M3 4.5h5.5a2 2 0 0 1 2 2v9a1.5 1.5 0 0 0-1.5-1.5H3z"/><path d="M17 4.5h-5.5a2 2 0 0 0-2 2v9a1.5 1.5 0 0 1 1.5-1.5H17z"/>',
+        // A sheet with a rising line: a report, not a list.
+        'register' => '<rect x="3.5" y="2.5" width="13" height="15"/><path d="M6.5 14l2.5-3 2 1.5 2.5-4"/><path d="M6.5 6h4"/>',
+        // A calendar with one day ringed: a day the school is shut.
+        'bell' => '<path d="M5 14.5V9a5 5 0 0 1 10 0v5.5l1.5 1.5h-13z"/><path d="M8.5 18h3M10 2.5V4"/>',
+        'rooms' => '<path d="M3.5 17.5h13M5.5 17.5V3.5h9v14"/><circle cx="11.75" cy="10.5" r=".75"/>',
+        'load' => '<path d="M3 15a7 7 0 1 1 14 0"/><path d="M10 15l3.5-4.5M3 15h2M15 15h2"/>',
+        'holidays' =>'<rect x="2.5" y="3.5" width="15" height="14"/><path d="M2.5 7.5h15M6.5 2v3M13.5 2v3"/><circle cx="10" cy="12.5" r="2.25"/>',
+        // Permissions: a key, because the page decides who opens what.
+        'key' => '<circle cx="6.5" cy="13.5" r="3.5"/><path d="m9 11 8.5-8.5M14.5 5.5l2 2M12.5 7.5l1.5 1.5"/>',
+        'todo' => '<path d="m2.5 5.5 1.5 1.5 2.5-2.5M2.5 13.5 4 15l2.5-2.5"/><path d="M9.5 5.5h8M9.5 13.5h8"/>',
+        // A sheet pinned to a board, not a megaphone: this board is read,
+        // not shouted, and the pin is what says "put up" at 20px.
+        'notice' => '<path d="M4 4.5h12v13l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5z"/><path d="M7 8.5h6M7 11.5h4"/><circle cx="10" cy="2.5" r="1.5"/>',
+        'results' => '<circle cx="10" cy="12" r="5"/><path d="M7 2.5h6l-1.5 5M7 2.5l1.5 5"/><path d="m10 9.75.8 1.6 1.7.25-1.25 1.2.3 1.7-1.55-.8-1.55.8.3-1.7-1.25-1.2 1.7-.25z"/>',
+        'check' => '<circle cx="10" cy="10" r="7.5"/><path d="m6.75 10.25 2.25 2.25 4.25-4.5"/>',
         // Not a nav entry: the sidebar toggle. A panel with its rail marked
         // off - the same shape the button actually produces.
         'drawer' => '<rect x="2.5" y="3.5" width="15" height="13"/><path d="M8 3.5v13"/>',

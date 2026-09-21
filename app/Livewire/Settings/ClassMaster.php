@@ -6,6 +6,8 @@ use App\Livewire\Concerns\InteractsWithToasts;
 use App\Models\SchoolClass;
 use App\Models\Section;
 use App\Services\AcademicStructureService;
+use App\Support\Lookups\LookupCatalogue;
+use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -97,7 +99,7 @@ class ClassMaster extends Component
             'classForm.code' => ['required', 'string', 'max:10', $unique],
             'classForm.name' => ['required', 'string', 'max:60'],
             'classForm.sequence' => ['nullable', 'integer', 'min:0', 'max:9999'],
-            'classForm.stream_code' => ['nullable', 'in:SCI,COM,HUM'],
+            'classForm.stream_code' => ['nullable', Rule::in(app(LookupCatalogue::class)->codes('stream'))],
         ], [], [
             'classForm.code' => 'code',
             'classForm.name' => 'name',
@@ -185,6 +187,7 @@ class ClassMaster extends Component
             'sections' => Section::query()->orderBy('name')->get(),
             'selectedClass' => $selectedClass,
             'assigned' => $selectedClass?->sections->keyBy('id') ?? collect(),
+            'streams' => app(LookupCatalogue::class)->options('stream'),
         ]);
     }
 }

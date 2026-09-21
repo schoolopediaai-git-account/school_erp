@@ -33,7 +33,7 @@ class StaffFactory extends Factory
             'mobile' => fake()->numerify('98########'),
             'current_address' => fake()->streetAddress(),
             'current_city' => fake()->city(),
-            'current_state' => 'Maharashtra',
+            'current_state_code' => 'MH',
             'current_pin' => fake()->numerify('4#####'),
             'emergency_name' => fake()->name(),
             'emergency_relationship' => 'OTHER',

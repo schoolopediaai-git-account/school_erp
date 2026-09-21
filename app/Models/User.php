@@ -2,10 +2,12 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RecordsActivity;
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -19,7 +21,7 @@ class User extends Authenticatable
      *
      * @use HasFactory<UserFactory>
      */
-    use HasApiTokens, HasFactory, Notifiable;
+    use HasApiTokens, HasFactory, Notifiable, RecordsActivity;
 
     /**
      * The attributes that are mass assignable.
@@ -61,6 +63,27 @@ class User extends Authenticatable
     }
 
     /**
+     * This user's to-do list: what they wrote, and what was handed to them.
+     * One of the two ways in to Todo - see the model.
+     *
+     * @return HasMany<Todo, $this>
+     */
+    public function todos(): HasMany
+    {
+        return $this->hasMany(Todo::class);
+    }
+
+    /**
+     * Tasks this user handed to somebody else. The other way in to Todo.
+     *
+     * @return HasMany<Todo, $this>
+     */
+    public function assignedTodos(): HasMany
+    {
+        return $this->hasMany(Todo::class, 'assigned_by');
+    }
+
+    /**
      * The session this user is working in. Null means "follow the school
      * default", which is exactly why switching affects nobody else.
      *
@@ -91,6 +114,8 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            // Theme & fonts - this person's own; AppearanceService only.
+            'appearance' => 'array',
         ];
     }
 }

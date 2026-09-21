@@ -24,10 +24,12 @@ it('shows the seeded register at every width', function () {
         loggedIn($browser->resize(1280, 1000));
 
         foreach (['mobile' => 360, 'tablet' => 768, 'desktop' => 1280] as $band => $width) {
-            $browser->resize($width, 1200)
+            // resizeViewport, not resize: a test named 768 should be testing
+            // 768, and the window keeps a slice for its own chrome (Pest.php).
+            $browser->resizeViewport($width, 1200)
                 ->visit('/students')
-                ->waitForText('Students')
-                ->assertSee('Sharma')
+                ->waitForText('The register for the current academic session')
+                ->waitFor('tbody tr')
                 ->screenshot("students-{$band}-{$width}");
 
             $overflow = $browser->script(
@@ -58,9 +60,13 @@ it('names the student in the delete confirmation', function () {
     $this->browse(function (Browser $browser) {
         loggedIn($browser->resize(1280, 1000))
             ->visit('/students')
-            ->waitForText('Students')
-            ->pause(300)
-            ->click('tbody tr:first-child td:last-child button')
+            ->waitForText('The register for the current academic session')
+            ->waitFor('tbody tr')
+            ->pause(300);
+
+        $first = $browser->script('return document.querySelector("tbody tr td[data-cell=identity]").innerText.split("\n")[0].trim();')[0];
+
+        $browser->rowAction($first, 'Delete')
             ->waitForText('Remove this student?')
             // "Are you sure?" is not a confirmation - the consequence is.
             ->assertSee('from the register')
@@ -119,7 +125,7 @@ it('uploads a jpeg and stores it as a smaller webp', function () {
         loggedIn($browser->resize(1280, 1200))
             ->visit('/students/1/edit?step=7')
             ->waitForText('Attached documents')
-            ->select('#uploads\.type', 'student_photo')
+            ->select('#uploads\.type', 'STUDENT_PHOTO')
             ->attach('input[type="file"]', $fixture)
             ->pause(2000)
             ->press('UPLOAD DOCUMENT')
@@ -215,9 +221,9 @@ it('offers a photograph slot for the father and the mother', function () {
 
         // A school file holds the parents' photographs too - they go on the
         // gate pass and the identity card, not only the child's.
-        expect($types)->toContain('father_photo')
-            ->toContain('mother_photo')
-            ->toContain('guardian_photo');
+        expect($types)->toContain('FATHER_PHOTO')
+            ->toContain('MOTHER_PHOTO')
+            ->toContain('GUARDIAN_PHOTO');
     });
 });
 
@@ -233,7 +239,7 @@ it('previews a picked image before it is stored, and thumbnails it after', funct
         loggedIn($browser->resizeViewport(1280, 1200))
             ->visit('/students/1/edit?step=7')
             ->waitForText('Attached documents')
-            ->select('#uploads\.type', 'father_photo')
+            ->select('#uploads\.type', 'FATHER_PHOTO')
             ->attach('input[type="file"]', $fixture)
             // The preview is the point: a filename cannot tell you that you
             // attached the wrong person's photograph.
@@ -275,7 +281,7 @@ it('shows the student photograph on the register', function () {
         loggedIn($browser->resizeViewport(1280, 1200))
             ->visit('/students/1/edit?step=7')
             ->waitForText('Attached documents')
-            ->select('#uploads\.type', 'student_photo')
+            ->select('#uploads\.type', 'STUDENT_PHOTO')
             ->attach('input[type="file"]', $fixture)
             ->waitForLabel('Not saved yet', 25)
             ->pressLabel('Upload document')
@@ -298,12 +304,9 @@ it('shows the student photograph on the register', function () {
 
         expect($loaded)->toBeTrue();
 
-        // Students with no photograph get their initial, not a broken icon.
-        $fallbacks = $browser->script(
-            "return document.querySelectorAll('tbody td[data-cell=\"identity\"] span[aria-hidden=\"true\"]').length;"
-        )[0];
-
-        expect($fallbacks)->toBeGreaterThan(0);
+        // The initial that stands in for a missing photograph is asserted in
+        // PersonPhotoTest: the demonstration roll photographs every student,
+        // so this register cannot show one either way.
     });
 
     StudentDocument::where('id', '>', $before)->get()

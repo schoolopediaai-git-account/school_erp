@@ -19,7 +19,7 @@
 >
     <div class="flex min-w-0 flex-col gap-1">
         <div class="flex flex-wrap items-center gap-3">
-            <span class="text-[15px] leading-6 text-ink">{{ $label }}</span>
+            <span class="text-body leading-6 text-ink">{{ $label }}</span>
 
             @if ($required)
                 <span class="t-overline bg-error-fill px-2 py-1 text-error">{{ __('Required') }}</span>
@@ -38,7 +38,7 @@
             <p class="text-sm leading-5 text-ink-muted">{{ $note }}</p>
         @endif
 
-        <p class="truncate font-mono text-[10px] tracking-[0.06em] text-ink-muted" x-show="fileName" x-cloak x-text="fileName"></p>
+        <p class="truncate font-mono text-sm tracking-[0.06em] text-ink-muted" x-show="fileName" x-cloak x-text="fileName"></p>
     </div>
 
     <div class="flex shrink-0 items-center gap-3">

@@ -40,7 +40,7 @@ function validStaff(array $overrides = []): array
         'department_code' => 'MATHS',
         'employment_type_code' => 'PERMANENT',
         'joined_on' => now()->toDateString(),
-        'status' => 'ACTIVE',
+        'status_code' => 'ACTIVE',
         'is_teaching' => true,
         'first_name' => 'Neha',
         'last_name' => 'Kulkarni',
@@ -50,7 +50,7 @@ function validStaff(array $overrides = []): array
         'mobile' => '9820011223',
         'current_address' => '12 FC Road',
         'current_city' => 'Pune',
-        'current_state' => 'Maharashtra',
+        'current_state_code' => 'MH',
         'current_pin' => '411004',
         'emergency_name' => 'Sudhir Kulkarni',
         'emergency_relationship' => 'FATHER',
@@ -101,7 +101,7 @@ it('appoints a staff member and issues the employee code itself', function () {
     $person = Staff::first();
 
     expect($person->fullName())->toBe('Neha Kulkarni')
-        ->and($person->employee_code)->toBe('EMP/'.now()->format('Y').'/0001')
+        ->and($person->employee_code)->toBe('MEM-00001')
         ->and($person->school_id)->toBe($this->school->id)
         // Codes in and out, ids only in the column (ADR-017).
         ->and($person->designation_code)->toBe('TGT')
@@ -117,7 +117,7 @@ it('issues sequential employee codes', function () {
         ->call('save')->assertHasNoErrors();
 
     expect(Staff::orderBy('id')->pluck('employee_code')->all())
-        ->toBe(['EMP/'.now()->format('Y').'/0001', 'EMP/'.now()->format('Y').'/0002']);
+        ->toBe(['MEM-00001', 'MEM-00002']);
 });
 
 it('refuses a teacher with no subjects, and allows a caretaker with none', function () {
@@ -141,7 +141,7 @@ it('will not let somebody leave before they joined', function () {
         ->test(StaffForm::class)
         ->set('form', validStaff([
             'joined_on' => '2024-04-01',
-            'status' => 'RESIGNED',
+            'status_code' => 'RESIGNED',
             'left_on' => '2023-01-01',
         ]))
         ->call('save')
@@ -157,13 +157,54 @@ it('clears the leaving date when somebody is put back on the roll', function () 
 
     Livewire::actingAs($this->user)
         ->test(StaffForm::class, ['staff' => $person])
-        ->set('form.status', 'ACTIVE')
+        ->set('form.status_code', 'ACTIVE')
         ->set('form.left_on', null)
         ->call('save')
         ->assertHasNoErrors();
 
     // Two answers to one question is how payroll pays a teacher who resigned.
     expect($person->fresh()->left_on)->toBeNull();
+});
+
+it('ticks only the steps that passed on the staff form, whatever the address says', function () {
+    $steps = count(StaffForm::stepDefinition());
+
+    Livewire::actingAs($this->user)
+        ->withQueryParams(['step' => $steps])
+        ->test(StaffForm::class)
+        ->assertSet('step', $steps)
+        ->assertSet('passed', [])
+        ->assertHasNoErrors();
+
+    Livewire::actingAs($this->user)
+        ->test(StaffForm::class)
+        ->set('form', validStaff())
+        ->call('save')
+        ->assertHasNoErrors();
+
+    Livewire::actingAs($this->user)
+        ->test(StaffForm::class, ['staff' => Staff::firstOrFail()])
+        ->assertSet('passed', range(1, $steps))
+        ->assertSee($steps.'/'.$steps.' done');
+});
+
+it('takes staff without an emergency contact, but not a contact name without a number', function () {
+    Livewire::actingAs($this->user)
+        ->test(StaffForm::class)
+        ->set('form', validStaff(['emergency_name' => '', 'emergency_relationship' => '', 'emergency_mobile' => '']))
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect(Staff::firstOrFail())
+        ->emergency_name->toBeNull()
+        ->emergency_mobile->toBeNull();
+
+    // A name with no number reaches nobody.
+    Livewire::actingAs($this->user)
+        ->test(StaffForm::class)
+        ->set('form', validStaff(['first_name' => 'Ravi', 'emergency_mobile' => '']))
+        ->call('save')
+        ->assertHasErrors(['form.emergency_mobile' => 'required_with']);
 });
 
 it('refuses a person reporting to themselves', function () {
@@ -268,4 +309,18 @@ it('keeps a built-in role from being redefined', function () {
     expect($teacher->name)->toBe('Faculty')
         ->and($teacher->code)->toBe('teacher')
         ->and($teacher->scope)->toBe('staff');
+});
+
+it('puts the school\'s prefix on the staff code, and counts on when it changes', function () {
+    Staff::factory()->create(['school_id' => $this->school->id, 'employee_code' => 'EMP/2026/0099']);
+    Staff::factory()->create(['school_id' => $this->school->id, 'employee_code' => 'OLD-MEM-00007']);
+
+    $this->school->update(['admission_prefix' => 'SPH']);
+    app(SchoolContext::class)->forget();
+
+    Livewire::actingAs($this->user)->test(StaffForm::class)
+        ->assertSee('SPH-MEM-00008')
+        ->set('form', validStaff())->call('save')->assertHasNoErrors();
+
+    expect(Staff::latest('id')->value('employee_code'))->toBe('SPH-MEM-00008');
 });

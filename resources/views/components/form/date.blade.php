@@ -7,6 +7,10 @@
     'range' => 'any',
     'min' => null,
     'max' => null,
+    // Days the school is shut, painted in the calendar: Y-m-d => reason.
+    // They stay pickable - a closed day can still be looked at.
+    'closed' => [],
+    'closedSundays' => false,
 ])
 
 @php
@@ -50,7 +54,7 @@
 
 <div
     class="flex w-full flex-col gap-2"
-    x-data="datePicker({ value: @js((string) $value), min: @js($resolvedMin), max: @js($resolvedMax) })"
+    x-data="datePicker({ value: @js((string) $value), min: @js($resolvedMin), max: @js($resolvedMax), closed: @js((object) $closed), closedSundays: @js((bool) $closedSundays), sundayLabel: @js(__('Sunday — holiday')) })"
     @keydown.escape.window="close()"
     @click.outside="close()"
 >
@@ -61,7 +65,7 @@
 
     <div class="relative">
         <div
-            class="flex items-center gap-2 border-b transition-colors"
+            class="u-underline flex items-center gap-2 border-b transition-colors"
             :class="error || @js($hasError) ? 'border-error' : 'border-line-strong'"
         >
             {{-- Typing is the fast path. A clerk on their fortieth admission
@@ -117,7 +121,7 @@
                     :value="viewMonth"
                     @change="viewMonth = Number($event.target.value)"
                     aria-label="{{ __('Month') }}"
-                    class="u-input u-select min-w-0 flex-1 py-1 text-[15px] font-normal"
+                    class="u-input u-select min-w-0 flex-1 py-1 text-body font-normal"
                 >
                     <template x-for="(month, index) in months" :key="month">
                         <option :value="index" :selected="index === viewMonth" x-text="month"></option>
@@ -128,7 +132,7 @@
                     :value="viewYear"
                     @change="viewYear = Number($event.target.value)"
                     aria-label="{{ __('Year') }}"
-                    class="u-input u-select w-20 shrink-0 py-1 text-[15px] font-normal"
+                    class="u-input u-select w-20 shrink-0 py-1 text-body font-normal"
                 >
                     <template x-for="year in years" :key="year">
                         <option :value="year" :selected="year === viewYear" x-text="year"></option>
@@ -159,10 +163,12 @@
                                 @click="select(day)"
                                 :disabled="isDisabled(day)"
                                 :aria-current="isToday(day) ? 'date' : null"
-                                class="grid h-9 w-9 place-items-center text-[15px] transition-colors"
+                                :title="closedLabel(day) || null"
+                                class="grid h-9 w-9 place-items-center text-body transition-colors"
                                 :class="{
                                     'bg-copper text-ink-invert font-medium': isSelected(day),
-                                    'text-ink hover:bg-surface-sunk': ! isSelected(day) && ! isDisabled(day),
+                                    'text-ink hover:bg-surface-sunk': ! isSelected(day) && ! isDisabled(day) && ! closedLabel(day),
+                                    'bg-error-fill text-error hover:bg-surface-sunk': ! isSelected(day) && ! isDisabled(day) && closedLabel(day),
                                     'text-line-strong cursor-not-allowed line-through': isDisabled(day),
                                     'ring-1 ring-copper ring-inset': isToday(day) && ! isSelected(day),
                                 }"
@@ -192,13 +198,13 @@
     <input type="hidden" x-ref="hidden" id="{{ $name }}" name="{{ $name }}" value="{{ $value }}" {{ $attributes }} />
 
     {{-- Client-side message first (it is more specific), server error after. --}}
-    <p x-show="error" x-cloak x-text="error" class="font-mono text-[10px] leading-4 tracking-[0.06em] text-error"></p>
+    <p x-show="error" x-cloak x-text="error" class="font-mono text-sm leading-4 tracking-[0.06em] text-error"></p>
 
     @if ($helper && ! $hasError)
-        <p x-show="! error" class="font-mono text-[10px] leading-4 tracking-[0.06em] text-ink-muted">{{ $helper }}</p>
+        <p x-show="! error" class="font-mono text-sm leading-4 tracking-[0.06em] text-ink-muted">{{ $helper }}</p>
     @endif
 
     @error($name)
-        <p class="font-mono text-[10px] leading-4 tracking-[0.06em] text-error">{{ $message }}</p>
+        <p class="font-mono text-sm leading-4 tracking-[0.06em] text-error">{{ $message }}</p>
     @enderror
 </div>

@@ -15,7 +15,7 @@
 
     <div class="flex flex-wrap gap-x-6 gap-y-2 pt-1">
         @foreach ($options as $value => $optionLabel)
-            <label class="flex items-center gap-2 text-[15px] text-ink">
+            <label class="flex items-center gap-2 text-body text-ink">
                 <input
                     type="radio"
                     name="{{ $name }}"
@@ -28,10 +28,10 @@
     </div>
 
     @if ($helper)
-        <p class="font-mono text-[10px] leading-4 tracking-[0.06em] text-ink-muted">{{ $helper }}</p>
+        <p class="font-mono text-sm leading-4 tracking-[0.06em] text-ink-muted">{{ $helper }}</p>
     @endif
 
     @error($name)
-        <p class="font-mono text-[10px] leading-4 tracking-[0.06em] text-error">{{ $message }}</p>
+        <p class="font-mono text-sm leading-4 tracking-[0.06em] text-error">{{ $message }}</p>
     @enderror
 </fieldset>

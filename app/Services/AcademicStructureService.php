@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exceptions\DomainRefusal;
 use App\Models\AcademicSession;
 use App\Models\School;
 use App\Models\SchoolClass;
@@ -9,9 +10,11 @@ use App\Models\Section;
 use App\Models\Subject;
 use App\Support\Context\SchoolContext;
 use App\Support\Files\UploadHandler;
+use App\Support\Lookups\LookupCatalogue;
+use App\Support\Lookups\LookupChoice;
+use App\Support\Printing\Letterhead;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use RuntimeException;
 
 /**
  * Classes, sections, academic sessions and the school profile.
@@ -36,7 +39,7 @@ class AcademicStructureService
                 'code' => $data['code'],
                 'name' => $data['name'],
                 'sequence' => (int) ($data['sequence'] ?? 0),
-                'stream_code' => $data['stream_code'] ?? null,
+                'stream_code' => ($data['stream_code'] ?? null) ?: null,
                 'is_active' => (bool) ($data['is_active'] ?? true),
             ];
 
@@ -58,7 +61,7 @@ class AcademicStructureService
     public function deleteClass(SchoolClass $class): void
     {
         if ($class->enrollments()->exists()) {
-            throw new RuntimeException(
+            throw new DomainRefusal(
                 'This class has students enrolled against it. Mark it inactive instead - deleting it would break their records.'
             );
         }
@@ -91,7 +94,7 @@ class AcademicStructureService
     public function deleteSection(Section $section): void
     {
         if ($section->enrollments()->exists()) {
-            throw new RuntimeException(
+            throw new DomainRefusal(
                 'This section has students in it. Mark it inactive instead.'
             );
         }
@@ -120,7 +123,7 @@ class AcademicStructureService
         $inUse = $class->enrollments()->where('section_id', $section->id)->exists();
 
         if ($inUse) {
-            throw new RuntimeException(
+            throw new DomainRefusal(
                 'Students are enrolled in this class and section. Move them first, or leave the assignment in place.'
             );
         }
@@ -135,41 +138,94 @@ class AcademicStructureService
 
     // --------------------------------------------------------------- sessions
 
-    /** @param array<string, mixed> $data */
     /**
-     * Save a subject and its default marks scheme.
+     * One of the subject's list choices: the school's value, and the built-in
+     * behaviour it has.
      *
-     * A component the subject does not have is zeroed rather than left as it
-     * was: switching a subject from BOTH to THEORY has to actually remove the
-     * practical marks, or a marksheet keeps printing a paper nobody sat.
+     * A caller that names the school's value (the Subjects screen) gets that
+     * value's behaviour. A caller that names only a behaviour (the seeders, the
+     * API, older code - `'type' => 'BOTH'`) gets the value of that code, or the
+     * first one that behaves like it - unless the subject already holds a value
+     * that behaves that way, which it keeps. A caller that names neither keeps
+     * what the subject has, and a new subject gets the default.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array{0: string, 1: string}|null [value code, behaviour]
+     */
+    private function listChoice(string $type, array $data, string $codeKey, string $behaviourKey, ?Subject $subject, ?string $default): ?array
+    {
+        return LookupChoice::resolve(
+            $type,
+            isset($data[$codeKey]) ? (string) $data[$codeKey] : null,
+            isset($data[$behaviourKey]) ? (string) $data[$behaviourKey] : null,
+            $subject?->{$codeKey},
+            $subject?->{$behaviourKey},
+            $default,
+            $codeKey,
+        );
+    }
+
+    /**
+     * Save a subject: what it is, how it is examined, where it shows, and the
+     * percentage it takes to pass.
+     *
+     * No marks distribution is written here. What theory, practical and
+     * internal are each out of is set per exam in exam setup (M11-02); the old
+     * marks columns keep their numbers for that to import, and nothing here
+     * touches them.
      *
      * @param  array<string, mixed>  $data
      */
     public function saveSubject(array $data, ?Subject $subject = null): Subject
     {
         return DB::transaction(function () use ($data, $subject) {
+            $catalogue = app(LookupCatalogue::class);
+
+            [$sourceCode, $source] = $this->listChoice('subject_source', $data, 'source_code', 'source', $subject, 'BOARD');
+            [$typeCode, $type] = $this->listChoice('subject_exam_type', $data, 'exam_type_code', 'type', $subject, 'THEORY');
+            // A kind's behaviour is the report card part it prints in.
+            [$kind, $category] = $this->listChoice('subject_kind', $data, 'kind_code', 'category', $subject,
+                $catalogue->firstMappedTo('report_card_part', 'MARKS') ?? 'SCHOLASTIC');
+
             $attributes = [
                 'code' => strtoupper(trim($data['code'])),
+                'source' => $source,
+                'source_code' => $sourceCode,
                 'name' => trim($data['name']),
                 'short_name' => trim((string) ($data['short_name'] ?? '')) ?: null,
-                'type' => $data['type'] ?? 'THEORY',
-                'category' => $data['category'] ?? 'SCHOLASTIC',
+                'type' => $type,
+                'exam_type_code' => $typeCode,
+                'category' => $category,
+                'kind_code' => $kind,
                 'is_elective' => (bool) ($data['is_elective'] ?? false),
                 'is_active' => (bool) ($data['is_active'] ?? true),
+                // Kept in catalogue order, and only codes the app knows: a
+                // module code nobody reads is a checkbox that does nothing.
+                'modules' => array_values(array_intersect(
+                    Subject::MODULES,
+                    $data['modules'] ?? Subject::defaultModules($source),
+                )),
             ];
 
-            foreach (Subject::COMPONENTS as $component) {
-                $applies = match ($component) {
-                    'theory' => in_array($attributes['type'], ['THEORY', 'BOTH'], true),
-                    'practical' => in_array($attributes['type'], ['PRACTICAL', 'BOTH'], true),
-                    default => true,
-                };
+            // How its result is recorded. A caller that does not say leaves an
+            // existing subject's alone; a new one starts the way its report
+            // card part says - graded in a co-scholastic part, marked otherwise.
+            $result = $this->listChoice('subject_result', $data, 'result_code', 'result_as', $subject,
+                $catalogue->mapsTo('report_card_part', $category) ?? 'MARKS');
 
-                // Co-scholastic subjects are graded, not marked at all.
-                $applies = $applies && $attributes['category'] === 'SCHOLASTIC';
+            if ($result) {
+                [$attributes['result_code'], $attributes['result_as']] = $result;
+            }
 
-                $attributes["{$component}_max"] = $applies ? (int) ($data["{$component}_max"] ?? 0) : 0;
-                $attributes["{$component}_pass"] = $applies ? (int) ($data["{$component}_pass"] ?? 0) : 0;
+            // One pass mark for the subject, as a percentage of whatever an
+            // exam is marked out of. Kept while the subject is graded, so
+            // switching it back to marks does not lose the number - a graded
+            // subject simply does not read it (Subject::passMark()). A caller
+            // that does not mention it leaves an existing subject's alone.
+            if (array_key_exists('pass_percent', $data)) {
+                $pass = $data['pass_percent'];
+                // Blank is "no pass mark", never 0.
+                $attributes['pass_percent'] = ($pass === null || $pass === '') ? null : max(1, min(100, (int) $pass));
             }
 
             if ($subject) {
@@ -184,6 +240,20 @@ class AcademicStructureService
         });
     }
 
+    /**
+     * The subject's result type, from the school's list (a built-in code such
+     * as GRADE works too) - decided by the admin or the principal. Whoever
+     * calls this has been checked for `subjects.result`.
+     */
+    public function setResultAs(Subject $subject, string $result): Subject
+    {
+        [$code, $behaviour] = $this->listChoice('subject_result', ['result_code' => $result], 'result_code', 'result_as', $subject, null);
+
+        $subject->update(['result_code' => $code, 'result_as' => $behaviour]);
+
+        return $subject->fresh();
+    }
+
     public function deleteSubject(Subject $subject): void
     {
         $classes = $subject->schoolClasses()->count();
@@ -191,7 +261,7 @@ class AcademicStructureService
         if ($classes > 0) {
             // Removing it would take the subject off those classes without
             // anybody deciding to, and a marksheet would silently lose a column.
-            throw new RuntimeException(trans_choice(
+            throw new DomainRefusal(trans_choice(
                 '{1}:name runs in 1 class. Take it off that class first.|[2,*]:name runs in :count classes. Take it off those classes first.',
                 $classes,
                 ['name' => $subject->name, 'count' => $classes],
@@ -214,29 +284,6 @@ class AcademicStructureService
     public function detachSubject(SchoolClass $class, Subject $subject): void
     {
         DB::transaction(fn () => $class->subjects()->detach($subject->id));
-    }
-
-    /**
-     * Override the marks scheme for one class, or clear the override.
-     *
-     * An empty box means "use the subject's number" rather than zero - a school
-     * that overrides only the theory paper should not have to retype the rest.
-     *
-     * @param  array<string, mixed>  $scheme
-     */
-    public function setClassSubjectScheme(SchoolClass $class, Subject $subject, array $scheme): void
-    {
-        $values = [];
-
-        foreach (Subject::COMPONENTS as $component) {
-            foreach (['max', 'pass'] as $part) {
-                $key = "{$component}_{$part}";
-                $given = $scheme[$key] ?? null;
-                $values[$key] = ($given === null || $given === '') ? null : (int) $given;
-            }
-        }
-
-        DB::transaction(fn () => $class->subjects()->updateExistingPivot($subject->id, $values));
     }
 
     public function saveSession(array $data, ?AcademicSession $session = null): AcademicSession
@@ -284,13 +331,13 @@ class AcademicStructureService
     public function deleteSession(AcademicSession $session): void
     {
         if ($session->is_current) {
-            throw new RuntimeException(
+            throw new DomainRefusal(
                 'This is the school default session. Make another session the default first.'
             );
         }
 
         if ($session->enrollments()->exists()) {
-            throw new RuntimeException(
+            throw new DomainRefusal(
                 'This session has enrolments in it, and they are what last year\'s reports resolve against. Lock it instead of deleting it.'
             );
         }
@@ -304,10 +351,15 @@ class AcademicStructureService
     public function saveSchool(School $school, array $data, ?UploadedFile $logo = null): School
     {
         return DB::transaction(function () use ($school, $data, $logo) {
-            $school->update([
+            // The school's board from its list, or - from older callers - just
+            // the built-in board, which the model maps to a value (HasLookups).
+            $board = ($data['board'] ?? null)
+                ? ['board' => $data['board']]
+                : ['board_code' => $data['board_code']];
+
+            $school->update($board + [
                 'name' => $data['name'],
                 'code' => $data['code'] ?? null,
-                'board_code' => $data['board_code'],
                 'affiliation_no' => $data['affiliation_no'] ?? null,
                 'udise_code' => $data['udise_code'] ?? null,
                 'email' => $data['email'] ?? null,
@@ -317,16 +369,24 @@ class AcademicStructureService
                 'address' => $data['address'] ?? null,
                 'city' => $data['city'] ?? null,
                 'district' => $data['district'] ?? null,
-                'state' => $data['state'] ?? null,
+                'state_code' => ($data['state_code'] ?? null) ?: null,
                 'pin' => $data['pin'] ?? null,
                 'established_year' => $data['established_year'] ?? null,
             ]);
+
+            // Only when the caller sends it: an older caller that does not know
+            // the field must not wipe the school's numbering.
+            if (array_key_exists('admission_prefix', $data)) {
+                $school->update(['admission_prefix' => School::normaliseAdmissionPrefix($data['admission_prefix'])]);
+            }
 
             if ($logo) {
                 $this->replaceLogo($school, $logo);
             }
 
             $this->context->forget();
+            // Board-only list values (ICSE's groups) follow the board.
+            app(LookupCatalogue::class)->forget();
 
             return $school->refresh();
         });
@@ -346,6 +406,41 @@ class AcademicStructureService
         if ($previous) {
             $this->uploads->delete($previous, $previousDisk);
         }
+    }
+
+    /**
+     * The print header - a letterhead image the school lays out itself. Same
+     * upload handler as everything else.
+     */
+    public function replacePrintHeader(School $school, UploadedFile $header): void
+    {
+        $previous = $school->print_header_path;
+        $previousDisk = $school->print_header_disk;
+
+        $stored = $this->uploads->store($header, 'school/print-header');
+
+        $school->forceFill(['print_header_disk' => $stored->disk, 'print_header_path' => $stored->path])->save();
+
+        if ($previous) {
+            $this->uploads->delete($previous, $previousDisk);
+        }
+
+        $this->context->forget();
+        Letterhead::forget();
+    }
+
+    public function removePrintHeader(School $school): void
+    {
+        if (! $school->print_header_path) {
+            return;
+        }
+
+        $this->uploads->delete($school->print_header_path, $school->print_header_disk);
+
+        $school->forceFill(['print_header_disk' => null, 'print_header_path' => null])->save();
+
+        $this->context->forget();
+        Letterhead::forget();
     }
 
     public function removeLogo(School $school): void

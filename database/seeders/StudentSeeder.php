@@ -5,10 +5,13 @@ namespace Database\Seeders;
 use App\Models\AcademicSession;
 use App\Models\Enrollment;
 use App\Models\Guardian;
+use App\Models\Lookup;
 use App\Models\School;
 use App\Models\SchoolClass;
 use App\Models\Section;
 use App\Models\Student;
+use App\Services\LookupService;
+use App\Support\Lookups\LookupCatalogue;
 use Illuminate\Database\Seeder;
 
 /**
@@ -24,9 +27,41 @@ class StudentSeeder extends Seeder
         $school = School::query()->firstOrFail();
         $session = AcademicSession::query()->where('is_current', true)->firstOrFail();
 
+        $catalogue = app(LookupCatalogue::class);
+        $lists = app(LookupService::class);
+
+        // Houses are the school's own list; these three are the demo school's.
+        foreach (['Ganga', 'Yamuna', 'Kaveri'] as $house) {
+            if (! Lookup::query()->where(['type' => 'house', 'school_id' => $school->id, 'name' => $house])->exists()) {
+                $lists->addSchoolValue('house', $house);
+            }
+        }
+
+        $codeFor = fn (string $type, string $name) => array_search($name, $catalogue->options($type), true) ?: null;
+
         foreach ($this->students() as $index => $row) {
             [$guardians, $enrollment] = [$row['guardians'], $row['enrollment']];
             unset($row['guardians'], $row['enrollment']);
+
+            // The rows below read as a person would write them; the record
+            // holds list values.
+            $row['permanent_state_code'] = $codeFor('state', $row['permanent_state']);
+            unset($row['permanent_state']);
+
+            if (isset($row['concession_type'])) {
+                $row['concession_type_code'] = $row['concession_type'];
+                unset($row['concession_type']);
+            }
+
+            if (isset($row['prev_class_code'])) {
+                $row['prev_class_id'] = SchoolClass::query()->where('code', $row['prev_class_code'])->value('id');
+                unset($row['prev_class_code']);
+            }
+
+            if (isset($enrollment['house'])) {
+                $enrollment['house_code'] = $codeFor('house', $enrollment['house']);
+                unset($enrollment['house']);
+            }
 
             $student = Student::query()->updateOrCreate(
                 ['school_id' => $school->id, 'admission_no' => $row['admission_no']],
@@ -54,7 +89,7 @@ class StudentSeeder extends Seeder
 
             foreach ($guardians as $guardian) {
                 Guardian::query()->updateOrCreate(
-                    ['student_id' => $student->id, 'relationship' => $guardian['relationship']],
+                    ['student_id' => $student->id, 'relationship_id' => $catalogue->id('relationship', $guardian['relationship'])],
                     $guardian + ['school_id' => $school->id],
                 );
             }

@@ -4,11 +4,13 @@ namespace App\Livewire;
 
 use App\Http\Requests\StaffRequest;
 use App\Livewire\Concerns\InteractsWithToasts;
+use App\Livewire\Concerns\TracksFormSteps;
 use App\Models\Role;
 use App\Models\Staff;
 use App\Services\StaffService;
 use App\Support\Forms\PrefixedRules;
 use App\Support\Lookups\LookupCatalogue;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Url;
@@ -27,7 +29,7 @@ use Livewire\WithFileUploads;
  */
 class StaffForm extends Component
 {
-    use InteractsWithToasts, WithFileUploads;
+    use InteractsWithToasts, TracksFormSteps, WithFileUploads;
 
     public ?Staff $staff = null;
 
@@ -52,6 +54,9 @@ class StaffForm extends Component
 
         $this->form = $staff?->exists ? $this->fromStaff($staff) : $this->blankForm();
         $this->staff = $staff?->exists ? $staff : null;
+
+        // After the record: the rules for a step know whose record it is.
+        $this->settleSteps($this->staff !== null);
     }
 
     /** @return list<array{key: string, label: string, caption: string, fields: list<string>}> */
@@ -60,7 +65,7 @@ class StaffForm extends Component
         return [
             [
                 'key' => 'appointment', 'label' => __('Appointment'), 'caption' => __('Post, department and role'),
-                'fields' => ['employee_code', 'role_id', 'designation_code', 'department_code', 'employment_type_code', 'joined_on', 'status', 'left_on', 'is_teaching', 'reports_to_id'],
+                'fields' => ['employee_code', 'role_id', 'designation_code', 'department_code', 'employment_type_code', 'joined_on', 'status_code', 'left_on', 'is_teaching', 'reports_to_id'],
             ],
             [
                 'key' => 'person', 'label' => __('Personal'), 'caption' => __('Identity and statutory details'),
@@ -68,7 +73,7 @@ class StaffForm extends Component
             ],
             [
                 'key' => 'contact', 'label' => __('Contact'), 'caption' => __('Address and emergency contact'),
-                'fields' => ['mobile', 'alternate_mobile', 'email', 'current_address', 'current_city', 'current_district', 'current_state', 'current_pin', 'permanent_address', 'permanent_city', 'permanent_district', 'permanent_state', 'permanent_pin', 'emergency_name', 'emergency_relationship', 'emergency_mobile'],
+                'fields' => ['mobile', 'alternate_mobile', 'email', 'current_address', 'current_city', 'current_district', 'current_state_code', 'current_pin', 'permanent_address', 'permanent_city', 'permanent_district', 'permanent_state_code', 'permanent_pin', 'emergency_name', 'emergency_relationship', 'emergency_mobile'],
             ],
             [
                 'key' => 'qualification', 'label' => __('Qualification'), 'caption' => __('Degrees, TET and experience'),
@@ -86,40 +91,31 @@ class StaffForm extends Component
     }
 
     /**
-     * What a CBSE or CISCE inspection asks to see in a personal file. Police
-     * verification and medical fitness carry dates because they expire.
+     * What goes in a personal file - the school's own list (Settings -> Lists
+     * -> Staff document types), which starts with what a CBSE or CISCE
+     * inspection asks to see.
      *
      * @return array<string, string>
      */
     public static function documentTypes(): array
     {
-        return [
-            'staff_photo' => __('Photograph'),
-            'aadhaar' => __('Aadhaar card'),
-            'pan' => __('PAN card'),
-            'qualification_10' => __('Class X certificate'),
-            'qualification_12' => __('Class XII certificate'),
-            'qualification_graduation' => __('Graduation degree'),
-            'qualification_post_graduation' => __('Post graduation degree'),
-            'professional_degree' => __('B.Ed / professional degree'),
-            'tet_certificate' => __('CTET / TET certificate'),
-            'experience_certificate' => __('Experience certificate'),
-            'relieving_letter' => __('Relieving letter from last school'),
-            'appointment_letter' => __('Appointment letter, signed'),
-            'police_verification' => __('Police verification'),
-            'medical_fitness' => __('Medical fitness certificate'),
-            'bank_proof' => __('Cancelled cheque / passbook'),
-            'caste_certificate' => __('Caste certificate'),
-            'disability_certificate' => __('Disability certificate'),
-            'training_certificate' => __('In-service training certificate'),
-            'other' => __('Other'),
-        ];
+        return app(LookupCatalogue::class)->options('staff_document_type');
     }
 
-    /** The two the board asks for with a date on them. */
+    /** The types that carry a date because they expire - police verification, medical fitness. */
     public static function expiringTypes(): array
     {
-        return ['police_verification', 'medical_fitness'];
+        return app(LookupCatalogue::class)->codesMappedTo('staff_document_type', 'EXPIRING');
+    }
+
+    /** Whether the chosen status still has the person on the roll. */
+    public function isOnRoll(): bool
+    {
+        return in_array(
+            app(LookupCatalogue::class)->mapsTo('staff_status', $this->form['status_code'] ?? ''),
+            ['ACTIVE', 'ON_LEAVE', null],
+            true,
+        );
     }
 
     /** @return array<string, mixed> */
@@ -127,7 +123,7 @@ class StaffForm extends Component
     {
         return [
             'joined_on' => now()->toDateString(),
-            'status' => 'ACTIVE',
+            'status_code' => app(LookupCatalogue::class)->firstMappedTo('staff_status', 'ACTIVE'),
             'nationality' => 'IN',
             'employment_type_code' => 'PERMANENT',
             'is_teaching' => true,
@@ -143,13 +139,13 @@ class StaffForm extends Component
         return array_merge(
             $staff->only([
                 'employee_code', 'role_id', 'designation_code', 'department_code',
-                'employment_type_code', 'status', 'is_teaching', 'reports_to_id',
+                'employment_type_code', 'status_code', 'is_teaching', 'reports_to_id',
                 'first_name', 'middle_name', 'last_name', 'gender', 'blood_group',
                 'category_code', 'religion_code', 'nationality', 'marital_status_code',
                 'father_name', 'spouse_name', 'aadhaar', 'pan', 'is_cwsn', 'udid',
                 'mobile', 'alternate_mobile', 'email',
-                'current_address', 'current_city', 'current_district', 'current_state', 'current_pin',
-                'permanent_address', 'permanent_city', 'permanent_district', 'permanent_state', 'permanent_pin',
+                'current_address', 'current_city', 'current_district', 'current_state_code', 'current_pin',
+                'permanent_address', 'permanent_city', 'permanent_district', 'permanent_state_code', 'permanent_pin',
                 'emergency_name', 'emergency_relationship', 'emergency_mobile',
                 'highest_qualification_code', 'professional_qualification', 'specialisation',
                 'subjects_taught', 'classes_taught', 'experience_years',
@@ -226,6 +222,7 @@ class StaffForm extends Component
     public function next(): void
     {
         $this->validate($this->rulesForStep($this->step), $this->prefixedMessages(), $this->prefixedAttributes());
+        $this->markPassed($this->step);
 
         $this->step = min($this->step + 1, count($this->steps));
     }
@@ -245,6 +242,7 @@ class StaffForm extends Component
         if ($step > $this->step) {
             for ($i = $this->step; $i < $step; $i++) {
                 $this->validate($this->rulesForStep($i), $this->prefixedMessages(), $this->prefixedAttributes());
+                $this->markPassed($i);
             }
         }
 
@@ -263,6 +261,7 @@ class StaffForm extends Component
         try {
             $this->validate($rules, $this->prefixedMessages(), $this->prefixedAttributes());
         } catch (ValidationException $e) {
+            $this->forgetFailedSteps(array_keys($e->validator->errors()->toArray()));
             $this->step = $this->firstStepWithError(array_keys($e->validator->errors()->toArray()));
 
             throw $e;
@@ -293,7 +292,7 @@ class StaffForm extends Component
         abort_unless($this->staff !== null, 400);
 
         $this->validate([
-            'uploads.type' => ['required', 'string', 'max:40'],
+            'uploads.type' => ['required', Rule::in(app(LookupCatalogue::class)->codes('staff_document_type', activeOnly: true))],
             'uploads.file' => ['required', 'file', 'max:8192', 'mimes:jpg,jpeg,png,webp,gif,bmp,avif,pdf'],
             'uploads.issued_on' => ['nullable', 'date', 'before_or_equal:'.now()->toDateString()],
             'uploads.expires_on' => ['nullable', 'date', 'after:'.now()->subYears(5)->toDateString()],
@@ -367,13 +366,7 @@ class StaffForm extends Component
             'religions' => $catalogue->options('religion'),
             'nationalities' => $catalogue->options('nationality'),
             'relationships' => $catalogue->options('relationship'),
-            'statuses' => [
-                'ACTIVE' => __('Active'),
-                'ON_LEAVE' => __('On long leave'),
-                'RESIGNED' => __('Resigned'),
-                'RETIRED' => __('Retired'),
-                'TERMINATED' => __('Terminated'),
-            ],
+            'statuses' => $this->listOptions('staff_status', 'status_code'),
             // Nobody reports to themselves, so the person being edited is not
             // in their own list.
             'managers' => Staff::query()
@@ -383,11 +376,27 @@ class StaffForm extends Component
                 ->get()
                 ->mapWithKeys(fn (Staff $s) => [$s->id => $s->fullName().' — '.$s->postLabel()])
                 ->all(),
-            'states' => array_combine(
-                $s = ['Andhra Pradesh', 'Assam', 'Bihar', 'Chhattisgarh', 'Delhi', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jharkhand', 'Karnataka', 'Kerala', 'Madhya Pradesh', 'Maharashtra', 'Odisha', 'Punjab', 'Rajasthan', 'Tamil Nadu', 'Telangana', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal'],
-                $s,
-            ),
+            'states' => $catalogue->options('state'),
         ];
+    }
+
+    /**
+     * A list's active values, plus the one this person already holds if it
+     * has been switched off since.
+     *
+     * @return array<string, string>
+     */
+    private function listOptions(string $type, string $field): array
+    {
+        $catalogue = app(LookupCatalogue::class);
+        $options = $catalogue->options($type);
+        $current = $this->form[$field] ?? null;
+
+        if ($current && ! isset($options[$current]) && ($label = $catalogue->labelFor($type, $current))) {
+            $options[$current] = __(':value (inactive)', ['value' => $label]);
+        }
+
+        return $options;
     }
 
     #[Layout('components.layouts.app')]

@@ -19,7 +19,7 @@
     </label>
 
     <div @class([
-        'flex items-baseline gap-3 border-b',
+        'u-underline flex items-baseline gap-3 border-b',
         'border-line-strong' => ! $hasError,
         'border-error' => $hasError,
     ])>
@@ -42,10 +42,10 @@
     </div>
 
     @if ($helper && ! $hasError)
-        <p class="font-mono text-[10px] leading-4 tracking-[0.06em] text-ink-muted">{{ $helper }}</p>
+        <p class="font-mono text-sm leading-4 tracking-[0.06em] text-ink-muted">{{ $helper }}</p>
     @endif
 
     @error($name)
-        <p class="font-mono text-[10px] leading-4 tracking-[0.06em] text-error">{{ $message }}</p>
+        <p class="font-mono text-sm leading-4 tracking-[0.06em] text-error">{{ $message }}</p>
     @enderror
 </div>

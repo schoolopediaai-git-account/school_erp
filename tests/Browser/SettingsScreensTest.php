@@ -2,19 +2,27 @@
 
 use Laravel\Dusk\Browser;
 
-function asAdmin(Browser $browser): Browser
-{
-    $browser->visit('/dashboard');
+/*
+| Guarded, like the copies in the files that borrow it: PHP declares every
+| Browser file's functions into one namespace, and whichever loads first wins.
+| Unguarded, `php artisan dusk` with no argument fataled before a single test
+| ran - which is how a browser suite quietly stops being run at all.
+*/
+if (! function_exists('asAdmin')) {
+    function asAdmin(Browser $browser): Browser
+    {
+        $browser->visit('/dashboard');
 
-    if (! str_contains($browser->driver->getCurrentURL(), '/login')) {
-        return $browser;
+        if (! str_contains($browser->driver->getCurrentURL(), '/login')) {
+            return $browser;
+        }
+
+        return $browser->waitForText('Sign in')
+            ->type('email', 'admin@school.test')
+            ->type('password', 'password')
+            ->click('form button[type="submit"]')
+            ->waitForLocation('/dashboard');
     }
-
-    return $browser->waitForText('Sign in')
-        ->type('email', 'admin@school.test')
-        ->type('password', 'password')
-        ->click('form button[type="submit"]')
-        ->waitForLocation('/dashboard');
 }
 
 // The class master's own widths and phone behaviour live in ClassLayoutTest -

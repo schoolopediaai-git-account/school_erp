@@ -76,7 +76,7 @@
         ></span>
 
         <p
-            class="min-w-0 flex-1 text-[15px] leading-6"
+            class="min-w-0 flex-1 text-body leading-6"
             :class="{
                 'text-success': variant === 'success',
                 'text-error': variant === 'error',

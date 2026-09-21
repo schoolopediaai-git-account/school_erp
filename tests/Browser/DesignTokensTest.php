@@ -3,8 +3,9 @@
 use Laravel\Dusk\Browser;
 
 /*
-| A full-height capture of the dashboard's token table, so colour changes can
-| be reviewed by looking at them rather than by reading a hex value.
+| A full-height capture of the dashboard, which uses every surface, tint and
+| accent, so colour changes can be reviewed by looking at them rather than by
+| reading a hex value.
 */
 
 it('captures the design token swatches', function () {

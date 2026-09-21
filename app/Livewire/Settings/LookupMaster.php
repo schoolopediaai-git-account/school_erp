@@ -4,13 +4,16 @@ namespace App\Livewire\Settings;
 
 use App\Livewire\Concerns\InteractsWithToasts;
 use App\Models\Lookup;
+use App\Services\LookupService;
 use App\Support\Context\SchoolContext;
+use App\Support\Lookups\LookupBehaviours;
 use App\Support\Lookups\LookupCatalogue;
 use App\Support\Lookups\LookupUsage;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Url;
 use Livewire\Component;
+use RuntimeException;
 
 /**
  * The master behind every controlled list in the app (ADR-017, M01-18).
@@ -48,6 +51,16 @@ class LookupMaster extends Component
      */
     public bool $showForm = false;
 
+    /**
+     * The "Add a part" shortcut under a choice whose options are a list of
+     * their own (a subject kind's report card part): a new value on that list,
+     * made without leaving the value being written.
+     */
+    public bool $addingOption = false;
+
+    /** @var array{name: string, maps_to: string} */
+    public array $optionForm = ['name' => '', 'maps_to' => ''];
+
     public ?int $confirmingDelete = null;
 
     /**
@@ -58,11 +71,42 @@ class LookupMaster extends Component
     public static function groups(): array
     {
         return [
+            'School' => [
+                'board' => 'Boards',
+                'state' => 'States',
+            ],
+            'Students' => [
+                'admission_type' => 'Admission types',
+                'student_status' => 'Student statuses',
+                'stream' => 'Streams',
+                'house' => 'Houses',
+                'concession_type' => 'Fee concessions',
+                'student_document_type' => 'Student document types',
+            ],
             'Staff' => [
                 'designation' => 'Designations',
                 'department' => 'Departments',
                 'employment_type' => 'Employment types',
                 'qualification' => 'Qualifications',
+                'staff_status' => 'Staff statuses',
+                'staff_document_type' => 'Staff document types',
+            ],
+            'Subjects' => [
+                'subject_source' => 'Whose subject',
+                'subject_exam_type' => 'Examined as',
+                'subject_kind' => 'Subject kinds',
+                'report_card_part' => 'Report card parts',
+                'subject_result' => 'Result types',
+            ],
+            'Fees' => [
+                'fee_applies_to' => 'Who a fee head is for',
+            ],
+            'Exams' => [
+                'exam_kind' => 'Exam kinds',
+                'exam_term' => 'Exam terms',
+            ],
+            'Timetable' => [
+                'room_kind' => 'Room kinds',
             ],
             'People' => [
                 'gender' => 'Genders',
@@ -83,6 +127,20 @@ class LookupMaster extends Component
         return collect(self::groups())->collapse()->all();
     }
 
+    /**
+     * The lists whose built-in values are a government return's own words -
+     * a UDISE+ category has to keep meaning what the return means by it, so
+     * those are switched off, never renamed. Every other list is the school's
+     * vocabulary: its built-in values can be renamed and remapped too, and
+     * only their code stays.
+     */
+    public const FIXED_WORDING = ['gender', 'category', 'religion', 'mother_tongue', 'nationality', 'blood_group'];
+
+    public static function editableBuiltIns(string $type): bool
+    {
+        return ! in_array($type, self::FIXED_WORDING, true);
+    }
+
     public function mount(): void
     {
         abort_unless(auth()->check(), 403);
@@ -100,11 +158,67 @@ class LookupMaster extends Component
         $this->confirmingDelete = null;
     }
 
+    public function startAddingOption(): void
+    {
+        $list = LookupBehaviours::for($this->type)['list'] ?? null;
+        abort_if($list === null, 404);
+
+        $this->addingOption = true;
+        $this->optionForm = [
+            'name' => '',
+            'maps_to' => (string) array_key_first(LookupBehaviours::for($list)['options'] ?? []),
+        ];
+        $this->resetValidation(['optionForm.name', 'optionForm.maps_to']);
+    }
+
+    public function cancelOption(): void
+    {
+        $this->addingOption = false;
+        $this->resetValidation(['optionForm.name', 'optionForm.maps_to']);
+    }
+
+    /** Add the value to its own list and choose it for the value being edited. */
+    public function addOption(LookupService $lookups): void
+    {
+        $list = LookupBehaviours::for($this->type)['list'] ?? null;
+        abort_if($list === null, 404);
+        $listBehaviour = LookupBehaviours::for($list);
+
+        $this->validate([
+            'optionForm.name' => ['required', 'string', 'max:120'],
+            'optionForm.maps_to' => $listBehaviour ? ['required', Rule::in(array_keys($listBehaviour['options']))] : ['nullable'],
+        ], [
+            'optionForm.maps_to.in' => __('Choose one of the options shown.'),
+        ], [
+            'optionForm.name' => 'name',
+            'optionForm.maps_to' => mb_strtolower($listBehaviour['label'] ?? 'maps to'),
+        ]);
+
+        try {
+            $value = $lookups->addSchoolValue($list, $this->optionForm['name'], $this->optionForm['maps_to'] ?: null);
+        } catch (RuntimeException $e) {
+            $this->addError('optionForm.name', $e->getMessage());
+
+            return;
+        }
+
+        $this->addingOption = false;
+        $this->form['maps_to'] = $value->code;
+        $this->toast(__('“:name” added to :list and chosen here.', ['name' => $value->name, 'list' => self::types()[$list]]));
+    }
+
     public function resetForm(): void
     {
+        $this->addingOption = false;
         $this->editing = null;
         $this->showForm = false;
-        $this->form = ['code' => '', 'name' => '', 'is_active' => true];
+        $this->form = [
+            'code' => '',
+            'name' => '',
+            'is_active' => true,
+            // Only for a list whose values drive behaviour (LookupBehaviours).
+            'maps_to' => array_key_first(LookupBehaviours::for($this->type)['options'] ?? []) ?? '',
+        ];
         $this->resetValidation();
     }
 
@@ -120,7 +234,7 @@ class LookupMaster extends Component
 
         $this->editing = $lookup->id;
         $this->showForm = true;
-        $this->form = $lookup->only(['code', 'name', 'is_active']);
+        $this->form = $lookup->only(['code', 'name', 'is_active']) + ['maps_to' => (string) $lookup->maps_to];
         $this->resetValidation();
     }
 
@@ -130,10 +244,27 @@ class LookupMaster extends Component
         $lookup = $this->editing ? Lookup::findOrFail($this->editing) : null;
 
         // A national row is shared with every school. Renaming it here would
-        // change what the word means for all of them.
-        if ($lookup && $lookup->isNational()) {
+        // change what the word means for all of them - except on the lists
+        // that are the school's own vocabulary.
+        if ($lookup && $lookup->isNational() && ! self::editableBuiltIns($this->type)) {
             $this->toast(__('":name" ships with the application. You can deactivate it, but not rename it.', ['name' => $lookup->name]), 'error');
             $this->resetForm();
+
+            return;
+        }
+
+        $behaviour = LookupBehaviours::for($this->type);
+
+        // A built-in value keeps its code for good: callers that name only a
+        // behaviour find it by that code.
+        if ($lookup?->isNational()) {
+            $this->form['code'] = $lookup->code;
+        }
+
+        // A code is what records, imports and other lists hold, so a school's
+        // own value keeps it once anything does.
+        if ($lookup && $this->form['code'] !== $lookup->code && LookupUsage::count($lookup) > 0) {
+            $this->addError('form.code', __('Records already hold this code, so it cannot change. Rename the value instead.'));
 
             return;
         }
@@ -151,19 +282,32 @@ class LookupMaster extends Component
                     ->ignore($lookup?->id),
             ],
             'form.is_active' => ['boolean'],
+            'form.maps_to' => $behaviour ? ['required', Rule::in(array_keys($behaviour['options']))] : ['nullable'],
         ], [
             'form.code.regex' => __('A code is uppercase letters, digits and underscores — like LAB_ASSISTANT.'),
             'form.code.unique' => __('This list already has that code.'),
         ], [
             'form.name' => 'name',
             'form.code' => 'code',
+            'form.maps_to' => $behaviour ? mb_strtolower($behaviour['label']) : 'maps to',
         ]);
 
+        $values = ['code' => $this->form['code'], 'name' => $this->form['name'], 'is_active' => (bool) $this->form['is_active'],
+            'maps_to' => $behaviour ? $this->form['maps_to'] : null];
+
         if ($lookup) {
-            $lookup->update($this->form);
+            $remapped = $behaviour && $lookup->maps_to !== $values['maps_to'];
+
+            $lookup->update($values);
+
+            if ($remapped) {
+                // Every subject of this kind now prints in the new part, and so on.
+                LookupBehaviours::sync($this->type, $lookup->id, $values['maps_to']);
+            }
+
             $this->toast(__(':name saved.', ['name' => $lookup->name]));
         } else {
-            $lookup = Lookup::create($this->form + [
+            $lookup = Lookup::create($values + [
                 // Never 0 from here: 0 is the national tier's own value.
                 'school_id' => $schoolId ?? 0,
                 'type' => $this->type,
@@ -245,6 +389,10 @@ class LookupMaster extends Component
             'groups' => self::groups(),
             'types' => self::types(),
             'label' => self::types()[$this->type],
+            'behaviour' => LookupBehaviours::for($this->type),
+            'editableBuiltIns' => self::editableBuiltIns($this->type),
+            'optionList' => $optionList = LookupBehaviours::for($this->type)['list'] ?? null,
+            'optionBehaviour' => $optionList ? LookupBehaviours::for($optionList) : null,
             'confirming' => $this->confirmingDelete ? Lookup::find($this->confirmingDelete) : null,
         ]);
     }

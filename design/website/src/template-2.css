@@ -1,0 +1,82 @@
+/*
+| Template 2 "Campus" - bright, modern, friendly.
+| Navy and royal blue with a sunshine accent, rounded cards, pill buttons,
+| soft shadows, a floating navbar and bento grids.
+| Build: see design/website/README.md. Output: assets/css/template-2.css.
+*/
+@import "tailwindcss" source(none);
+@import "./motion.css";
+
+@source "../template-2/*.html";
+@source "../assets/js/*.js";
+
+@theme {
+    --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+
+    --color-navy: #0b1f3a;
+    --color-navy-soft: #1c3355;
+    --color-blue: #1e4fd8;
+    --color-blue-deep: #173fb0;
+    --color-sky: #e8f0ff;
+    --color-sky-soft: #f4f7fd;
+    --color-sun: #ffc53d;
+    --color-sun-soft: #fff4d6;
+    --color-coral: #ff6b5b;
+    --color-mint: #16a37f;
+    --color-slate: #54627a;
+    --color-hair: #dfe6f2;
+}
+
+:root { --curtain: var(--color-blue); }
+
+@layer base {
+    html { scroll-behavior: smooth; }
+    body { @apply bg-white font-sans text-navy antialiased; }
+    h1, h2, h3 { @apply font-bold tracking-tight text-balance; }
+    ::selection { @apply bg-sun text-navy; }
+    :focus-visible { @apply outline-2 outline-offset-2 outline-blue; }
+}
+
+@layer components {
+    .wrap { @apply mx-auto w-full max-w-[1240px] px-4 sm:px-6; }
+
+    .chip {
+        @apply inline-flex items-center gap-2 rounded-full bg-sky px-3.5 py-1.5 text-[13px] font-semibold text-blue;
+    }
+    .chip-dot::before { content: ""; @apply size-2 rounded-full bg-sun ring-4 ring-sun/30; }
+    .chip-light { @apply bg-white/10 text-white; }
+
+    .pill {
+        @apply inline-flex h-12 items-center gap-3 rounded-full bg-blue pl-6 pr-2 text-[15px] font-semibold text-white
+               shadow-[0_10px_24px_-10px_rgb(30_79_216/0.7)] transition duration-300 hover:-translate-y-0.5 hover:bg-blue-deep;
+    }
+    .pill .pill-icon { @apply grid size-9 place-items-center rounded-full bg-white/15 transition-transform duration-300; }
+    .pill:hover .pill-icon { @apply translate-x-0.5 -rotate-45; }
+    .pill-sun { @apply bg-sun text-navy shadow-[0_10px_24px_-10px_rgb(255_197_61/0.9)] hover:bg-[#ffb700]; }
+    .pill-sun .pill-icon { @apply bg-navy/10; }
+    .pill-ghost { @apply bg-white text-navy shadow-none ring-1 ring-hair hover:bg-sky; }
+    .pill-ghost .pill-icon { @apply bg-sky text-blue; }
+    .pill-plain { @apply pr-6; }
+
+    .tile { @apply rounded-3xl bg-sky-soft p-7 transition duration-300 hover:-translate-y-1 hover:shadow-[0_24px_48px_-24px_rgb(11_31_58/0.35)]; }
+
+    .nav-a { @apply rounded-full px-4 py-2 text-[15px] font-medium text-slate transition-colors hover:bg-sky hover:text-navy; }
+    .nav-a[aria-current="page"] { @apply bg-navy text-white; }
+
+    [data-header] .bar { @apply transition-all duration-300; }
+    [data-header].is-scrolled .bar { @apply shadow-[0_12px_32px_-16px_rgb(11_31_58/0.35)]; }
+
+    .field-2 {
+        @apply w-full rounded-2xl border border-hair bg-white px-4 py-3.5 text-[16px] text-navy placeholder:text-slate/60
+               transition focus:border-blue focus:outline-none focus:ring-4 focus:ring-blue/10;
+    }
+    .field-2[aria-invalid="true"] { @apply border-coral ring-4 ring-coral/10; }
+    .label-2 { @apply mb-2 block text-[14px] font-semibold text-navy; }
+
+    .photo-2 { @apply relative overflow-hidden rounded-3xl bg-sky; }
+    .photo-2 img { @apply h-full w-full object-cover transition-transform duration-[1200ms]; }
+    .photo-2:hover img { @apply scale-105; }
+
+    .dot-grid { background-image: radial-gradient(rgb(30 79 216 / .18) 1.2px, transparent 1.2px); background-size: 18px 18px; }
+    .dot-grid-light { background-image: radial-gradient(rgb(255 255 255 / .12) 1.2px, transparent 1.2px); background-size: 18px 18px; }
+}

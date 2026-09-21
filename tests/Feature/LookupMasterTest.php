@@ -92,18 +92,34 @@ it('insists a code is a code', function () {
         ->assertHasErrors(['form.code']);
 });
 
-it('will not let a built-in value be renamed', function () {
+it('renames a built-in designation to the school’s word, keeping its code', function () {
     $builtIn = Lookup::where('school_id', 0)->where('type', 'designation')->where('code', 'PRINCIPAL')->first();
 
     Livewire::actingAs($this->user)
         ->test(LookupMaster::class)
         ->call('edit', $builtIn->id)
         ->set('form.name', 'Head teacher')
+        ->set('form.code', 'HEAD')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($builtIn->fresh()->name)->toBe('Head teacher')
+        ->and($builtIn->fresh()->code)->toBe('PRINCIPAL');
+});
+
+it('will not rename a value a government return defines', function () {
+    $builtIn = Lookup::where('school_id', 0)->where('type', 'category')->where('code', 'OBC')->first();
+
+    Livewire::actingAs($this->user)
+        ->test(LookupMaster::class)
+        ->set('type', 'category')
+        ->call('edit', $builtIn->id)
+        ->set('form.name', 'Backward')
         ->call('save');
 
     // "OBC" meaning something else in one school is how a UDISE+ return goes
     // wrong; the national tier is shared.
-    expect($builtIn->fresh()->name)->toBe('Principal');
+    expect($builtIn->fresh()->name)->toBe('OBC');
 });
 
 it('deactivates a value instead of deleting it', function () {

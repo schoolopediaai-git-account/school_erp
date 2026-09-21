@@ -1,0 +1,55 @@
+<?php
+
+namespace App\Models;
+
+use App\Models\Concerns\BelongsToSchool;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+/**
+ * A grade scale as it stood from a date. Locked once a grade has been given
+ * on it, so a marksheet printed next year says what it said this year.
+ */
+class GradeScaleVersion extends Model
+{
+    use BelongsToSchool;
+
+    protected $guarded = [];
+
+    protected function casts(): array
+    {
+        return ['effective_from' => 'date', 'locked_at' => 'datetime'];
+    }
+
+    /** @return BelongsTo<GradeScale, $this> */
+    public function scale(): BelongsTo
+    {
+        return $this->belongsTo(GradeScale::class, 'grade_scale_id');
+    }
+
+    /** @return HasMany<GradeBand, $this> best grade first */
+    public function bands(): HasMany
+    {
+        return $this->hasMany(GradeBand::class)->orderBy('sort_order');
+    }
+
+    public function isLocked(): bool
+    {
+        return $this->locked_at !== null;
+    }
+
+    /**
+     * The band a percentage falls in: the highest whose lowest percentage it
+     * reaches. Not rounded first - 90.5 is below 91.
+     */
+    public function bandFor(float $percent): ?GradeBand
+    {
+        $bands = $this->relationLoaded('bands') ? $this->bands : $this->bands()->get();
+
+        return $bands
+            ->filter(fn (GradeBand $band) => $band->min_percent !== null && $percent >= (float) $band->min_percent)
+            ->sortByDesc(fn (GradeBand $band) => (float) $band->min_percent)
+            ->first();
+    }
+}

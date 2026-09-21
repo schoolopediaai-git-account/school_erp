@@ -24,14 +24,20 @@ const WIDTHS = [
 /**
  * The body may never scroll horizontally. Wide content scrolls inside its own
  * container instead.
+ *
+ * Guarded, like the copies in the fee screens' files: three Browser files want
+ * this and PHP declares them all into one namespace, so `php artisan dusk`
+ * with no argument fataled on the second declaration.
  */
-function assertNoSidewaysScroll(Browser $browser, string $where): void
-{
-    $overflow = $browser->script(
-        'return document.documentElement.scrollWidth - document.documentElement.clientWidth;'
-    )[0];
+if (! function_exists('assertNoSidewaysScroll')) {
+    function assertNoSidewaysScroll(Browser $browser, string $where): void
+    {
+        $overflow = $browser->script(
+            'return document.documentElement.scrollWidth - document.documentElement.clientWidth;'
+        )[0];
 
-    expect($overflow)->toBeLessThanOrEqual(1, "{$where}: body scrolls sideways by {$overflow}px");
+        expect($overflow)->toBeLessThanOrEqual(1, "{$where}: body scrolls sideways by {$overflow}px");
+    }
 }
 
 it('holds up on the sign-in screen at every width', function () {
@@ -68,7 +74,7 @@ it('holds up on the dashboard at every width', function () {
                 ->waitForText('Dashboard')
                 // innerText reflects CSS text-transform, and labels are
                 // uppercased by .t-overline - assert on untransformed copy.
-                ->assertSee('The figures below are placeholders')
+                ->assertSee('are placeholders until the Fees module lands')
                 ->screenshot("dashboard-{$band}-{$width}");
 
             assertNoSidewaysScroll($browser, "dashboard @ {$width}");

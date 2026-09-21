@@ -4,10 +4,13 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToSchool;
 use App\Models\Concerns\HasLookups;
+use App\Models\Concerns\RecordsActivity;
+use App\Support\Lookups\LookupCatalogue;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -22,7 +25,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  */
 class Staff extends Model
 {
-    use BelongsToSchool, HasFactory, HasLookups, SoftDeletes;
+    use BelongsToSchool, HasFactory, HasLookups, RecordsActivity, SoftDeletes;
 
     protected $table = 'staff';
 
@@ -48,7 +51,30 @@ class Staff extends Model
             'marital_status_code' => ['marital_status', 'marital_status_id'],
             'emergency_relationship' => ['relationship', 'emergency_relationship_id'],
             'highest_qualification_code' => ['qualification', 'highest_qualification_id'],
+            'current_state_code' => ['state', 'current_state_id'],
+            'permanent_state_code' => ['state', 'permanent_state_id'],
+            // `status` beside it keeps the built-in behaviour the rest of the
+            // app filters on - ACTIVE is on the roll.
+            'status_code' => ['staff_status', 'status_id'],
         ];
+    }
+
+    /** @return array<string, string> */
+    public static function lookupBehaviourColumns(): array
+    {
+        return ['status_code' => 'status'];
+    }
+
+    /** @return array<string, string> */
+    public static function lookupBehaviourDefaults(): array
+    {
+        return ['status_code' => 'ACTIVE'];
+    }
+
+    /** The status as the school names it. */
+    public function statusLabel(): string
+    {
+        return $this->lookupLabel('status_code') ?? __(str((string) $this->status)->replace('_', ' ')->title()->toString());
     }
 
     /** @return array<string, string> */
@@ -103,13 +129,41 @@ class Staff extends Model
     {
         return $this->hasOne(StaffDocument::class)->ofMany(
             ['id' => 'max'],
-            fn ($query) => $query->where('type', 'staff_photo'),
+            // Whichever document types the school says are the photograph.
+            fn ($query) => $query->whereIn('type_id', app(LookupCatalogue::class)->idsMappedTo('staff_document_type', 'PHOTO')),
         );
+    }
+
+    /**
+     * How much they can take in a timetable. Null until someone sets it; the
+     * defaults are TeacherLimit::DEFAULTS.
+     *
+     * @return HasOne<TeacherLimit, $this>
+     */
+    public function limit(): HasOne
+    {
+        return $this->hasOne(TeacherLimit::class);
+    }
+
+    /**
+     * Subjects they can teach - what the subject-teacher picker offers first.
+     *
+     * @return BelongsToMany<Subject, $this>
+     */
+    public function canTeach(): BelongsToMany
+    {
+        return $this->belongsToMany(Subject::class, 'staff_subject')->withTimestamps();
     }
 
     public function fullName(): string
     {
         return trim(implode(' ', array_filter([$this->first_name, $this->middle_name, $this->last_name])));
+    }
+
+    /** What the activity log calls this member of staff. */
+    public function activityLabel(): string
+    {
+        return $this->fullName();
     }
 
     /** What the directory shows under the name: post, then department. */

@@ -17,11 +17,11 @@
      | people reads as a broken screen, not as a missing photo.
      */
     $box = [
-        'xs' => 'h-8 w-8 text-[13px]',
-        'sm' => 'h-11 w-11 text-[15px]',
+        'xs' => 'h-8 w-8 text-sm',
+        'sm' => 'h-11 w-11 text-body',
         'md' => 'h-20 w-20 text-xl',
         'lg' => 'h-36 w-28 text-3xl',
-    ][$size] ?? 'h-11 w-11 text-[15px]';
+    ][$size] ?? 'h-11 w-11 text-body';
 
     $photo = $person->photo;
     $name = $person->fullName();

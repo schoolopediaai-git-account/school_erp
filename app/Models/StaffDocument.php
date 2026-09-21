@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToSchool;
+use App\Models\Concerns\HasLookups;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -15,9 +16,21 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class StaffDocument extends Model
 {
-    use BelongsToSchool;
+    use BelongsToSchool, HasLookups;
 
     protected $guarded = [];
+
+    /** @return array<string, array{0: string, 1: string}> */
+    public static function lookupAttributes(): array
+    {
+        return ['type' => ['staff_document_type', 'type_id']];
+    }
+
+    /** "Police verification" - the school's name for the type. */
+    public function typeLabel(): string
+    {
+        return $this->lookupLabel('type') ?? (string) $this->type;
+    }
 
     protected function casts(): array
     {

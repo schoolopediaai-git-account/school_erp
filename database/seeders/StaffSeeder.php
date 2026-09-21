@@ -6,6 +6,7 @@ use App\Models\Role;
 use App\Models\Staff;
 use App\Services\StaffService;
 use App\Support\Context\SchoolContext;
+use App\Support\Lookups\LookupCatalogue;
 use Illuminate\Database\Seeder;
 
 /**
@@ -244,6 +245,17 @@ class StaffSeeder extends Seeder
     /** @param array<string, mixed> $attributes */
     private function make(StaffService $service, array $attributes): Staff
     {
+        // The rows name states as a person writes them; the record holds the
+        // state list's code.
+        $states = array_flip(app(LookupCatalogue::class)->options('state'));
+
+        foreach (['current_state', 'permanent_state'] as $field) {
+            if (isset($attributes[$field])) {
+                $attributes[$field.'_code'] = $states[$attributes[$field]] ?? null;
+                unset($attributes[$field]);
+            }
+        }
+
         return $service->appoint($attributes + [
             'nationality' => 'IN',
             'status' => 'ACTIVE',

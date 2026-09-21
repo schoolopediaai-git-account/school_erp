@@ -3,15 +3,35 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToSchool;
+use App\Models\Concerns\HasLookups;
+use App\Support\Lookups\LookupCatalogue;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class StudentDocument extends Model
 {
-    use BelongsToSchool, HasFactory;
+    use BelongsToSchool, HasFactory, HasLookups;
 
     protected $guarded = [];
+
+    /** @return array<string, array{0: string, 1: string}> */
+    public static function lookupAttributes(): array
+    {
+        return ['type' => ['student_document_type', 'type_id']];
+    }
+
+    /** "Birth certificate" - the school's name for the type. */
+    public function typeLabel(): string
+    {
+        return $this->lookupLabel('type') ?? (string) $this->type;
+    }
+
+    /** Whether this is the student's own photograph. */
+    public function isPhoto(): bool
+    {
+        return app(LookupCatalogue::class)->mapsTo('student_document_type', $this->type) === 'PHOTO';
+    }
 
     /** @return BelongsTo<Student, $this> */
     public function student(): BelongsTo

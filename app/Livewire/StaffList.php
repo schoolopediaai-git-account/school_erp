@@ -40,6 +40,10 @@ class StaffList extends Component
     /** The person pending deletion - the dialog has to name them. */
     public ?int $confirmingId = null;
 
+    /** The person open in the side panel, in the URL like the filters. */
+    #[Url(as: 'person')]
+    public ?int $viewingId = null;
+
     public function mount(): void
     {
         abort_unless(auth()->check(), 403);
@@ -54,8 +58,20 @@ class StaffList extends Component
         }
     }
 
+    public function view(int $id): void
+    {
+        $this->viewingId = $id;
+    }
+
+    public function closeView(): void
+    {
+        $this->viewingId = null;
+    }
+
     public function confirmDelete(int $id): void
     {
+        // Deleting from inside the panel: the panel goes, the dialog stays.
+        $this->viewingId = null;
         $this->confirmingId = $id;
     }
 
@@ -94,7 +110,7 @@ class StaffList extends Component
         $people = Staff::query()
             ->with(['photo', 'role'])
             ->search($this->search)
-            ->when($this->status !== '', fn ($q) => $q->where('status', $this->status))
+            ->when($this->status !== '', fn ($q) => $q->where('status_id', app(LookupCatalogue::class)->find('staff_status', $this->status)))
             ->when($this->teaching !== '', fn ($q) => $q->where('is_teaching', $this->teaching === 'yes'))
             ->when($this->department !== '', fn ($q) => $q->where(
                 'department_id',
@@ -107,7 +123,11 @@ class StaffList extends Component
         return view('livewire.staff-list', [
             'people' => $people,
             'departments' => $catalogue->options('department'),
+            'statuses' => $catalogue->options('staff_status'),
             'confirming' => $this->confirmingId ? Staff::find($this->confirmingId) : null,
+            'viewing' => $this->viewingId
+                ? Staff::with(['photo', 'role', 'reportsTo', 'documents'])->find($this->viewingId)
+                : null,
         ]);
     }
 }

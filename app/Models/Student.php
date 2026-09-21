@@ -4,17 +4,21 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToSchool;
 use App\Models\Concerns\HasLookups;
+use App\Models\Concerns\RecordsActivity;
 use App\Support\Context\SchoolContext;
+use App\Support\Lookups\LookupCatalogue;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Collection;
 
 class Student extends Model
 {
-    use BelongsToSchool, HasFactory, HasLookups, SoftDeletes;
+    use BelongsToSchool, HasFactory, HasLookups, RecordsActivity, SoftDeletes;
 
     /**
      * Vocabularies live in `lookups` and the columns hold ids, but everything
@@ -33,7 +37,35 @@ class Student extends Model
             'blood_group' => ['blood_group', 'blood_group_id'],
             'nationality' => ['nationality', 'nationality_id'],
             'emergency_relationship' => ['relationship', 'emergency_relationship_id'],
+            'permanent_state_code' => ['state', 'permanent_state_id'],
+            'prev_board_code' => ['board', 'prev_board_id'],
+            'concession_type_code' => ['concession_type', 'concession_type_id'],
+            // The code branches on these two; the columns beside them keep the
+            // built-in behaviour (lookupBehaviourColumns).
+            'admission_type_code' => ['admission_type', 'admission_type_id'],
+            'status_code' => ['student_status', 'status_id'],
         ];
+    }
+
+    /** @return array<string, string> */
+    public static function lookupBehaviourColumns(): array
+    {
+        return [
+            'admission_type_code' => 'admission_type',
+            'status_code' => 'status',
+        ];
+    }
+
+    /** @return array<string, string> */
+    public static function lookupBehaviourDefaults(): array
+    {
+        return ['admission_type_code' => 'NEW', 'status_code' => 'ACTIVE'];
+    }
+
+    /** @return BelongsTo<SchoolClass, $this> the class they last attended elsewhere */
+    public function prevClass(): BelongsTo
+    {
+        return $this->belongsTo(SchoolClass::class, 'prev_class_id');
     }
 
     /**
@@ -94,16 +126,49 @@ class Student extends Model
         return $this->hasMany(Guardian::class);
     }
 
+    /** @return BelongsTo<Family, $this> */
+    public function family(): BelongsTo
+    {
+        return $this->belongsTo(Family::class);
+    }
+
+    /**
+     * Everyone in this child's family, this child included - a relation, so a
+     * list can eager-load it. `siblings()` is the same without them.
+     *
+     * @return HasMany<Student, $this>
+     */
+    public function familyMembers(): HasMany
+    {
+        return $this->hasMany(Student::class, 'family_id', 'family_id');
+    }
+
+    /** @return Collection<int, Student> brothers and sisters in this school */
+    public function siblings(): Collection
+    {
+        if (! $this->family_id) {
+            return collect();
+        }
+
+        return $this->familyMembers->reject(fn (Student $member) => $member->is($this))->values();
+    }
+
+    /** @return HasMany<FeeConcessionGrant, $this> what the fee module has given them */
+    public function feeConcessionGrants(): HasMany
+    {
+        return $this->hasMany(FeeConcessionGrant::class);
+    }
+
     /** @return HasOne<Guardian, $this> */
     public function father(): HasOne
     {
-        return $this->hasOne(Guardian::class)->where('relationship', 'FATHER');
+        return $this->hasOne(Guardian::class)->where('relationship_id', app(LookupCatalogue::class)->id('relationship', 'FATHER'));
     }
 
     /** @return HasOne<Guardian, $this> */
     public function mother(): HasOne
     {
-        return $this->hasOne(Guardian::class)->where('relationship', 'MOTHER');
+        return $this->hasOne(Guardian::class)->where('relationship_id', app(LookupCatalogue::class)->id('relationship', 'MOTHER'));
     }
 
     /** @return HasMany<StudentDocument, $this> */
@@ -128,13 +193,26 @@ class Student extends Model
     {
         return $this->hasOne(StudentDocument::class)->ofMany(
             ['id' => 'max'],
-            fn ($query) => $query->where('type', 'student_photo'),
+            // Whichever document types the school says are the student's photo.
+            fn ($query) => $query->whereIn('type_id', app(LookupCatalogue::class)->idsMappedTo('student_document_type', 'PHOTO')),
         );
     }
 
     public function fullName(): string
     {
         return trim(implode(' ', array_filter([$this->first_name, $this->middle_name, $this->last_name])));
+    }
+
+    /**
+     * What the activity log calls this student.
+     *
+     * Their name, with the admission number after it - the log is read by
+     * somebody looking for a person, not for a row id, and two children in a
+     * school of four hundred share a name often enough to matter.
+     */
+    public function activityLabel(): string
+    {
+        return trim($this->fullName().' ('.$this->admission_no.')');
     }
 
     /** Age on 31 March of the current session - the age every board asks for. */
@@ -146,7 +224,9 @@ class Student extends Model
 
         $year ??= (int) now()->format('n') >= 4 ? (int) now()->format('Y') + 1 : (int) now()->format('Y');
 
-        return $this->dob->diffInYears(now()->setDate($year, 3, 31));
+        // Whole years: Carbon 3 returns a fraction (12.8), and a board's age
+        // question is answered in completed years.
+        return (int) floor($this->dob->diffInYears(now()->setDate($year, 3, 31)));
     }
 
     /**

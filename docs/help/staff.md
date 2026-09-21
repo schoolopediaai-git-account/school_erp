@@ -63,7 +63,7 @@ decided when you save, so two people adding staff at once cannot both get it.
 | Role | What they can open once they sign in — see below |
 | Date of joining | Service length is calculated from it, and it appears on the experience certificate |
 | Date of birth | Must be 18 or older |
-| Mobile, emergency contact | Somebody the school can reach if this person is taken ill on the premises |
+| Mobile, emergency contact | The mobile is required. The emergency contact is optional — somebody the school can reach if this person is taken ill on the premises; a name needs its mobile number |
 | Current address | Goes on the police verification form |
 | Highest qualification | Asked for at inspection |
 | Subjects — teaching staff only | A teaching post with no subjects is an unfinished record. Untick **Teaching staff** and the field goes away |

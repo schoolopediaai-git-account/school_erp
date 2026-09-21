@@ -51,6 +51,10 @@ export default function datePicker(config = {}) {
         viewYear: 0,
         min: config.min || '',
         max: config.max || '',
+        // Days the school is shut, painted but still pickable: Y-m-d => reason.
+        closed: config.closed || {},
+        closedSundays: config.closedSundays || false,
+        sundayLabel: config.sundayLabel || 'Sunday',
         weekdays: ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'],
         months: [
             'January', 'February', 'March', 'April', 'May', 'June',
@@ -123,6 +127,14 @@ export default function datePicker(config = {}) {
             if (this.min && iso < this.min) return true
             if (this.max && iso > this.max) return true
             return false
+        },
+
+        /** Why the school is shut on a day, or '' - for the calendar's paint. */
+        closedLabel(day) {
+            const iso = this.isoFor(day)
+            if (this.closed[iso]) return this.closed[iso]
+            if (this.closedSundays && new Date(this.viewYear, this.viewMonth, day).getDay() === 0) return this.sundayLabel
+            return ''
         },
 
         isSelected(day) {

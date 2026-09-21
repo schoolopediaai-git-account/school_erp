@@ -22,6 +22,6 @@
     </div>
 
     @if ($subtitle)
-        <p class="border-t border-line pt-5 text-[17px] leading-7 text-ink-soft lg:max-w-2xl">{{ $subtitle }}</p>
+        <p class="border-t border-line pt-5 text-lead leading-7 text-ink-soft lg:max-w-2xl">{{ $subtitle }}</p>
     @endif
 </header>

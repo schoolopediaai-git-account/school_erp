@@ -30,30 +30,30 @@ it('filters a long list as you type and selects the match', function () {
             ->waitForText('Permanent address')
             ->pause(300);
 
-        // 22 states - exactly the list a native dropdown is bad at.
+        // 36 states and union territories - exactly the list a native dropdown is bad at.
         $browser->script(
-            "document.querySelector('#form-permanent_state-label').scrollIntoView({block: 'center'});"
+            "document.querySelector('#form-permanent_state_code-label').scrollIntoView({block: 'center'});"
         );
 
         $browser->pause(200)
-            ->click('[aria-labelledby="form-permanent_state-label"]')
-            ->waitFor('[aria-labelledby="form-permanent_state-label"] + div, [role="listbox"]')
+            ->click('[aria-labelledby="form-permanent_state_code-label"]')
+            ->waitFor('[aria-labelledby="form-permanent_state_code-label"] + div, [role="listbox"]')
             ->pause(200)
             ->type('[aria-label="Search options"]', 'utt')
             ->pause(300)
             ->screenshot('select-searching');
 
         $shown = $browser->script(
-            "return Array.from(document.querySelectorAll('#form-permanent_state-listbox [role=option]')).map(o => o.innerText.trim());"
+            "return Array.from(document.querySelectorAll('#form-permanent_state_code-listbox [role=option]')).map(o => o.innerText.trim());"
         )[0];
 
         expect($shown)->toBe(['Uttar Pradesh', 'Uttarakhand']);
 
-        $browser->click('#form-permanent_state-listbox [role="option"]')->pause(400);
+        $browser->click('#form-permanent_state_code-listbox [role="option"]')->pause(400);
 
         // The native select is what Livewire binds to.
-        $native = $browser->script("return document.getElementById('form.permanent_state').value;")[0];
-        expect($native)->toBe('Uttar Pradesh');
+        $native = $browser->script("return document.getElementById('form.permanent_state_code').value;")[0];
+        expect($native)->toBe('UP');
     });
 });
 
@@ -64,10 +64,10 @@ it('says so when nothing matches', function () {
             ->waitForText('Permanent address')
             ->pause(300);
 
-        $browser->script("document.querySelector('#form-permanent_state-label').scrollIntoView({block: 'center'});");
+        $browser->script("document.querySelector('#form-permanent_state_code-label').scrollIntoView({block: 'center'});");
 
         $browser->pause(200)
-            ->click('[aria-labelledby="form-permanent_state-label"]')
+            ->click('[aria-labelledby="form-permanent_state_code-label"]')
             ->pause(200)
             ->type('[aria-label="Search options"]', 'zzz')
             ->pause(300)
@@ -82,20 +82,20 @@ it('is keyboard operable end to end', function () {
             ->waitForText('Permanent address')
             ->pause(300);
 
-        $browser->script("document.querySelector('#form-permanent_state-label').scrollIntoView({block: 'center'});");
+        $browser->script("document.querySelector('#form-permanent_state_code-label').scrollIntoView({block: 'center'});");
 
         // Typing a letter on the closed control opens it and starts the search,
         // the way a native select does.
         $browser->pause(200)
-            ->click('[aria-labelledby="form-permanent_state-label"]')
+            ->click('[aria-labelledby="form-permanent_state_code-label"]')
             ->pause(200)
             ->keys('[aria-label="Search options"]', 'g', '{ARROW_DOWN}', '{ENTER}')
             ->pause(400);
 
-        $native = $browser->script("return document.getElementById('form.permanent_state').value;")[0];
+        $native = $browser->script("return document.getElementById('form.permanent_state_code').value;")[0];
 
         // "g" offers Goa then Gujarat; one arrow down lands on Gujarat.
-        expect($native)->toBe('Gujarat');
+        expect($native)->toBe('GJ');
     });
 });
 

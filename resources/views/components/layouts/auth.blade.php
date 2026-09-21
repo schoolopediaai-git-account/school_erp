@@ -1,5 +1,14 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+@php
+    // Theme & fonts (AppearanceService): the look last used on this browser
+    // (RememberLook), else copper - on <html>, so the first paint is right.
+    $appearance = app(\App\Services\AppearanceService::class);
+    $look = auth()->user()
+        ? $appearance->remembered(auth()->user())
+        : $appearance->signInLook(request()->cookie(\App\Services\AppearanceService::DEVICE_COOKIE));
+    $appearanceSizes = $appearance->sizeVariables($look['sizes']);
+@endphp
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" data-brand="{{ $look['brand'] }}" data-mode="{{ $look['mode'] }}"@if ($appearanceSizes) style="{{ $appearanceSizes }}"@endif>
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -18,27 +27,68 @@
     <div class="min-h-dvh lg:grid lg:grid-cols-[1.1fr_1fr]">
 
         <aside
-            class="hidden lg:flex lg:flex-col lg:justify-between lg:p-12 lg:text-ink-invert"
+            class="hidden lg:flex lg:flex-col lg:justify-between lg:p-12 lg:text-on-dark"
             style="background-color: var(--color-surface-dark); background-image: var(--gradient-dark);"
         >
-            <x-school-mark size="md" invert />
+            {{-- The school first, and big: whose system this is. --}}
+            <div class="border-b border-on-dark/10 pb-10">
+                <x-school-mark size="xl" invert details />
+            </div>
 
             <div class="max-w-xl">
                 {{-- Eyebrow bar: amber is decorative only and carries no text. --}}
                 <span class="mb-8 block h-[3px] w-16" style="background-image: var(--gradient-brand);"></span>
 
-                <h2 class="text-[clamp(32px,4vw,48px)] leading-[1.14] font-medium tracking-[-0.01em] text-ink-invert">
-                    {{ __('One place for admissions, attendance, fees and results.') }}
+                <h2 class="text-[length:clamp(calc(var(--fs-display)*0.8),4vw,calc(var(--fs-display)*1.2))] leading-[1.14] font-medium tracking-[-0.01em] text-on-dark">
+                    {{ __('Built for mission schools only') }}
                 </h2>
-                <p class="mt-6 max-w-md text-[17px] leading-7 text-ink-invert-muted">
+
+                {{-- Under the headline, what the system does, typed one phrase
+                     after another (owner, 2026-09-15). Every phrase sits
+                     invisibly in the same grid cell, so the line is always as
+                     wide as the longest one and nothing below jumps while typing. --}}
+                @php
+                    $typedPhrases = [
+                        __('admissions.'),
+                        __('attendance.'),
+                        __('fee collection.'),
+                        __('exams and results.'),
+                        __('report cards.'),
+                        __('timetables.'),
+                        __('parent updates.'),
+                    ];
+                @endphp
+                <p class="mt-5 text-3xl leading-tight font-medium tracking-[-0.01em] text-on-dark-muted">
+                    <span class="sr-only">{{ __('For admissions, attendance, fees and results.') }}</span>
+                    <span aria-hidden="true">
+                        {{ __('For') }}
+                        <span class="inline-grid whitespace-nowrap text-on-dark">
+                            @foreach ($typedPhrases as $phrase)
+                                <span class="invisible [grid-area:1/1]">{{ $phrase }}<span class="typewriter-caret"></span></span>
+                            @endforeach
+                            <span class="[grid-area:1/1]"><span data-typewriter='@json($typedPhrases)'>{{ $typedPhrases[0] }}</span><span class="typewriter-caret"></span></span>
+                        </span>
+                    </span>
+                </p>
+                <p class="mt-6 max-w-md text-lead leading-7 text-on-dark-muted">
                     {{ __('Built for CBSE and ICSE schools. Every screen works on a phone, a tablet and a desktop.') }}
                 </p>
             </div>
 
-            <p class="t-overline text-ink-invert-muted">{{ __('Session') }} {{ now()->year }}&ndash;{{ substr(now()->addYear()->year, 2) }}</p>
+            <p class="t-overline text-on-dark-muted">{{ __('Session') }} {{ now()->year }}&ndash;{{ substr(now()->addYear()->year, 2) }}</p>
         </aside>
 
-        <main class="flex min-h-dvh items-center justify-center px-[var(--gutter)] py-12">
+        {{-- Phone and tablet: the dark pane's school block as a band across
+             the top, on the same gradient, so the small screen keeps the look. --}}
+        <header
+            class="flex flex-col items-center px-[var(--gutter)] pt-10 pb-8 lg:hidden"
+            style="background-color: var(--color-surface-dark); background-image: var(--gradient-dark);"
+        >
+            <x-school-mark size="xl" invert details stack />
+            <span class="mt-6 block h-[3px] w-16" style="background-image: var(--gradient-brand);" aria-hidden="true"></span>
+        </header>
+
+        <main class="flex justify-center px-[var(--gutter)] py-10 lg:min-h-dvh lg:items-center lg:py-12">
             <div class="w-full max-w-sm">
                 {{ $slot }}
             </div>

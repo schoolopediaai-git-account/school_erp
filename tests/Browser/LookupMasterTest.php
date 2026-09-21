@@ -82,12 +82,7 @@ it('deactivates a value rather than deleting it', function () {
 
         // Switch the built-in NTT row off, then check the staff form stops
         // offering it while the value itself survives.
-        $browser->script(
-            "const rows = Array.from(document.querySelectorAll('tbody tr'));"
-            .'const row = rows.find(r => r.innerText.includes("NTT"));'
-            .'row.scrollIntoView({block: "center"});'
-            .'Array.from(row.querySelectorAll("button")).find(b => b.innerText.trim().toUpperCase() === "DEACTIVATE").click();'
-        );
+        $browser->rowAction('NTT', 'Deactivate');
 
         $browser->waitForLabel('Inactive')->pause(600);
 

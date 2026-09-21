@@ -6,6 +6,7 @@ use App\Livewire\Concerns\InteractsWithToasts;
 use App\Models\SchoolClass;
 use App\Models\Student;
 use App\Services\StudentService;
+use App\Support\Lookups\LookupCatalogue;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -36,6 +37,13 @@ class StudentList extends Component
     /** Student pending deletion - the confirm dialog needs to name them. */
     public ?int $confirmingId = null;
 
+    /**
+     * The student open in the side panel. In the URL, so refresh keeps it
+     * open and a clerk can send a colleague straight to one record.
+     */
+    #[Url(as: 'student')]
+    public ?int $viewingId = null;
+
     public function mount(): void
     {
         abort_unless(auth()->check(), 403);
@@ -50,8 +58,20 @@ class StudentList extends Component
         }
     }
 
+    public function view(int $id): void
+    {
+        $this->viewingId = $id;
+    }
+
+    public function closeView(): void
+    {
+        $this->viewingId = null;
+    }
+
     public function confirmDelete(int $id): void
     {
+        // Deleting from inside the panel: the panel goes, the dialog stays.
+        $this->viewingId = null;
         $this->confirmingId = $id;
     }
 
@@ -88,7 +108,7 @@ class StudentList extends Component
         $students = Student::query()
             ->with(['currentEnrollment.schoolClass', 'currentEnrollment.section', 'father', 'photo'])
             ->search($this->search)
-            ->when($this->status !== '', fn ($q) => $q->where('status', $this->status))
+            ->when($this->status !== '', fn ($q) => $q->where('status_id', app(LookupCatalogue::class)->find('student_status', $this->status)))
             ->when($this->class, fn ($q) => $q->whereHas(
                 'currentEnrollment',
                 fn ($e) => $e->where('school_class_id', $this->class),
@@ -100,7 +120,17 @@ class StudentList extends Component
         return view('livewire.student-list', [
             'students' => $students,
             'classes' => SchoolClass::query()->ordered()->pluck('name', 'id')->all(),
+            'statuses' => app(LookupCatalogue::class)->options('student_status'),
             'confirming' => $this->confirmingId ? Student::find($this->confirmingId) : null,
+            // find(), not findOrFail(): a stale ?student= in a bookmark for a
+            // removed record just leaves the panel closed.
+            'viewing' => $this->viewingId
+                ? Student::with([
+                    'currentEnrollment.schoolClass', 'currentEnrollment.section', 'guardians', 'documents', 'photo',
+                    'familyMembers.currentEnrollment.schoolClass', 'familyMembers.currentEnrollment.section', 'familyMembers.photo',
+                ])
+                    ->find($this->viewingId)
+                : null,
         ]);
     }
 }

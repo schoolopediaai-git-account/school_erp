@@ -2,10 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\School;
 use App\Models\Staff;
 use App\Models\StaffDocument;
 use App\Support\Context\SchoolContext;
 use App\Support\Files\UploadHandler;
+use App\Support\Lookups\LookupCatalogue;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 
@@ -93,35 +95,33 @@ class StaffService
     }
 
     /**
-     * Employee codes run per school, per joining year: EMP/2026/0007.
+     * The school's prefix, "MEM" for a member of staff, and a five-digit
+     * running number: SPH-MEM-00001 - the admission number's prefix, so a
+     * school's codes read as one family (School details). The number is one
+     * more than the highest issued here under any prefix, so changing the
+     * prefix carries the count on. Older shapes (EMP/2026/0007) are not
+     * counted.
      *
      * A real DocumentNumberService with a row lock arrives with M01-16; this is
      * the same shape, so swapping it in is a one-line change.
      */
-    public function nextEmployeeCode(?int $year = null, bool $lock = true): string
+    public function nextEmployeeCode(bool $lock = true): string
     {
-        $year ??= (int) now()->format('Y');
-        $prefix = "EMP/{$year}/";
-
         // scope-exempt: numbering must see soft-deleted rows too, or a
         // cancelled appointment lets the next hire reuse its code.
         $query = Staff::withTrashed()
-            ->where('employee_code', 'like', "{$prefix}%")
-            // Longest first, then highest: plain string ordering puts 9999
-            // above 10000 and the school starts reusing codes.
-            ->orderByRaw('LENGTH(employee_code) DESC, employee_code DESC');
+            ->where('employee_code', 'regexp', '^([A-Za-z0-9]+-)?'.School::STAFF_CODE_MARK.'-[0-9]+$')
+            ->selectRaw("MAX(CAST(SUBSTRING_INDEX(employee_code, '-', -1) AS UNSIGNED)) AS last_number");
 
-        $last = $lock ? $query->lockForUpdate()->value('employee_code') : $query->value('employee_code');
+        $last = ($lock ? $query->lockForUpdate() : $query)->value('last_number');
 
-        $sequence = $last ? ((int) substr($last, strlen($prefix))) + 1 : 1;
-
-        return $prefix.str_pad((string) $sequence, 4, '0', STR_PAD_LEFT);
+        return School::staffCodeFor($this->context->school()?->admission_prefix, ((int) $last) + 1);
     }
 
     /** For showing on the form: the same code, without taking a lock. */
     public function previewNextEmployeeCode(): string
     {
-        return $this->nextEmployeeCode(null, false);
+        return $this->nextEmployeeCode(false);
     }
 
     /**
@@ -132,13 +132,16 @@ class StaffService
     {
         $columns = [
             'role_id', 'designation_code', 'department_code', 'employment_type_code',
-            'joined_on', 'left_on', 'status', 'reports_to_id',
+            'joined_on', 'left_on', 'status_code', 'reports_to_id',
+            // Older callers name only the behaviour ('status' => 'ACTIVE'); the
+            // model finds the school's value for it (HasLookups).
+            'status',
             'first_name', 'middle_name', 'last_name', 'dob', 'gender', 'blood_group',
             'category_code', 'religion_code', 'nationality', 'marital_status_code',
             'father_name', 'spouse_name', 'aadhaar', 'pan', 'udid',
             'mobile', 'alternate_mobile', 'email',
-            'current_address', 'current_city', 'current_district', 'current_state', 'current_pin',
-            'permanent_address', 'permanent_city', 'permanent_district', 'permanent_state', 'permanent_pin',
+            'current_address', 'current_city', 'current_district', 'current_state_code', 'current_pin',
+            'permanent_address', 'permanent_city', 'permanent_district', 'permanent_state_code', 'permanent_pin',
             'emergency_name', 'emergency_relationship', 'emergency_mobile',
             'highest_qualification_code', 'professional_qualification', 'specialisation',
             'subjects_taught', 'classes_taught', 'experience_years',
@@ -165,11 +168,18 @@ class StaffService
         // A person who has left has a leaving date, and a person who has one
         // has left. Two answers to one question is how a payroll pays a
         // teacher who resigned in March.
-        if (! empty($attributes['left_on']) && ($attributes['status'] ?? null) === 'ACTIVE') {
+        $catalogue = app(LookupCatalogue::class);
+        $behaviour = isset($attributes['status_code'])
+            ? $catalogue->mapsTo('staff_status', $attributes['status_code'])
+            : ($attributes['status'] ?? null);
+
+        if (! empty($attributes['left_on']) && $behaviour === 'ACTIVE') {
+            unset($attributes['status_code']);
             $attributes['status'] = 'RESIGNED';
+            $behaviour = 'RESIGNED';
         }
 
-        if (($attributes['status'] ?? null) === 'ACTIVE') {
+        if ($behaviour === 'ACTIVE') {
             $attributes['left_on'] = null;
         }
 

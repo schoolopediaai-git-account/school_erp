@@ -58,7 +58,7 @@
                 @if ($required) required @endif
             />
 
-            <p class="font-mono text-[10px] leading-4 tracking-[0.06em] break-all text-ink-muted" x-text="fileName || '{{ $helper ?? __('JPG or PNG, up to 2 MB') }}'"></p>
+            <p class="font-mono text-sm leading-4 tracking-[0.06em] break-all text-ink-muted" x-text="fileName || '{{ $helper ?? __('JPG or PNG, up to 2 MB') }}'"></p>
 
             <button
                 type="button"
@@ -71,6 +71,6 @@
     </div>
 
     @error($name)
-        <p class="font-mono text-[10px] leading-4 tracking-[0.06em] text-error">{{ $message }}</p>
+        <p class="font-mono text-sm leading-4 tracking-[0.06em] text-error">{{ $message }}</p>
     @enderror
 </div>

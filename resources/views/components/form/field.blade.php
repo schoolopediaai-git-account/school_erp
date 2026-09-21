@@ -42,10 +42,10 @@
     />
 
     @if ($helper && ! $hasError)
-        <p id="{{ $name }}-helper" class="font-mono text-[10px] leading-4 tracking-[0.06em] text-ink-muted">{{ $helper }}</p>
+        <p id="{{ $name }}-helper" class="font-mono text-sm leading-4 tracking-[0.06em] text-ink-muted">{{ $helper }}</p>
     @endif
 
     @error($name)
-        <p id="{{ $name }}-error" class="font-mono text-[10px] leading-4 tracking-[0.06em] text-error">{{ $message }}</p>
+        <p id="{{ $name }}-error" class="font-mono text-sm leading-4 tracking-[0.06em] text-error">{{ $message }}</p>
     @enderror
 </div>

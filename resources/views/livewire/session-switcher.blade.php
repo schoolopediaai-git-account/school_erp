@@ -40,7 +40,7 @@
                         role="menuitem"
                         wire:click="switchTo({{ $session->id }})"
                         @class([
-                            'flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left text-[15px] transition-colors',
+                            'flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left text-body transition-colors',
                             'bg-copper text-ink-invert' => $active?->id === $session->id,
                             'text-ink-soft hover:bg-surface-sunk' => $active?->id !== $session->id,
                         ])
@@ -61,11 +61,11 @@
 
         <div class="border-t border-line-soft px-4 py-3">
             @if ($followingDefault)
-                <p class="text-xs leading-5 text-ink-muted">
+                <p class="text-sm leading-5 text-ink-muted">
                     {{ __('You are following the school default (:name). Choosing another session changes only your own view.', ['name' => $default?->name]) }}
                 </p>
             @else
-                <p class="text-xs leading-5 text-ink-muted">
+                <p class="text-sm leading-5 text-ink-muted">
                     {{ __('You chose this session yourself. The school default is :name.', ['name' => $default?->name]) }}
                 </p>
                 <button type="button" wire:click="followDefault" class="t-overline mt-2 text-copper-text hover:text-copper">

@@ -1,8 +1,7 @@
 <x-layouts.auth :title="__('Sign in')">
     <div class="mb-10">
-        <x-school-mark size="md" class="mb-6 lg:hidden" />
         <h1 class="t-display">{{ __('Sign in') }}</h1>
-        <p class="mt-4 text-[17px] leading-7 text-ink-soft">{{ __('Use the account your school gave you.') }}</p>
+        <p class="mt-4 text-lead leading-7 text-ink-soft">{{ __('Use the account your school gave you.') }}</p>
     </div>
 
     @if (session('status'))
@@ -41,7 +40,7 @@
             required
         />
 
-        <label class="flex items-center gap-3 text-[15px] text-ink-soft">
+        <label class="flex items-center gap-3 text-body text-ink-soft">
             <input type="checkbox" name="remember" value="1" class="h-4 w-4 accent-(--color-copper)">
             {{ __('Keep me signed in') }}
         </label>

@@ -332,7 +332,7 @@ it('saves the school details', function () {
     Livewire::actingAs($this->user)
         ->test(SchoolProfile::class)
         ->set('form.name', 'Schoolopedia Public School')
-        ->set('form.board_code', 'ICSE')
+        ->set('form.board', 'ICSE')
         ->set('form.udise_code', '09876543210')
         ->set('form.city', 'New Delhi')
         ->call('save')

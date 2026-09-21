@@ -1,0 +1,816 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Schoolopedia ERP Demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+  :root {
+    --paper: #faf8f3;
+    --canvas: #e9e3d7;
+    --sand: #f1ede6;
+    --tint: #f3e8d4;
+    --raised: #ffffff;
+    --dark: #362419;
+    --dark-2: #1f1309;
+    --ink: #191918;
+    --ink-soft: #333330;
+    --stone: #67665f;
+    --on-dark: #faf9f5;
+    --on-dark-muted: #bab9ad;
+    --copper: #9f6104;
+    --copper-deep: #7d4e03;
+    --amber: #f9a321;
+    --line: #d3cec6;
+    --line-soft: #e1dcd2;
+    --line-strong: #bab9ad;
+    --success: #3d6b45;
+    --success-fill: #e6efe7;
+    --warning: #8a6a12;
+    --warning-fill: #f5edda;
+    --shot-bar: #ece7dd;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper: #151412;
+      --canvas: #0f0e0d;
+      --sand: #1a1917;
+      --tint: #2e2418;
+      --raised: #1f1e1b;
+      --dark: #2b1d13;
+      --dark-2: #120b06;
+      --ink: #faf9f5;
+      --ink-soft: #d9d6cf;
+      --stone: #a7a49b;
+      --copper: #d8932f;
+      --copper-deep: #f0b45a;
+      --amber: #f9b44a;
+      --line: #3a3833;
+      --line-soft: #2a2825;
+      --line-strong: #57544d;
+      --success: #7fd69a;
+      --success-fill: #1c2b22;
+      --warning: #e3b95a;
+      --warning-fill: #2e2618;
+      --shot-bar: #26241f;
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper: #151412;
+    --canvas: #0f0e0d;
+    --sand: #1a1917;
+    --tint: #2e2418;
+    --raised: #1f1e1b;
+    --dark: #2b1d13;
+    --dark-2: #120b06;
+    --ink: #faf9f5;
+    --ink-soft: #d9d6cf;
+    --stone: #a7a49b;
+    --copper: #d8932f;
+    --copper-deep: #f0b45a;
+    --amber: #f9b44a;
+    --line: #3a3833;
+    --line-soft: #2a2825;
+    --line-strong: #57544d;
+    --success: #7fd69a;
+    --success-fill: #1c2b22;
+    --warning: #e3b95a;
+    --warning-fill: #2e2618;
+    --shot-bar: #26241f;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-snap-type: y proximity; scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  body {
+    margin: 0;
+    background: var(--canvas);
+    color: var(--ink);
+    font-family: 'Geist', 'Helvetica Neue', Arial, sans-serif;
+    font-size: 16px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1, h2, h3, h4 { font-weight: 500; letter-spacing: -0.02em; margin: 0; text-wrap: balance; }
+  p { margin: 0; }
+  ul { margin: 0; padding: 0; list-style: none; }
+  img { max-width: 100%; display: block; }
+  a { color: var(--copper-deep); }
+  .mono { font-family: 'Geist Mono', ui-monospace, Menlo, monospace; }
+  .eyebrow {
+    font-family: 'Geist Mono', ui-monospace, Menlo, monospace;
+    font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase;
+    color: var(--stone);
+  }
+  .eyebrow b { color: var(--copper-deep); font-weight: 500; }
+
+  /* ---- slides ---- */
+  .slide {
+    min-height: 100svh;
+    scroll-snap-align: start;
+    padding: 56px 24px 88px;
+    display: grid;
+    place-items: center;
+    border-top: 1px solid var(--line-soft);
+  }
+  .slide-in { width: 100%; max-width: 1200px; display: flex; flex-direction: column; gap: 26px; }
+  .slide-head { display: flex; flex-direction: column; gap: 10px; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+  .slide-head h2 { font-size: clamp(30px, 4vw, 44px); line-height: 1.1; }
+  .slide-head p { max-width: 62ch; color: var(--ink-soft); font-size: 17px; }
+
+  .cols { display: grid; grid-template-columns: minmax(280px, 3fr) minmax(0, 7fr); gap: 40px; align-items: start; }
+  .text { display: flex; flex-direction: column; gap: 20px; }
+  .text h3 { font-size: 22px; }
+  .points { display: flex; flex-direction: column; gap: 12px; }
+  .points li { padding-left: 18px; position: relative; color: var(--ink-soft); font-size: 15.5px; line-height: 1.45; }
+  .points li::before { content: ""; position: absolute; left: 0; top: 9px; width: 8px; height: 3px; background: var(--copper); }
+  .points li strong { color: var(--ink); font-weight: 500; }
+
+  /* screenshots */
+  .shots { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .shots .main { grid-column: 1 / -1; }
+  .shot { margin: 0; border: 1px solid var(--line); background: var(--raised); }
+  .shot figcaption {
+    font-family: 'Geist Mono', ui-monospace, Menlo, monospace; font-size: 10.5px; letter-spacing: 0.06em;
+    color: var(--stone); background: var(--shot-bar); padding: 6px 10px; display: flex; gap: 10px; align-items: center;
+    border-bottom: 1px solid var(--line);
+  }
+  .shot figcaption::before { content: ""; width: 7px; height: 7px; background: var(--copper); flex: none; }
+  .shot img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; object-position: top; }
+  .shot.phone img { aspect-ratio: 390 / 844; }
+  .shot.tall img { aspect-ratio: 16 / 11; }
+
+  /* tags */
+  .tag {
+    display: inline-block; font-family: 'Geist Mono', ui-monospace, Menlo, monospace; font-size: 10.5px; letter-spacing: 0.1em;
+    text-transform: uppercase; padding: 3px 8px; border: 1px solid currentColor; line-height: 1.4; white-space: nowrap;
+  }
+  .tag.built { color: var(--on-dark); background: var(--copper); border-color: var(--copper); }
+  .tag.progress { color: var(--warning); background: var(--warning-fill); border-color: transparent; }
+  .tag.soon { color: var(--stone); background: transparent; }
+
+  /* cards */
+  .card { background: var(--sand); border-top: 3px solid var(--copper); padding: 20px 22px; display: flex; flex-direction: column; gap: 10px; }
+  .card h3 { font-size: 18px; }
+  .card p { color: var(--ink-soft); font-size: 14.5px; line-height: 1.45; }
+  .card .eyebrow { margin-bottom: 2px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+
+  /* cover */
+  .cover { background: var(--dark); color: var(--on-dark); border-top: 0; }
+  .cover .slide-in { gap: 48px; }
+  .cover .eyebrow { color: var(--on-dark-muted); }
+  .cover .eyebrow b { color: var(--amber); }
+  .cover .rule { width: 64px; height: 3px; background: linear-gradient(90deg, var(--amber), var(--copper)); }
+  .cover h1 { font-size: clamp(40px, 6vw, 76px); line-height: 1.02; }
+  .cover .lede { font-size: clamp(18px, 2vw, 22px); color: var(--on-dark-muted); max-width: 40ch; line-height: 1.4; }
+  .cover .cols { align-items: center; grid-template-columns: minmax(280px, 4fr) minmax(0, 6fr); }
+  .cover .shot { border-color: #5a4330; }
+  .cover .shot figcaption { background: #2a1a10; color: var(--on-dark-muted); border-color: #5a4330; }
+  .cover .meta { display: flex; gap: 32px; flex-wrap: wrap; font-family: 'Geist Mono', ui-monospace, Menlo, monospace; font-size: 12px; letter-spacing: 0.06em; color: var(--on-dark-muted); }
+  .cover .meta span b { color: var(--on-dark); font-weight: 500; }
+
+  /* stat tiles */
+  .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+  .stat { background: var(--sand); padding: 18px 20px 20px; border-top: 3px solid var(--line-strong); }
+  .stat:nth-child(1) { border-top-color: var(--amber); }
+  .stat:nth-child(2) { border-top-color: var(--copper); }
+  .stat:nth-child(3) { border-top-color: var(--stone); }
+  .stat:nth-child(4) { border-top-color: var(--ink); }
+  .stat .n { font-size: 40px; font-weight: 500; letter-spacing: -0.03em; line-height: 1; margin-top: 12px; font-variant-numeric: tabular-nums; }
+  .stat .d { color: var(--ink-soft); font-size: 14px; margin-top: 6px; }
+
+  /* status board */
+  .board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .board .col { background: var(--sand); border-top: 3px solid var(--copper); padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 12px; }
+  .board .col.progress { border-top-color: var(--amber); }
+  .board .col.soon { border-top-color: var(--line-strong); }
+  .board .col h3 { font-size: 17px; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .board .col h3 small { font-family: 'Geist Mono', ui-monospace, Menlo, monospace; font-size: 11px; letter-spacing: 0.08em; color: var(--stone); font-weight: 400; }
+  .board li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line-soft); font-size: 14.5px; }
+  .board li:last-child { border-bottom: 0; }
+  .board li span:last-child { color: var(--stone); font-family: 'Geist Mono', ui-monospace, Menlo, monospace; font-size: 11px; letter-spacing: 0.06em; white-space: nowrap; }
+
+  /* roadmap */
+  .track { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; position: relative; }
+  .phase { display: flex; flex-direction: column; gap: 14px; }
+  .phase .bar { height: 3px; background: var(--line-strong); }
+  .phase.next .bar { background: linear-gradient(90deg, var(--amber), var(--copper)); }
+  .phase .eyebrow { display: flex; justify-content: space-between; }
+  .phase h3 { font-size: 19px; }
+  .phase ul { display: flex; flex-direction: column; gap: 8px; }
+  .phase li { font-size: 14.5px; color: var(--ink-soft); padding-left: 14px; position: relative; line-height: 1.4; }
+  .phase li::before { content: ""; position: absolute; left: 0; top: 9px; width: 6px; height: 2px; background: var(--stone); }
+  .phase li strong { color: var(--ink); font-weight: 500; }
+
+  /* highlight tiles */
+  .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+  .tile { background: var(--raised); border: 1px solid var(--line); padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; min-height: 140px; }
+  .tile h3 { font-size: 16px; }
+  .tile p { font-size: 13.5px; color: var(--ink-soft); line-height: 1.4; }
+  .tile .tag { align-self: flex-start; }
+
+  /* demo flow */
+  .flow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; counter-reset: step; }
+  .flow li { background: var(--sand); padding: 16px 18px; border-top: 3px solid var(--copper); display: flex; flex-direction: column; gap: 6px; }
+  .flow li::before { counter-increment: step; content: counter(step, decimal-leading-zero); font-family: 'Geist Mono', ui-monospace, Menlo, monospace; font-size: 11px; letter-spacing: 0.1em; color: var(--copper-deep); }
+  .flow li strong { font-weight: 500; font-size: 16px; }
+  .flow li span { font-size: 13.5px; color: var(--ink-soft); }
+
+  .access { background: var(--dark); color: var(--on-dark); padding: 24px 28px; display: grid; grid-template-columns: 1fr auto; gap: 24px; align-items: center; }
+  .access .eyebrow { color: var(--on-dark-muted); }
+  .access .url { font-family: 'Geist Mono', ui-monospace, Menlo, monospace; font-size: clamp(16px, 2.2vw, 24px); color: var(--on-dark); word-break: break-all; margin-top: 6px; }
+  .access .url a { color: inherit; text-decoration: none; border-bottom: 1px solid var(--amber); }
+  .access .cta-title { font-size: clamp(20px, 2.6vw, 30px); font-weight: 500; letter-spacing: -0.02em; line-height: 1.15; margin-top: 8px; text-wrap: balance; }
+  .access .cta-sub { color: var(--on-dark-muted); font-size: 14.5px; margin-top: 10px; max-width: 52ch; }
+  .access .cta-contact { text-align: right; }
+  @media (max-width: 560px) { .access .cta-contact { text-align: left; } }
+
+  /* bottom bar */
+  .bar-bottom {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
+    background: var(--paper); border-top: 1px solid var(--line);
+    padding: 10px 24px calc(10px + env(safe-area-inset-bottom, 0px));
+    display: flex; justify-content: space-between; align-items: center; gap: 16px;
+    font-family: 'Geist Mono', ui-monospace, Menlo, monospace; font-size: 11.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--stone);
+  }
+  .bar-bottom .nav { display: flex; gap: 8px; align-items: center; }
+  .bar-bottom button {
+    font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer;
+    background: transparent; color: var(--ink); border: 1px solid var(--line-strong); height: 32px; padding: 0 12px;
+  }
+  .bar-bottom button:hover { border-color: var(--copper); color: var(--copper-deep); }
+  .bar-bottom button:focus-visible { outline: 2px solid var(--copper); outline-offset: 2px; }
+  .bar-bottom .count { min-width: 64px; text-align: center; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .bar-bottom .hint { display: none; }
+  @media (min-width: 900px) { .bar-bottom .hint { display: inline; } }
+
+  @media (max-width: 1000px) {
+    .cols, .cover .cols { grid-template-columns: 1fr; }
+    .grid-4, .tiles, .flow, .stats, .track { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .board, .grid-3 { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 560px) {
+    .slide { padding: 48px 16px 88px; }
+    .grid-4, .tiles, .flow, .stats, .track, .shots { grid-template-columns: 1fr; }
+    .access { grid-template-columns: 1fr; }
+    .bar-bottom .brand { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<!-- 01 · Cover -->
+<section class="slide cover" id="s1">
+  <div class="slide-in">
+    <div class="cols">
+      <div class="text" style="gap:24px">
+        <p class="eyebrow"><b>Client demo</b> · 16 September 2026</p>
+        <div class="rule"></div>
+        <h1>Schoolopedia<br>School ERP</h1>
+        <p class="lede">One application for the whole school. Admissions to marksheets, attendance to payroll, on a desktop, a tablet and a phone.</p>
+        <div class="meta">
+          <span><b>CBSE · ICSE</b> ready</span>
+          <span><b>30+</b> screens live today</span>
+          <span><b>29</b> modules planned</span>
+          <span><b>Mobile app</b> and AI assistant ahead</span>
+        </div>
+      </div>
+      <figure class="shot"><figcaption>insidedigit.com/school-erp/dashboard</figcaption><img src="shots/dashboard.jpg" alt="The dashboard as it runs today"></figure>
+    </div>
+  </div>
+</section>
+
+<!-- 02 · At a glance -->
+<section class="slide" id="s2">
+  <div class="slide-in">
+    <header class="slide-head">
+      <p class="eyebrow">Overview</p>
+      <h2>What we are building</h2>
+      <p>A single school management system that replaces a dozen registers, spreadsheets and phone calls, designed for how an Indian affiliated school actually runs.</p>
+    </header>
+    <div class="grid-3">
+      <div class="card">
+        <p class="eyebrow">Board</p>
+        <h3>CBSE and ICSE, from day one</h3>
+        <p>The board is a setting, not a rewrite. Grade scales, assessment structure, subject groups, marksheet and TC formats follow whichever board the school is affiliated to.</p>
+      </div>
+      <div class="card">
+        <p class="eyebrow">Devices</p>
+        <h3>Works on a phone, a tablet and a desktop</h3>
+        <p>Every screen is checked at three widths before it ships. A teacher marks attendance on a phone; the office works on a desktop; the principal reads reports on a tablet.</p>
+      </div>
+      <div class="card">
+        <p class="eyebrow">Mobile app ready</p>
+        <h3>One system, two doors</h3>
+        <p>The screens and a mobile API share the same rules. A teacher or parent app can be built later without touching the school's data model.</p>
+      </div>
+    </div>
+    <div class="stats">
+      <div class="stat"><p class="eyebrow">Live today</p><div class="n">30+</div><div class="d">Screens working on the demo server</div></div>
+      <div class="stat"><p class="eyebrow">Modules</p><div class="n">9</div><div class="d">In daily-use shape: students, academics, attendance, timetable, exams, staff, leave, notices, settings</div></div>
+      <div class="stat"><p class="eyebrow">Roles</p><div class="n">21</div><div class="d">Admin, principal, teacher, accountant, librarian, parent, student and more, each with page-level permissions</div></div>
+      <div class="stat"><p class="eyebrow">Screen widths</p><div class="n">3</div><div class="d">360 phone · 768 tablet · 1280 desktop, verified on every screen</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 03 · Status board -->
+<section class="slide" id="s3">
+  <div class="slide-in">
+    <header class="slide-head">
+      <p class="eyebrow">Where we are</p>
+      <h2>Working today, in progress, coming next</h2>
+      <p>An honest status board. Everything in the first column can be opened on the demo server right now.</p>
+    </header>
+    <div class="board">
+      <div class="col">
+        <h3>Working today <small>on the demo server</small></h3>
+        <ul>
+          <li><span>Dashboard and to-do</span><span class="tag built">Built</span></li>
+          <li><span>Students and admission form</span><span class="tag built">Built</span></li>
+          <li><span>Classes, sections, subjects</span><span class="tag built">Built</span></li>
+          <li><span>Student and staff attendance</span><span class="tag built">Built</span></li>
+          <li><span>Attendance reports and exports</span><span class="tag built">Built</span></li>
+          <li><span>Timetable and auto-generator</span><span class="tag built">Built</span></li>
+          <li><span>Exams, marks distribution, marks entry</span><span class="tag built">Built</span></li>
+          <li><span>Staff directory and personal file</span><span class="tag built">Built</span></li>
+          <li><span>Leave types, balances, approvals</span><span class="tag built">Built</span></li>
+          <li><span>Notice board and alerts</span><span class="tag built">Built</span></li>
+          <li><span>Roles, permissions, school settings</span><span class="tag built">Built</span></li>
+        </ul>
+      </div>
+      <div class="col progress">
+        <h3>In progress <small>being finished now</small></h3>
+        <ul>
+          <li><span>Exam schedule and seat plan</span><span class="tag progress">Working</span></li>
+          <li><span>Marks entry lock and change log</span><span class="tag progress">Working</span></li>
+          <li><span>Student profile page with tabs</span><span class="tag progress">Working</span></li>
+          <li><span>Subject groups per board</span><span class="tag progress">Working</span></li>
+          <li><span>Student-wise timetable view</span><span class="tag progress">Working</span></li>
+          <li><span>Mobile API for routine and notices</span><span class="tag progress">Working</span></li>
+        </ul>
+      </div>
+      <div class="col soon">
+        <h3>Coming next <small>in phase order</small></h3>
+        <ul>
+          <li><span>Fees, receipts, online payment</span><span>Phase 4</span></li>
+          <li><span>Accounts and day book</span><span>Phase 4</span></li>
+          <li><span>Homework and lesson plans</span><span>Phase 3</span></li>
+          <li><span>Promotion and session rollover</span><span>Phase 3</span></li>
+          <li><span>Results, marksheets, report cards</span><span>Phase 5</span></li>
+          <li><span>Certificates, TC, ID cards</span><span>Phase 5</span></li>
+          <li><span>Payroll, library, inventory, transport, hostel</span><span>Phase 6</span></li>
+          <li><span>SMS, WhatsApp, chat, parent portal</span><span>Phase 7</span></li>
+          <li><span>Public website and online admission</span><span>Phase 8</span></li>
+          <li><span>Bus live tracking, ID card gate attendance, AI assistant, mobile app</span><span>Beyond</span></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 04 · Dashboard -->
+<section class="slide" id="s4">
+  <div class="slide-in">
+    <header class="slide-head">
+      <p class="eyebrow"><b>Built</b> · Overview</p>
+      <h2>Dashboard</h2>
+    </header>
+    <div class="cols">
+      <div class="text">
+        <p>The first thing the principal sees in the morning: what is pending today, in one sentence.</p>
+        <ul class="points">
+          <li><strong>A morning briefing.</strong> Sections still to mark attendance, families behind on fees, what is late on your own list.</li>
+          <li><strong>Four live figures.</strong> Students enrolled, attendance today, staff attendance, leave requests waiting.</li>
+          <li><strong>Session switch in the header.</strong> An accountant can open last year without moving a teacher marking today.</li>
+          <li><strong>Notices and alerts.</strong> The bell counts what is new; the notice board sits on the same page.</li>
+          <li><strong>Dark mode and text size</strong> are each person's own choice.</li>
+        </ul>
+      </div>
+      <div class="shots" style="grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr)">
+        <figure class="shot tall"><figcaption>/dashboard · desktop</figcaption><img src="shots/dashboard.jpg" alt="Dashboard on a desktop"></figure>
+        <figure class="shot phone"><figcaption>/dashboard · phone</figcaption><img src="shots/m-dashboard.jpg" alt="Dashboard on a phone"></figure>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 05 · Students -->
+<section class="slide" id="s5">
+  <div class="slide-in">
+    <header class="slide-head">
+      <p class="eyebrow"><b>Built</b> · Student information</p>
+      <h2>Students and admission</h2>
+    </header>
+    <div class="cols">
+      <div class="text">
+        <p>The register for the session, and an admission form that carries every field CBSE and ICSE ask for.</p>
+        <ul class="points">
+          <li><strong>Eight-step admission form.</strong> APAAR, PEN and board registration, category, CWSN and UDID, RTE, single girl child, parents and guardian, previous school and TC, medical, transport and concession.</li>
+          <li><strong>A face on every row.</strong> The photograph uploaded once appears wherever the student is named.</li>
+          <li><strong>Private document vault.</strong> A 15-document checklist, stored privately, never on a public link.</li>
+          <li><strong>Admission numbers</strong> are issued by the system in one series, safe even when two clerks admit at once.</li>
+          <li><strong>Search and filter</strong> by name, admission number, class, section and status.</li>
+        </ul>
+      </div>
+      <div class="shots">
+        <figure class="shot main"><figcaption>/students</figcaption><img src="shots/students.jpg" alt="Student register"></figure>
+        <figure class="shot"><figcaption>/students/create · step 1 of 8</figcaption><img src="shots/student-form.jpg" alt="Admission form"></figure>
+        <figure class="shot phone" style="max-width: 220px"><figcaption>/students · phone</figcaption><img src="shots/m-students.jpg" alt="Student register on a phone"></figure>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 06 · Academic set-up -->
+<section class="slide" id="s6">
+  <div class="slide-in">
+    <header class="slide-head">
+      <p class="eyebrow"><b>Built</b> · Academics</p>
+      <h2>Classes, sections and subjects</h2>
+    </header>
+    <div class="cols">
+      <div class="text">
+        <p>The masters everything else is built on. Set once a year, then every screen agrees on them.</p>
+        <ul class="points">
+          <li><strong>Classes and sections with seats.</strong> A section belongs to the school and can be run by many classes; admission only offers the sections a class actually runs.</li>
+          <li><strong>Subjects with board codes,</strong> per-class marks overrides and an "appears in exams" switch.</li>
+          <li><strong>Optional subjects</strong> a student chooses rather than takes, recorded per student.</li>
+          <li><strong>Academic sessions</strong> with a school default, and each person can switch to a previous one.</li>
+          <li><strong>Class teacher and subject teacher</strong> assignment per session, one class teacher per section.</li>
+        </ul>
+      </div>
+      <div class="shots">
+        <figure class="shot main"><figcaption>/settings/classes</figcaption><img src="shots/classes.jpg" alt="Class master"></figure>
+        <figure class="shot"><figcaption>/settings/subjects</figcaption><img src="shots/subjects.jpg" alt="Subject master"></figure>
+        <figure class="shot"><figcaption>/settings/school</figcaption><img src="shots/school.jpg" alt="School details with board"></figure>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 07 · Attendance -->
+<section class="slide" id="s7">
+  <div class="slide-in">
+    <header class="slide-head">
+      <p class="eyebrow"><b>Built</b> · Attendance</p>
+      <h2>Attendance, the most-used screen in the school</h2>
+    </header>
+    <div class="cols">
+      <div class="text">
+        <p>Everybody starts present. A teacher taps only who is not, and every change saves itself.</p>
+        <ul class="points">
+          <li><strong>The day's list.</strong> All 40 sections with their state, so the office sees at a glance who has not marked yet.</li>
+          <li><strong>Staff attendance</strong> with on-duty status and optional in and out times; long leave defaults to leave.</li>
+          <li><strong>Reports.</strong> Monthly register, defaulter list, class and date range, with a CSV export.</li>
+          <li><strong>Holidays</strong> declared once, respected by attendance and the timetable.</li>
+          <li><strong>Works on a phone,</strong> which is where a class teacher actually marks it.</li>
+        </ul>
+      </div>
+      <div class="shots">
+        <figure class="shot main"><figcaption>/attendance</figcaption><img src="shots/attendance.jpg" alt="Student attendance"></figure>
+        <figure class="shot"><figcaption>/reports/attendance/students</figcaption><img src="shots/reports-attendance.jpg" alt="Attendance reports"></figure>
+        <figure class="shot"><figcaption>/attendance/staff</figcaption><img src="shots/staff-attendance.jpg" alt="Staff attendance"></figure>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 08 · Timetable -->
+<section class="slide" id="s8">
+  <div class="slide-in">
+    <header class="slide-head">
+      <p class="eyebrow"><b>Built</b> · Timetable</p>
+      <h2>A timetable the system drafts for you</h2>
+    </header>
+    <div class="cols">
+      <div class="text">
+        <p>Bell timings, rooms, periods per subject and teacher availability go in. A clash-free draft comes out, and the school adjusts it by hand.</p>
+        <ul class="points">
+          <li><strong>Auto-generator.</strong> Checks readiness, places the hardest classes first, and reports every clash: teacher, room or section.</li>
+          <li><strong>Teacher load.</strong> Daily and weekly ceilings, unavailability, doubles, and each teacher's week at a glance.</li>
+          <li><strong>Versioned routines.</strong> A changed timetable starts from a date; the old one is kept, never overwritten.</li>
+          <li><strong>Class-wise and teacher-wise views,</strong> with the period column pinned on a phone.</li>
+          <li><strong>Bell timings and rooms</strong> are school set-up, with several timings and a default.</li>
+        </ul>
+      </div>
+      <div class="shots">
+        <figure class="shot main"><figcaption>/timetable · Nursery A, 29 periods a week</figcaption><img src="shots/timetable.jpg" alt="Class timetable"></figure>
+        <figure class="shot"><figcaption>/timetable/generate</figcaption><img src="shots/timetable-generate.jpg" alt="Timetable generator"></figure>
+        <figure class="shot"><figcaption>/timetable/teachers</figcaption><img src="shots/teacher-load.jpg" alt="Teacher load"></figure>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 09 · Examination -->
+<section class="slide" id="s9">
+  <div class="slide-in">
+    <header class="slide-head">
+      <p class="eyebrow"><b>Built</b> · Examination</p>
+      <h2>Exams and marks entry</h2>
+    </header>
+    <div class="cols">
+      <div class="text">
+        <p>Set the exams for the session, split each paper into theory, practical and internal, and let teachers type marks the fast way.</p>
+        <ul class="points">
+          <li><strong>Exams per session</strong> with dates, and a schedule that refuses a clash.</li>
+          <li><strong>Marks distribution</strong> per subject and class, following the board profile.</li>
+          <li><strong>Keyboard-first marks entry.</strong> Type, press Enter, next student. Every row saves by itself; a teacher can stop and resume.</li>
+          <li><strong>Progress you can see.</strong> Subject lists submitted out of the total, per class and per teacher.</li>
+          <li><strong>Next:</strong> seat plans, marks lock with a change log, results and board-shaped marksheets.</li>
+        </ul>
+      </div>
+      <div class="shots">
+        <figure class="shot main"><figcaption>/exams/entry · Half Yearly</figcaption><img src="shots/marks-entry.jpg" alt="Marks entry"></figure>
+        <figure class="shot"><figcaption>/exams</figcaption><img src="shots/exams.jpg" alt="Exam list"></figure>
+        <figure class="shot"><figcaption>/exams/marks</figcaption><img src="shots/marks-distribution.jpg" alt="Marks distribution"></figure>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 10 · Staff and leave -->
+<section class="slide" id="s10">
+  <div class="slide-in">
+    <header class="slide-head">
+      <p class="eyebrow"><b>Built</b> · Staff</p>
+      <h2>Staff directory and leave</h2>
+    </header>
+    <div class="cols">
+      <div class="text">
+        <p>A personal file shaped to what CBSE and CISCE affiliation inspections ask for, and leave the office can settle in one sitting.</p>
+        <ul class="points">
+          <li><strong>Six-step appointment form.</strong> Designation and department, TET and CTET, UDISE+ teacher code, in-service training hours, PF, ESI and bank.</li>
+          <li><strong>19 document types with expiry.</strong> Police verification and medical fitness expire, and the system says so before an inspection does.</li>
+          <li><strong>Leave types, allocations and balances</strong> per staff per session, with an approval queue that enforces the balance.</li>
+          <li><strong>Each staff member is a login</strong> with a role, so a teacher sees teacher screens and nothing else.</li>
+        </ul>
+      </div>
+      <div class="shots">
+        <figure class="shot main"><figcaption>/staff</figcaption><img src="shots/staff.jpg" alt="Staff directory"></figure>
+        <figure class="shot"><figcaption>/staff/create · step 1 of 6</figcaption><img src="shots/staff-form.jpg" alt="Staff appointment form"></figure>
+        <figure class="shot"><figcaption>/staff/leave</figcaption><img src="shots/leave.jpg" alt="Leave"></figure>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 11 · Communication and control -->
+<section class="slide" id="s11">
+  <div class="slide-in">
+    <header class="slide-head">
+      <p class="eyebrow"><b>Built</b> · Communication and control</p>
+      <h2>Notices, roles and permissions</h2>
+    </header>
+    <div class="cols">
+      <div class="text">
+        <p>What the school says to its people, and who is allowed to open which page.</p>
+        <ul class="points">
+          <li><strong>Notice board.</strong> Publish to everyone or target by role and class, with an expiry. The bell and the dashboard pick it up.</li>
+          <li><strong>21 roles, page-level permissions.</strong> Tick which pages a role may open; the menu, the page and the mobile API all obey the same list.</li>
+          <li><strong>School details</strong> with logo, affiliation number and the board, which then drives exams and certificates.</li>
+          <li><strong>Master lists</strong> for categories, religions, blood groups and the rest, editable by the school.</li>
+          <li><strong>Holidays, bell timings and rooms</strong> are school set-up, editable by the office without a developer.</li>
+        </ul>
+      </div>
+      <div class="shots">
+        <figure class="shot main"><figcaption>/settings/permissions</figcaption><img src="shots/permissions.jpg" alt="Permissions"></figure>
+        <figure class="shot"><figcaption>/communication/notices</figcaption><img src="shots/notices.jpg" alt="Notice board"></figure>
+        <figure class="shot"><figcaption>/settings/holidays</figcaption><img src="shots/holidays.jpg" alt="Holidays"></figure>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 12 · Coming soon -->
+<section class="slide" id="s12">
+  <div class="slide-in">
+    <header class="slide-head">
+      <p class="eyebrow">Coming soon</p>
+      <h2>The road ahead, in phase order</h2>
+      <p>Fees come first, because that is where a school's money is. Each phase is built on the modules before it, so nothing here is a separate product.</p>
+    </header>
+    <div class="track">
+      <div class="phase next">
+        <div class="bar"></div>
+        <p class="eyebrow"><span><b>Next</b> · Phase 3 and 4</span></p>
+        <h3>Fees, accounts and daily academics</h3>
+        <ul>
+          <li><strong>Fee structure</strong> by class and group, discounts, fines, carry-forward, advances</li>
+          <li><strong>Collection and receipts</strong> with printed and WhatsApp copies</li>
+          <li><strong>Online payment and UPI</strong> with automatic reconciliation</li>
+          <li><strong>Dues and defaulter aging</strong> with a collection forecast</li>
+          <li><strong>Accounts:</strong> income and expense heads, bank accounts, day book, ledger</li>
+          <li><strong>Homework and lesson plans,</strong> syllabus tracking</li>
+          <li><strong>Promotion and session rollover</strong> at year end</li>
+        </ul>
+      </div>
+      <div class="phase">
+        <div class="bar"></div>
+        <p class="eyebrow"><span>Phase 5</span></p>
+        <h3>Results, marksheets and certificates</h3>
+        <ul>
+          <li><strong>Result processing</strong> with ranks, grade bands and eligibility rules per board</li>
+          <li><strong>Marksheets and report cards</strong> in the school's own layout, through a template designer</li>
+          <li><strong>Transfer, character and bonafide certificates,</strong> identity cards, bulk print</li>
+          <li><strong>Online exams:</strong> question bank, MCQ tests, auto-marking</li>
+          <li><strong>Board exports:</strong> registration and candidate lists, UDISE+ and APAAR</li>
+        </ul>
+      </div>
+      <div class="phase">
+        <div class="bar"></div>
+        <p class="eyebrow"><span>Phase 6</span></p>
+        <h3>Payroll and operations</h3>
+        <ul>
+          <li><strong>Payroll:</strong> salary structures, payslips, PF, ESI and TDS</li>
+          <li><strong>Library:</strong> catalogue, issue and return, fines</li>
+          <li><strong>Inventory:</strong> stock, purchase, issue</li>
+          <li><strong>Transport:</strong> routes, vehicles, stops, student allocation, live tracking</li>
+          <li><strong>Hostel:</strong> blocks, rooms, allocation</li>
+          <li><strong>Two-factor sign-in</strong> and session control</li>
+        </ul>
+      </div>
+      <div class="phase">
+        <div class="bar"></div>
+        <p class="eyebrow"><span>Phase 7 and 8</span></p>
+        <h3>Parents, public and admissions</h3>
+        <ul>
+          <li><strong>SMS, WhatsApp, email and push,</strong> with templates and staged fee reminders</li>
+          <li><strong>Parent and student portal</strong> as an installable app: attendance, fees, results, notices</li>
+          <li><strong>Chat</strong> between teachers, office and parents</li>
+          <li><strong>Public school website</strong> with news, events, gallery</li>
+          <li><strong>Online admission:</strong> enquiry, application, documents, payment, merit list</li>
+          <li><strong>Early warning</strong> for at-risk students, from attendance, marks and fee default together</li>
+          <li><strong>Android and iOS app,</strong> and an <strong>AI assistant</strong> for teachers</li>
+          <li><strong>Smart ID card attendance</strong> at the gate, with a parent notification on entry</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 13 · What makes it different -->
+<section class="slide" id="s13">
+  <div class="slide-in">
+    <header class="slide-head">
+      <p class="eyebrow">Why this, and not the old kind of ERP</p>
+      <h2>Built to fix what schools complain about</h2>
+      <p>These come from a study of a school ERP in daily use, and each one is either already built or scheduled with its module.</p>
+    </header>
+    <div class="tiles">
+      <div class="tile"><span class="tag built">Built</span><h3>Timetable auto-generator</h3><p>A clash-free draft in minutes, then adjust by hand. The old way took a week of paper.</p></div>
+      <div class="tile"><span class="tag built">Built</span><h3>Private document vault</h3><p>Student and staff papers stored privately with expiry reminders, never on a guessable link.</p></div>
+      <div class="tile"><span class="tag built">Built</span><h3>Page-level permissions</h3><p>Named permissions you can read, not numeric codes. A role is a list of pages it may open.</p></div>
+      <div class="tile"><span class="tag built">Built</span><h3>Mobile-ready API</h3><p>Every module ships with its API, so a teacher or parent app is a front-end job, not a rebuild.</p></div>
+      <div class="tile"><span class="tag built">Built</span><h3>In-app help</h3><p>Each screen carries its own task guide, kept in step with the screen it explains. This is what the AI assistant will answer from.</p></div>
+      <div class="tile"><span class="tag soon">Phase 4</span><h3>UPI with auto-reconciliation</h3><p>A per-student payment reference; money arriving posts itself to the ledger.</p></div>
+      <div class="tile"><span class="tag soon">Phase 4</span><h3>WhatsApp fee reminders</h3><p>Seven days before, on the due date and after, each with a payment link.</p></div>
+      <div class="tile"><span class="tag soon">Phase 4</span><h3>Receipts that never change</h3><p>Fee records are append-only. Editing a fee master never rewrites a receipt already issued.</p></div>
+      <div class="tile"><span class="tag soon">Phase 5</span><h3>Report card designer</h3><p>The school's own layout for marksheets and progress cards, per board, without a developer.</p></div>
+      <div class="tile"><span class="tag soon">Phase 6</span><h3>Field-level audit trail</h3><p>Who changed what, when, and from what, on every record that matters.</p></div>
+      <div class="tile"><span class="tag soon">Phase 6</span><h3>UDISE+ and APAAR export</h3><p>Government and board submissions in their own formats, from data already in the system.</p></div>
+      <div class="tile"><span class="tag soon">Phase 7</span><h3>Parent app</h3><p>Installable on a phone from the browser. Attendance, fees, results and notices, for every child in the family.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 14 · Looking further ahead -->
+<section class="slide" id="s14">
+  <div class="slide-in">
+    <header class="slide-head">
+      <p class="eyebrow">Looking further ahead</p>
+      <h2>Where the platform goes next</h2>
+      <p>Beyond the module roadmap. Each of these is designed for now, so the data and the rules are already in the right shape when it is built.</p>
+    </header>
+    <div class="grid-3">
+      <div class="card">
+        <p class="eyebrow">Transport</p>
+        <h3>Bus live tracking</h3>
+        <p>Routes, stops, vehicles and drivers, with the bus on a map. A parent sees where the bus is, gets an alert when it is near their stop, and the office sees every vehicle at once. Vehicle documents with expiry, driver records and student allotment come with it.</p>
+      </div>
+      <div class="card">
+        <p class="eyebrow">AI assistant</p>
+        <h3>Teacher assistant</h3>
+        <p>A chat assistant for a teacher's quick questions: "How do I lock marks for IX-B?", "Who was absent this week in my class?", "Show me Aadhya's half-yearly result." It answers from the school's own help content and records, and only shows what that teacher is already allowed to see.</p>
+      </div>
+      <div class="card">
+        <p class="eyebrow">Mobile app</p>
+        <h3>Android and iOS app</h3>
+        <p>Teacher app for attendance, marks and homework; parent app for fees, results, notices and the bus. The API behind it is already being built with every module, so the app is a front-end, not a second system.</p>
+      </div>
+      <div class="card">
+        <p class="eyebrow">Smart ID card</p>
+        <h3>ID card attendance at the gate</h3>
+        <p>Every student's ID card carries a chip. The child taps it at the gate reader on entering school, attendance is marked that second, and the parent gets a notification in the mobile app: "Aadhya entered school at 8:52 am." Exit is logged the same way, and a parent whose child has not tapped in by the cut-off time is alerted. No teacher marks anything by hand. Biometric devices sync staff attendance the same way.</p>
+      </div>
+      <div class="card">
+        <p class="eyebrow">Early warning</p>
+        <h3>At-risk student alerts</h3>
+        <p>Attendance, marks and fee default read together, so a child who is slipping is flagged to the class teacher and principal before the term result says so.</p>
+      </div>
+      <div class="card">
+        <p class="eyebrow">Dashboards</p>
+        <h3>Role-wise custom dashboards</h3>
+        <p>The principal, the accountant and a class teacher each open a different first screen, built from widgets they choose: collections, absentees, pending approvals, today's periods.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 15 · Built on solid ground -->
+<section class="slide" id="s15">
+  <div class="slide-in">
+    <header class="slide-head">
+      <p class="eyebrow">Under the hood, in plain words</p>
+      <h2>Decisions that protect the school's data</h2>
+    </header>
+    <div class="grid-3">
+      <div class="card"><p class="eyebrow">Money</p><h3>Nothing financial is ever overwritten</h3><p>Fee, receipt and ledger entries are added, never edited. A balance is worked out from the entries, so it can always be explained.</p></div>
+      <div class="card"><p class="eyebrow">Numbers</p><h3>Receipt and admission numbers are issued centrally</h3><p>Two counters admitting or collecting at the same moment cannot produce the same number.</p></div>
+      <div class="card"><p class="eyebrow">History</p><h3>Old records keep their old rules</h3><p>Masters are dated. Changing this year's fee or grading scheme does not change what last year's marksheet or receipt said.</p></div>
+      <div class="card"><p class="eyebrow">Privacy</p><h3>Documents are private by default</h3><p>Photographs, certificates and identity papers are streamed only to someone allowed to see them. Aadhaar and PAN are masked on screen and over the API.</p></div>
+      <div class="card"><p class="eyebrow">Board</p><h3>The board is a profile, not code</h3><p>CBSE and CISCE rules live as dated settings with their circular references, so a board change is a settings change.</p></div>
+      <div class="card"><p class="eyebrow">Quality</p><h3>Every screen is tested at three widths</h3><p>Automated browser tests open each screen on a phone, a tablet and a desktop before it is called done.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 16 · Demo -->
+<section class="slide" id="s16">
+  <div class="slide-in">
+    <header class="slide-head">
+      <p class="eyebrow">Live demo</p>
+      <h2>What we will walk through</h2>
+    </header>
+    <ol class="flow">
+      <li><strong>Dashboard</strong><span>The morning briefing, session switch, dark mode</span></li>
+      <li><strong>Admit a student</strong><span>The eight-step form and the register</span></li>
+      <li><strong>Mark attendance</strong><span>On a phone, one section, then the day's list</span></li>
+      <li><strong>Timetable</strong><span>Generate a draft, look at one teacher's week</span></li>
+      <li><strong>Marks entry</strong><span>Type a subject list with the keyboard</span></li>
+      <li><strong>Staff and leave</strong><span>A personal file, an expiring document, an approval</span></li>
+      <li><strong>Notices</strong><span>Publish one to a class, see the bell update</span></li>
+      <li><strong>Permissions</strong><span>Give a role a page, take one away</span></li>
+    </ol>
+    <div class="access">
+      <div>
+        <p class="eyebrow">Schoolopedia</p>
+        <p class="cta-title">Ready to bring Schoolopedia to your school?</p>
+        <p class="cta-sub">Book a free demo for your office and teachers. Set-up, data migration and training are part of the package.</p>
+      </div>
+      <div class="cta-contact">
+        <p class="eyebrow">Call or WhatsApp</p>
+        <p class="url"><a href="tel:+919251506159">+91 92515 06159</a></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="bar-bottom">
+  <span class="brand">Schoolopedia School ERP · Client demo</span>
+  <span class="hint">← → or space to move between slides</span>
+  <div class="nav">
+    <button type="button" id="prev" aria-label="Previous slide">Prev</button>
+    <span class="count" id="count">01 / 16</span>
+    <button type="button" id="next" aria-label="Next slide">Next</button>
+  </div>
+</div>
+
+<script>
+  (function () {
+    var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+    var count = document.getElementById('count');
+    var current = 0;
+    function pad(n) { return (n < 10 ? '0' : '') + n; }
+    function show(i) {
+      i = Math.max(0, Math.min(slides.length - 1, i));
+      slides[i].scrollIntoView({ block: 'start' });
+    }
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (e.isIntersecting) {
+          current = slides.indexOf(e.target);
+          count.textContent = pad(current + 1) + ' / ' + pad(slides.length);
+        }
+      });
+    }, { threshold: 0.35 });
+    slides.forEach(function (s) { io.observe(s); });
+    document.getElementById('prev').addEventListener('click', function () { show(current - 1); });
+    document.getElementById('next').addEventListener('click', function () { show(current + 1); });
+    document.addEventListener('keydown', function (e) {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); show(current + 1); }
+      if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); show(current - 1); }
+      if (e.key === 'Home') { e.preventDefault(); show(0); }
+      if (e.key === 'End') { e.preventDefault(); show(slides.length - 1); }
+    });
+  })();
+</script>
+</body>
+</html>

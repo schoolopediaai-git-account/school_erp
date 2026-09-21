@@ -46,6 +46,7 @@ class StaffRequest extends FormRequest
         // not fail on a value it already holds.
         $catalogue = app(LookupCatalogue::class);
         $vocabulary = fn (string $type) => Rule::in($catalogue->codes($type));
+        $onRoll = [...$catalogue->codesMappedTo('staff_status', 'ACTIVE'), ...$catalogue->codesMappedTo('staff_status', 'ON_LEAVE')] ?: ['ACTIVE', 'ON_LEAVE'];
 
         return [
             // Step 1 - appointment
@@ -60,11 +61,12 @@ class StaffRequest extends FormRequest
             // A school can record next term's joiner today, and a file from
             // before the software existed.
             'joined_on' => ['required', 'date', 'before_or_equal:'.now()->addYear()->toDateString()],
-            'status' => ['required', Rule::in(['ACTIVE', 'ON_LEAVE', 'RESIGNED', 'RETIRED', 'TERMINATED'])],
+            'status_code' => ['required', $vocabulary('staff_status')],
             // Nobody leaves before they arrive, and nobody leaves tomorrow on
-            // a record you are writing today.
+            // a record you are writing today. Whoever is still on the roll -
+            // any status that behaves like Active or On leave - has no date.
             'left_on' => [
-                'nullable', 'required_unless:'.$ref('status').',ACTIVE,ON_LEAVE',
+                'nullable', 'required_unless:'.$ref('status_code').','.implode(',', $onRoll),
                 'date', 'after_or_equal:'.$ref('joined_on'), 'before_or_equal:'.$today,
             ],
             'is_teaching' => ['boolean'],
@@ -104,16 +106,18 @@ class StaffRequest extends FormRequest
             'current_address' => ['required', 'string', 'max:500'],
             'current_city' => ['required', 'string', 'max:80'],
             'current_district' => ['nullable', 'string', 'max:80'],
-            'current_state' => ['required', 'string', 'max:80'],
+            'current_state_code' => ['required', $vocabulary('state')],
             'current_pin' => ['required', 'digits:6'],
             'permanent_address' => ['nullable', 'string', 'max:500'],
             'permanent_city' => ['nullable', 'string', 'max:80'],
             'permanent_district' => ['nullable', 'string', 'max:80'],
-            'permanent_state' => ['nullable', 'string', 'max:80'],
+            'permanent_state_code' => ['nullable', $vocabulary('state')],
             'permanent_pin' => ['nullable', 'digits:6'],
-            'emergency_name' => ['required', 'string', 'max:120'],
-            'emergency_relationship' => ['required', $vocabulary('relationship')],
-            'emergency_mobile' => ['required', 'digits:10', 'regex:/^[6-9]/'],
+            // The emergency contact is optional for staff (owner, 2026-09-14) -
+            // but a name alone reaches nobody, so a name brings its number.
+            'emergency_name' => ['nullable', 'string', 'max:120'],
+            'emergency_relationship' => ['nullable', $vocabulary('relationship')],
+            'emergency_mobile' => ['nullable', 'required_with:'.$ref('emergency_name'), 'digits:10', 'regex:/^[6-9]/'],
 
             // Step 4 - qualification. What the board asks to see.
             'highest_qualification_code' => ['required', $vocabulary('qualification')],
@@ -156,6 +160,7 @@ class StaffRequest extends FormRequest
             'mobile.regex' => __('An Indian mobile number starts with 6, 7, 8 or 9.'),
             'alternate_mobile.regex' => __('An Indian mobile number starts with 6, 7, 8 or 9.'),
             'emergency_mobile.regex' => __('An Indian mobile number starts with 6, 7, 8 or 9.'),
+            'emergency_mobile.required_with' => __('Add a mobile number, or the school cannot reach this contact.'),
             'pan.regex' => __('A PAN looks like ABCDE1234F.'),
             'bank_ifsc.regex' => __('An IFSC looks like HDFC0001234 — four letters, a zero, then six characters.'),
             'dob.before_or_equal' => __('Staff must be at least 18 years old.'),
@@ -187,6 +192,9 @@ class StaffRequest extends FormRequest
             'religion_code' => 'religion',
             'highest_qualification_code' => 'highest qualification',
             'emergency_relationship' => 'relationship',
+            'status_code' => 'status',
+            'current_state_code' => 'state',
+            'permanent_state_code' => 'state',
             'reports_to_id' => 'reporting to',
             'dob' => 'date of birth',
             'joined_on' => 'date of joining',

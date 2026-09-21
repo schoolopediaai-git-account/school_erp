@@ -3,19 +3,28 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToSchool;
+use App\Models\Concerns\HasLookups;
+use App\Models\Concerns\RecordsActivity;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class SchoolClass extends Model
 {
-    use BelongsToSchool, HasFactory;
+    use BelongsToSchool, HasFactory, HasLookups, RecordsActivity;
 
     protected $table = 'school_classes';
 
     protected $guarded = [];
+
+    /** @return array<string, array{0: string, 1: string}> */
+    public static function lookupAttributes(): array
+    {
+        return ['stream_code' => ['stream', 'stream_id']];
+    }
 
     protected function casts(): array
     {
@@ -26,15 +35,15 @@ class SchoolClass extends Model
     public function sections(): BelongsToMany
     {
         return $this->belongsToMany(Section::class, 'school_class_section')
-            ->withPivot(['id', 'capacity', 'is_active'])
+            ->withPivot(['id', 'capacity', 'room_id', 'is_active'])
             ->withTimestamps()
             ->orderBy('sections.name');
     }
 
     /**
-     * The subjects this class runs. The pivot may override the subject's own
-     * marks scheme, because Class X English is 80 + 20 and Class VI English is
-     * out of 100.
+     * The subjects this class runs, with its weekly load and whether students
+     * choose it. Marks are not on this row any more - they belong to exam
+     * setup (M11-02).
      *
      * @return BelongsToMany<Subject, $this>
      */
@@ -43,13 +52,26 @@ class SchoolClass extends Model
         return $this->belongsToMany(Subject::class, 'class_subject')
             ->withPivot([
                 'id', 'is_active',
-                'theory_max', 'theory_pass',
-                'practical_max', 'practical_pass',
-                'internal_max', 'internal_pass',
+                // Its weekly load in this class, for the timetable.
+                'periods_per_week', 'double_periods', 'max_per_day', 'room_kind_id', 'prefer',
+                // Chosen by the student rather than taken by all, and the
+                // choice it belongs to ("Third language").
+                'is_optional', 'option_group',
             ])
             ->withTimestamps()
             ->orderBy('subjects.sort_order')
             ->orderBy('subjects.name');
+    }
+
+    /**
+     * Its own bell, when it runs on a different timing from the rest of the
+     * school (the pre-primary wing). Null follows the school default.
+     *
+     * @return BelongsTo<BellSchedule, $this>
+     */
+    public function bellSchedule(): BelongsTo
+    {
+        return $this->belongsTo(BellSchedule::class);
     }
 
     /** @return HasMany<Enrollment, $this> */

@@ -4,6 +4,8 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToSchool;
 use App\Models\Concerns\BelongsToSession;
+use App\Models\Concerns\HasLookups;
+use App\Models\Concerns\RecordsActivity;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -14,9 +16,18 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class Enrollment extends Model
 {
-    use BelongsToSchool, BelongsToSession, HasFactory;
+    use BelongsToSchool, BelongsToSession, HasFactory, HasLookups, RecordsActivity;
 
     protected $guarded = [];
+
+    /** @return array<string, array{0: string, 1: string}> */
+    public static function lookupAttributes(): array
+    {
+        return [
+            'stream_code' => ['stream', 'stream_id'],
+            'house_code' => ['house', 'house_id'],
+        ];
+    }
 
     /** @return BelongsTo<Student, $this> */
     public function student(): BelongsTo

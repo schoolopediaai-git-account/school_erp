@@ -28,8 +28,8 @@
 
         <div class="min-w-0">
             <p class="t-overline text-warning">{{ __('Not saved yet') }}</p>
-            <p class="mt-1 truncate text-[15px] text-ink">{{ $file->getClientOriginalName() }}</p>
-            <p class="mt-0.5 font-mono text-[11px] tracking-[0.06em] text-ink-muted">
+            <p class="mt-1 truncate text-body text-ink">{{ $file->getClientOriginalName() }}</p>
+            <p class="mt-0.5 font-mono text-sm tracking-[0.06em] text-ink-muted">
                 {{ number_format($file->getSize() / 1024) }} KB
                 @if ($note)
                     &middot; {{ $note }}
