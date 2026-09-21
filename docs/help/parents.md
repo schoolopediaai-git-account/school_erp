@@ -42,6 +42,10 @@ father and mother with their mobile numbers, and the children.
 Every child in the family has the change at once — there is no need to open
 each child's record.
 
+- A **photograph** of the father and of the mother can be chosen in the same
+  panel; it is saved with **Save for all children**, shown in the Parents list
+  and on every child's record. **Remove photograph** takes it off at once.
+  Images are stored as WebP, up to 4 MB.
 - The **home address** is saved on every child in the family.
 - A child whose emergency contact was that parent keeps calling them: the
   emergency number follows the new mobile number.

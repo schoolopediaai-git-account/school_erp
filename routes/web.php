@@ -233,5 +233,7 @@ Route::middleware('auth')->group(function () {
 
     // Private documents are streamed through the app, never served from public/.
     Route::get('/documents/{document}', [DocumentController::class, 'show'])->middleware('can:students.view')->name('files.show');
+    // Checks parents.view or students.view itself: either page shows the face.
+    Route::get('/guardian-photos/{guardian}', [DocumentController::class, 'guardianPhoto'])->name('files.guardian');
     Route::get('/staff-documents/{document}', [DocumentController::class, 'staffDocument'])->middleware('can:staff.view')->name('files.staff');
 });

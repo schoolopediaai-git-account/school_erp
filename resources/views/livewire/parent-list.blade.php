@@ -63,19 +63,31 @@
                                 <td class="t-num w-[9.5rem] px-6 py-3 text-sm whitespace-nowrap text-ink-muted" data-label="{{ __('Parent ID') }}">{{ $family->code }}</td>
 
                                 <td class="px-4 py-3" data-cell="identity">
-                                    <button type="button" wire:click.stop="edit({{ $family->id }})" class="text-left font-medium text-ink transition-colors hover:text-copper-text">
-                                        {{ $family->father?->name ?? __('No father recorded') }}
-                                    </button>
-                                    @if ($family->father?->mobile)
-                                        <span class="t-num block text-sm text-ink-muted">{{ $family->father->mobile }}</span>
-                                    @endif
+                                    <span class="flex items-center gap-3">
+                                        <x-guardian-photo :guardian="$family->father" size="sm" />
+                                        <span class="min-w-0">
+                                            <button type="button" wire:click.stop="edit({{ $family->id }})" class="text-left font-medium text-ink transition-colors hover:text-copper-text">
+                                                {{ $family->father?->name ?? __('No father recorded') }}
+                                            </button>
+                                            @if ($family->father?->mobile)
+                                                <span class="t-num block text-sm text-ink-muted">{{ $family->father->mobile }}</span>
+                                            @endif
+                                        </span>
+                                    </span>
                                 </td>
 
                                 <td class="px-4 py-3" data-label="{{ __('Mother') }}">
-                                    <span class="text-ink">{{ $family->mother?->name ?? '—' }}</span>
-                                    @if ($family->mother?->mobile)
-                                        <span class="t-num block text-sm text-ink-muted">{{ $family->mother->mobile }}</span>
-                                    @endif
+                                    <span class="flex items-center gap-3">
+                                        @if ($family->mother)
+                                            <x-guardian-photo :guardian="$family->mother" size="xs" />
+                                        @endif
+                                        <span class="min-w-0">
+                                            <span class="text-ink">{{ $family->mother?->name ?? '—' }}</span>
+                                            @if ($family->mother?->mobile)
+                                                <span class="t-num block text-sm text-ink-muted">{{ $family->mother->mobile }}</span>
+                                            @endif
+                                        </span>
+                                    </span>
                                 </td>
 
                                 <td class="px-4 py-3" data-label="{{ __('Children') }}">
@@ -120,6 +132,34 @@
 
             <form wire:submit.prevent="save" class="flex flex-col gap-10" novalidate>
                 <x-fieldset :title="__('Father')" :columns="2">
+                    {{-- Father's photograph: chosen here, stored with Save. --}}
+                    <div class="col-span-full flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-5" wire:key="photo-father">
+                        @if (! empty($photos['FATHER']) && method_exists($photos['FATHER'], 'isPreviewable') && $photos['FATHER']->isPreviewable())
+                            <span class="h-20 w-20 shrink-0 overflow-hidden border border-copper bg-surface-sunk">
+                                <img src="{{ $photos['FATHER']->temporaryUrl() }}" alt="{{ __('New photograph') }}" class="h-full w-full object-cover">
+                            </span>
+                        @else
+                            <x-guardian-photo :guardian="$editing->father" size="md" />
+                        @endif
+
+                        <div class="flex min-w-0 flex-col gap-2">
+                            <span class="t-overline text-ink-muted">{{ __('Photograph') }}</span>
+                            <input
+                                type="file"
+                                wire:model="photos.FATHER"
+                                accept=".jpg,.jpeg,.png,.webp,.gif,.bmp,.avif"
+                                aria-label="{{ __('Father\'s photograph') }}"
+                                class="max-w-full text-body file:mr-3 file:border file:border-line-strong file:bg-transparent file:px-3 file:py-1.5 file:font-mono file:text-sm file:tracking-[0.04em] file:text-ink file:uppercase"
+                            />
+                            <p class="font-mono text-sm tracking-[0.06em] text-ink-muted" wire:loading wire:target="photos.FATHER">{{ __('Reading file…') }}</p>
+                            @error('photos.FATHER')
+                                <p class="font-mono text-sm tracking-[0.06em] text-error">{{ $message }}</p>
+                            @enderror
+                            @if ($editing->father?->hasPhoto() && empty($photos['FATHER']))
+                                <button type="button" wire:click="removePhoto('FATHER')" wire:confirm="{{ __('Remove this photograph?') }}" class="t-label self-start text-sm text-error hover:underline">{{ __('Remove photograph') }}</button>
+                            @endif
+                        </div>
+                    </div>
                     <x-form.field name="form.father_name" :label="__('Full name')" required wire:model="form.father_name" />
                     <x-form.phone name="form.father_mobile" :label="__('Mobile number')" required wire:model="form.father_mobile" />
                     <x-form.field name="form.father_email" type="email" :label="__('Email address')" wire:model="form.father_email" />
@@ -128,6 +168,34 @@
                 </x-fieldset>
 
                 <x-fieldset :title="__('Mother')" :columns="2">
+                    {{-- Mother's photograph: chosen here, stored with Save. --}}
+                    <div class="col-span-full flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-5" wire:key="photo-mother">
+                        @if (! empty($photos['MOTHER']) && method_exists($photos['MOTHER'], 'isPreviewable') && $photos['MOTHER']->isPreviewable())
+                            <span class="h-20 w-20 shrink-0 overflow-hidden border border-copper bg-surface-sunk">
+                                <img src="{{ $photos['MOTHER']->temporaryUrl() }}" alt="{{ __('New photograph') }}" class="h-full w-full object-cover">
+                            </span>
+                        @else
+                            <x-guardian-photo :guardian="$editing->mother" size="md" />
+                        @endif
+
+                        <div class="flex min-w-0 flex-col gap-2">
+                            <span class="t-overline text-ink-muted">{{ __('Photograph') }}</span>
+                            <input
+                                type="file"
+                                wire:model="photos.MOTHER"
+                                accept=".jpg,.jpeg,.png,.webp,.gif,.bmp,.avif"
+                                aria-label="{{ __('Mother\'s photograph') }}"
+                                class="max-w-full text-body file:mr-3 file:border file:border-line-strong file:bg-transparent file:px-3 file:py-1.5 file:font-mono file:text-sm file:tracking-[0.04em] file:text-ink file:uppercase"
+                            />
+                            <p class="font-mono text-sm tracking-[0.06em] text-ink-muted" wire:loading wire:target="photos.MOTHER">{{ __('Reading file…') }}</p>
+                            @error('photos.MOTHER')
+                                <p class="font-mono text-sm tracking-[0.06em] text-error">{{ $message }}</p>
+                            @enderror
+                            @if ($editing->mother?->hasPhoto() && empty($photos['MOTHER']))
+                                <button type="button" wire:click="removePhoto('MOTHER')" wire:confirm="{{ __('Remove this photograph?') }}" class="t-label self-start text-sm text-error hover:underline">{{ __('Remove photograph') }}</button>
+                            @endif
+                        </div>
+                    </div>
                     <x-form.field name="form.mother_name" :label="__('Full name')" required wire:model="form.mother_name" />
                     <x-form.phone name="form.mother_mobile" :label="__('Mobile number')" wire:model="form.mother_mobile" />
                     <x-form.field name="form.mother_email" type="email" :label="__('Email address')" wire:model="form.mother_email" />

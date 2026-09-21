@@ -111,7 +111,9 @@
             </p>
         @endif
         @forelse ($student->guardians->sortBy(fn ($g) => ['FATHER' => 0, 'MOTHER' => 1][$g->relationship] ?? 2) as $guardian)
-            <div class="flex flex-col gap-1 border-l-[3px] border-l-line bg-surface-alt px-4 py-3">
+            <div class="flex items-start gap-3 border-l-[3px] border-l-line bg-surface-alt px-4 py-3">
+                <x-guardian-photo :guardian="$guardian" size="sm" />
+                <div class="flex min-w-0 flex-col gap-1">
                 <p class="flex flex-wrap items-center gap-2">
                     <span class="t-overline text-ink-muted">{{ __(str($guardian->relationship)->title()->toString()) }}</span>
                     @if ($guardian->is_primary_contact)
@@ -130,6 +132,7 @@
                         <span>{{ $guardian->occupation }}</span>
                     @endif
                 </p>
+                </div>
             </div>
         @empty
             <p class="text-sm text-ink-muted">{{ __('No parent or guardian recorded.') }}</p>

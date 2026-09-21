@@ -10,6 +10,8 @@ use App\Models\Section;
 use App\Models\User;
 use App\Services\StudentService;
 use App\Support\Context\SchoolContext;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
 /*
@@ -117,4 +119,56 @@ it('checks the same rules as the student form', function () {
         ->assertHasErrors(['form.father_mobile', 'form.mother_name', 'form.permanent_pin']);
 
     expect($this->elder->fresh()->father->mobile)->toBe('9804349062');
+});
+
+// ------------------------------------------------------------ photographs
+
+it('takes a parent\'s photograph on the Parents page, for the whole family', function () {
+    Storage::fake('local');
+
+    Livewire::actingAs($this->admin)
+        ->test(ParentList::class)
+        ->call('edit', $this->elder->family_id)
+        ->set('photos.FATHER', UploadedFile::fake()->image('father.jpg', 800, 800))
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $father = $this->younger->fresh()->father;
+
+    expect($father->hasPhoto())->toBeTrue()
+        ->and($father->photo_path)->toEndWith('.webp')
+        ->and($this->elder->fresh()->father->photoUrl())->toBe($father->photoUrl());
+
+    Storage::disk('local')->assertExists($father->photo_path);
+
+    // Shown to whoever can see the parents, and to nobody signed out.
+    $this->actingAs($this->admin)->get($father->photoUrl())->assertOk();
+    auth()->logout();
+    $this->get($father->photoUrl())->assertRedirect('/login');
+});
+
+it('refuses a file that is not an image, and removes a photograph', function () {
+    Storage::fake('local');
+
+    $page = Livewire::actingAs($this->admin)
+        ->test(ParentList::class)
+        ->call('edit', $this->elder->family_id)
+        ->set('photos.MOTHER', UploadedFile::fake()->create('mother.pdf', 100, 'application/pdf'))
+        ->call('save')
+        ->assertHasErrors('photos.MOTHER');
+
+    $page->set('photos.MOTHER', UploadedFile::fake()->image('mother.png', 400, 400))
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $path = $this->elder->fresh()->mother->photo_path;
+    Storage::disk('local')->assertExists($path);
+
+    Livewire::actingAs($this->admin)
+        ->test(ParentList::class)
+        ->call('edit', $this->elder->family_id)
+        ->call('removePhoto', 'MOTHER');
+
+    expect($this->elder->fresh()->mother->hasPhoto())->toBeFalse();
+    Storage::disk('local')->assertMissing($path);
 });

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Guardian;
 use App\Models\StaffDocument;
 use App\Models\StudentDocument;
 use App\Support\Context\SchoolContext;
@@ -33,6 +34,25 @@ class DocumentController extends Controller
             $document->original_name,
             ['Content-Type' => $document->mime, 'Cache-Control' => 'private, no-store'],
         );
+    }
+
+    /**
+     * A parent's photograph: for anyone who can see the parents or the
+     * students they belong to. The school scope on the binding keeps another
+     * school's parents a 404.
+     */
+    public function guardianPhoto(Request $request, Guardian $guardian): StreamedResponse
+    {
+        $user = $request->user();
+
+        abort_unless($user && ($user->can('parents.view') || $user->can('students.view')), 403);
+        abort_unless($guardian->hasPhoto(), 404);
+
+        $disk = Storage::disk($guardian->photo_disk);
+
+        abort_unless($disk->exists($guardian->photo_path), 404);
+
+        return $disk->response($guardian->photo_path, null, ['Cache-Control' => 'private, max-age=86400']);
     }
 
     public function staffDocument(Request $request, StaffDocument $document): StreamedResponse

@@ -64,6 +64,19 @@ class Guardian extends Model
         ];
     }
 
+    public function hasPhoto(): bool
+    {
+        return $this->photo_path !== null;
+    }
+
+    /** The photograph, through the route that checks who is asking; cache-busted on change. */
+    public function photoUrl(): ?string
+    {
+        return $this->hasPhoto()
+            ? route('files.guardian', ['guardian' => $this, 'v' => $this->updated_at?->timestamp])
+            : null;
+    }
+
     /** @return BelongsTo<Family, $this> */
     public function family(): BelongsTo
     {

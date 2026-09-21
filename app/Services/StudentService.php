@@ -463,6 +463,50 @@ class StudentService
     }
 
     /**
+     * A parent's photograph, for the whole family. Goes through the same
+     * handler as every other upload - an image becomes WebP on the private
+     * disk - and replaces the one before it.
+     */
+    public function setParentPhoto(Family $family, string $relationship, UploadedFile $file): Guardian
+    {
+        $guardian = $this->parentOf($family, $relationship);
+        $stored = $this->uploads->store($file, "families/{$family->id}/photos");
+        $old = $guardian->hasPhoto() ? [$guardian->photo_path, $guardian->photo_disk] : null;
+
+        $guardian->update(['photo_disk' => $stored->disk, 'photo_path' => $stored->path]);
+
+        if ($old) {
+            $this->uploads->delete($old[0], $old[1]);
+        }
+
+        return $guardian;
+    }
+
+    public function removeParentPhoto(Family $family, string $relationship): void
+    {
+        $guardian = $this->parentOf($family, $relationship);
+
+        if ($guardian->hasPhoto()) {
+            $this->uploads->delete($guardian->photo_path, $guardian->photo_disk);
+            $guardian->update(['photo_disk' => null, 'photo_path' => null]);
+        }
+    }
+
+    private function parentOf(Family $family, string $relationship): Guardian
+    {
+        $guardian = Guardian::query()->where([
+            'family_id' => $family->id,
+            'relationship_id' => app(LookupCatalogue::class)->id('relationship', $relationship),
+        ])->first();
+
+        if (! $guardian) {
+            throw new DomainRefusal(__('Save the parent\'s name first, then add their photograph.'));
+        }
+
+        return $guardian;
+    }
+
+    /**
      * The family's father and mother, written once for every child in it.
      *
      * Only what the caller sends is written: a field left out keeps its value

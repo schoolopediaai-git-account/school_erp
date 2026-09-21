@@ -12,6 +12,7 @@ use App\Support\Lookups\LookupCatalogue;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Url;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 use Livewire\WithPagination;
 
 /**
@@ -24,7 +25,7 @@ use Livewire\WithPagination;
  */
 class ParentList extends Component
 {
-    use InteractsWithToasts, WithPagination;
+    use InteractsWithToasts, WithFileUploads, WithPagination;
 
     /** What the parents' side of the family is: the fields this page edits. */
     public const FIELDS = [
@@ -45,6 +46,14 @@ class ParentList extends Component
 
     /** @var array<string, mixed> */
     public array $form = [];
+
+    /**
+     * Photographs chosen in the panel, keyed FATHER / MOTHER. Stored on save,
+     * with the rest of the family's details.
+     *
+     * @var array<string, mixed>
+     */
+    public array $photos = [];
 
     public function mount(): void
     {
@@ -96,10 +105,30 @@ class ParentList extends Component
         $this->resetValidation();
     }
 
+    /** Take a parent's photograph off, straight away. */
+    public function removePhoto(string $relationship, StudentService $students): void
+    {
+        abort_unless(in_array($relationship, ['FATHER', 'MOTHER'], true), 404);
+
+        $family = Family::query()->findOrFail($this->editingId);
+
+        try {
+            $students->removeParentPhoto($family, $relationship);
+        } catch (DomainRefusal $refusal) {
+            $this->toastError($refusal->getMessage());
+
+            return;
+        }
+
+        unset($this->photos[$relationship]);
+        $this->toast(__('Photograph removed.'));
+    }
+
     public function closeEdit(): void
     {
         $this->editingId = null;
         $this->form = [];
+        $this->photos = [];
         $this->resetValidation();
     }
 
@@ -108,13 +137,25 @@ class ParentList extends Component
         $family = Family::query()->findOrFail($this->editingId);
 
         $this->validate(
-            $this->rules(),
-            PrefixedRules::messages(StudentRequest::messagesFor()),
+            $this->rules() + [
+                'photos.FATHER' => ['nullable', 'image', 'max:4096'],
+                'photos.MOTHER' => ['nullable', 'image', 'max:4096'],
+            ],
+            PrefixedRules::messages(StudentRequest::messagesFor()) + [
+                'photos.*.image' => __('A photograph is an image — JPG, PNG or WebP.'),
+                'photos.*.max' => __('The photograph must be under 4 MB.'),
+            ],
             PrefixedRules::attributes(StudentRequest::rulesFor(), StudentRequest::attributeNames()),
         );
 
         try {
             $family = $students->updateFamily($family, array_intersect_key($this->form, array_flip(self::FIELDS)), auth()->id());
+
+            foreach (['FATHER', 'MOTHER'] as $relationship) {
+                if (! empty($this->photos[$relationship])) {
+                    $students->setParentPhoto($family, $relationship, $this->photos[$relationship]);
+                }
+            }
         } catch (DomainRefusal $refusal) {
             $this->toastError($refusal->getMessage());
 
@@ -164,7 +205,7 @@ class ParentList extends Component
 
         return view('livewire.parent-list', [
             'families' => $families,
-            'editing' => $this->editingId ? Family::query()->with(['students.currentEnrollment.schoolClass', 'students.currentEnrollment.section'])->find($this->editingId) : null,
+            'editing' => $this->editingId ? Family::query()->with(['father', 'mother', 'students.currentEnrollment.schoolClass', 'students.currentEnrollment.section'])->find($this->editingId) : null,
             'states' => app(LookupCatalogue::class)->options('state'),
         ]);
     }
