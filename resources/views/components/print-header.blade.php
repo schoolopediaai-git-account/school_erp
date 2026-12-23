@@ -13,7 +13,7 @@
 
 <div data-print-only {{ $attributes->merge(['class' => 'mb-4']) }}>
     @if ($school?->hasPrintHeader())
-        <img src="{{ route('files.print-header') }}?v={{ $school->updated_at?->timestamp }}" alt="{{ $school->name }}" class="block max-h-32 w-full object-contain">
+        <img src="{{ route('files.print-header') }}?v={{ $school->updated_at?->timestamp }}" alt="{{ $school->name }}" class="mx-auto block h-auto w-3/5">
     @else
         <div class="flex items-center gap-4 border-b-2 border-copper pb-3">
             @if ($school?->hasLogo())

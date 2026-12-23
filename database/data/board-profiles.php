@@ -37,9 +37,9 @@ return [
         ],
     ],
     'icse' => [
-        'name' => 'CISCE · ICSE (IX–X)',
+        'name' => 'ICSE (IX–X)',
         'boards' => ['ICSE'],
-        'reference' => 'Unverified — check the current CISCE regulations',
+        'reference' => 'Unverified — check the current ICSE regulations',
         'rules' => [
             // English and the best four others.
             'best_of' => 5,

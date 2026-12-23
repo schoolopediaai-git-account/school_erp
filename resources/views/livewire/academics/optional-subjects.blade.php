@@ -1,283 +1,162 @@
 @php
-    $tile = 'u-lift u-art u-sheen u-sheen-bright max-sm:gap-3 max-sm:px-4 max-sm:py-4';
-    $groups = $offer['groups'] ?? collect();
-    $singles = $offer['singles'] ?? collect();
-    $optionalCount = ($offer['optional'] ?? collect())->count();
+    // Without the page's Edit (Settings -> Permissions) this is a read-only
+    // record of who takes what.
+    $canEdit = Gate::allows('academics.optionals:edit');
+    $canAssign = $canEdit && $tab === 'assign' && $optional->isNotEmpty();
+    $byId = $optional->keyBy('id');
 @endphp
 
-<div class="flex flex-col gap-8">
-    <x-page-header
-        :title="__('Optional subjects')"
-        :subtitle="__('Which subjects a class lets its students choose, and what each student picked. Everything saves as you go.')"
-    >
+<div class="flex flex-col gap-6">
+    <x-page-header :title="__('Optional subjects')" :subtitle="__('Pick a class and a section to see its students and the optional subjects they take.')">
         <x-slot:actions>
-            <x-button variant="ghost" :href="route('settings.subjects')" wire:navigate>{{ __('Subjects') }}</x-button>
+            <x-button @click="$dispatch('guide-start')" variant="ghost" dusk="show-me-how">{{ __('Show me how') }}</x-button>
+            <x-button variant="ghost" :href="route('settings.subjects')" wire:navigate data-guide="subjects-link">{{ __('Subjects') }}</x-button>
         </x-slot:actions>
     </x-page-header>
 
-    <section class="grid grid-cols-2 gap-3 sm:gap-6 xl:grid-cols-4" aria-label="{{ __('Choosing, in numbers') }}">
-        <x-stat :class="$tile" accent="copper" icon="subjects" :label="__('Classes with options')" :value="$totals['classes']" :meta="__('The rest take every subject')" />
-        <x-stat :class="$tile" accent="amber" icon="students" :label="__('Students chosen')" :value="number_format($totals['done'])"
-            :progress="$totals['students'] ? (int) round($totals['done'] / max(1, $totals['students']) * 100) : 0"
-            :meta="__('of :n who have a choice to make', ['n' => number_format($totals['students'])])" :index="1" />
-        <x-stat :class="$tile" accent="stone" icon="check" :label="__('Still to choose')" :value="number_format($totals['pending'])"
-            :meta="$totals['pending'] ? __('Waiting on a pick') : __('Everybody has chosen')" :status="$totals['pending'] ? 'warn' : null" />
-        <x-stat :class="$tile" accent="ink" icon="classes" :label="__('Choices in this class')" :value="$groups->count() + $singles->count()" :meta="$class?->name ?? '—'" />
-    </section>
+    <x-guide id="optional-subjects" :steps="$guide" />
 
-    {{-- ---------------------------------------------------- which class --}}
-    {{-- Class and section together, above the class it is showing: a school
-         with twenty classes made a rail longer than the screen, and picking a
-         section was a separate hunt further down the page. The state of each
-         class rides in its own option, so nothing is lost with the list. --}}
-    <section class="u-hover-shadow flex flex-col gap-4 border border-line bg-surface-raised p-4 sm:flex-row sm:items-end sm:gap-5 sm:p-5"
-        aria-label="{{ __('Which class') }}">
-        @php
-            // Each class carries its own state into the list, so choosing one
-            // is still an informed choice without the rail beside it.
-            $classOptions = $overview->mapWithKeys(fn ($c) => [$c['class']->id => $c['class']->name.' — '.match (true) {
-                $c['optional'] === 0 => __('no options'),
-                $c['pending'] > 0 => trans_choice('{1}1 still to choose|[2,*]:count still to choose', $c['pending'], ['count' => $c['pending']]),
-                default => __('all chosen'),
-            }])->all();
-            $current = $overview->firstWhere(fn ($c) => $c['class']->id === $classId);
-        @endphp
-
-        <div class="sm:max-w-sm sm:flex-1" wire:key="class-pick-{{ $classId }}">
-            <x-form.select name="classId" :label="__('Class')" keyed wire:model.live="classId" :options="$classOptions" />
+    <div class="-mx-1 overflow-x-auto px-1">
+        <div class="flex min-w-max gap-x-6 border-b border-line" role="tablist" aria-label="{{ __('Optional subjects') }}">
+            @foreach (['assign' => $canEdit ? __('Assign') : __('Students'), 'list' => __('Assigned list')] as $key => $label)
+                <button type="button" role="tab" aria-selected="{{ $tab === $key ? 'true' : 'false' }}" wire:click="openTab('{{ $key }}')" data-guide="tab-{{ $key }}" dusk="tab-{{ $key }}" @class([
+                    't-label -mb-px border-b-2 pb-2 text-sm whitespace-nowrap transition-colors',
+                    'border-copper text-copper-text' => $tab === $key,
+                    'border-transparent text-ink-muted hover:text-ink' => $tab !== $key,
+                ])>{{ $label }}</button>
+            @endforeach
         </div>
-
-        <div class="sm:max-w-xs sm:flex-1" wire:key="sec-{{ $classId }}-{{ $sectionId }}">
-            <x-form.select name="sectionId" :label="__('Section')" keyed wire:model.live="sectionId"
-                :placeholder="__('All sections')"
-                :options="$sections->mapWithKeys(fn ($s) => [$s->id => __('Section :name', ['name' => $s->name])])->all()"
-                :helper="$sections->isEmpty() ? __('This class has no sections') : null" />
-        </div>
-
-        {{-- How this class stands, since the list that used to say so is gone. --}}
-        @if ($current)
-            <p class="flex flex-wrap items-center gap-2 sm:pb-3">
-                @if ($current['optional'] === 0)
-                    <span class="t-overline bg-surface-sunk px-1.5 py-0.5 text-ink-muted">{{ __('No options') }}</span>
-                @elseif ($current['pending'])
-                    <span class="t-overline bg-warning-fill px-1.5 py-0.5 text-warning">{{ trans_choice('{1}1 to choose|[2,*]:count to choose', $current['pending'], ['count' => $current['pending']]) }}</span>
-                @else
-                    <span class="t-overline bg-success-fill px-1.5 py-0.5 text-success">{{ __('All chosen') }}</span>
-                @endif
-                @if ($current['optional'])
-                    <span class="t-num text-sm text-ink-muted">{{ $current['done'] }}/{{ $current['students'] }} {{ __('chosen') }}</span>
-                @endif
-            </p>
-        @endif
-    </section>
-
-    <div class="grid grid-cols-1 gap-6">
-
-        @if (! $class)
-            <div class="flex flex-col items-start gap-3 border-l-[3px] border-l-line-strong bg-surface-sunk px-6 py-8">
-                <p class="t-overline text-ink-muted">{{ __('No classes yet') }}</p>
-                <a href="{{ route('settings.classes') }}" wire:navigate class="t-label text-copper-text underline underline-offset-4">{{ __('Add classes') }}</a>
-            </div>
-        @else
-            <div class="flex min-w-0 flex-col gap-8" wire:loading.class="opacity-70" wire:target="classId">
-                {{-- ------------------------------------------ what is on offer --}}
-                <section class="u-hover-shadow flex flex-col gap-4 border border-line border-t-[3px] border-t-copper bg-surface-raised p-4 sm:p-6" aria-label="{{ __('What this class offers') }}">
-                    <div class="flex flex-wrap items-start justify-between gap-3">
-                        <div>
-                            <h2 class="t-title text-xl">{{ $class->name }}</h2>
-                            <p class="mt-1 text-sm text-ink-soft">
-                                @if ($optionalCount === 0)
-                                    {{ __('Every subject here is taken by the whole class.') }}
-                                @else
-                                    {{ trans_choice('{1}1 subject is chosen by the student.|[2,*]:count subjects are chosen by the student.', $optionalCount, ['count' => $optionalCount]) }}
-                                    @if ($groups->count())
-                                        {{ trans_choice('{1}One of them is a choice of one from a group.|[2,*]:count of them are groups to pick one from.', $groups->count(), ['count' => $groups->count()]) }}
-                                    @endif
-                                @endif
-                            </p>
-                        </div>
-                        <x-button variant="ghost" size="sm" wire:click="$toggle('setupOpen')">
-                            {{ $setupOpen ? __('Hide the set-up') : __('Set up the options') }}
-                        </x-button>
-                    </div>
-
-                    @if ($setupOpen)
-                        <p class="text-sm text-ink-soft">{{ __('Tick a subject the students choose. Give two or more the same group name — "Third language" — and each student picks exactly one of them.') }}</p>
-
-                        <ul class="grid grid-cols-1 gap-2 xl:grid-cols-2">
-                            @foreach ($subjects as $subject)
-                                @php $isOptional = (bool) $subject->pivot->is_optional; @endphp
-                                <li wire:key="opt-{{ $class->id }}-{{ $subject->id }}" @class([
-                                    'flex flex-wrap items-center gap-3 border border-l-[3px] px-3 py-2.5',
-                                    'border-line border-l-copper bg-surface' => $isOptional,
-                                    'border-line-soft border-l-line-strong bg-surface-alt' => ! $isOptional,
-                                ])>
-                                    <label class="flex min-w-0 flex-1 items-center gap-2.5">
-                                        <input type="checkbox" class="h-4 w-4 accent-copper" @checked($isOptional) wire:click="toggleOptional({{ $subject->id }})" />
-                                        <span class="min-w-0">
-                                            <span @class(['block truncate font-medium', 'text-ink' => $isOptional, 'text-ink-soft' => ! $isOptional])>{{ $subject->name }}</span>
-                                            <span class="block text-sm text-ink-muted">{{ $isOptional ? __('Chosen by the student') : __('Taken by everybody') }}</span>
-                                        </span>
-                                    </label>
-
-                                    @if ($isOptional)
-                                        <label class="flex items-center gap-2">
-                                            <span class="t-overline text-ink-muted">{{ __('Group') }}</span>
-                                            <input
-                                                type="text"
-                                                list="option-groups"
-                                                maxlength="40"
-                                                placeholder="{{ __('On its own') }}"
-                                                class="u-input h-10 w-44"
-                                                wire:model.blur="groupOf.{{ $subject->id }}"
-                                                aria-label="{{ __('Group for :subject', ['subject' => $subject->name]) }}"
-                                            />
-                                        </label>
-                                    @endif
-                                </li>
-                            @endforeach
-                        </ul>
-
-                        <datalist id="option-groups">
-                            @foreach ($groupNames as $name)
-                                <option value="{{ $name }}"></option>
-                            @endforeach
-                        </datalist>
-                    @endif
-                </section>
-
-                @if ($optionalCount === 0)
-                    <div class="flex flex-col items-start gap-2 border-l-[3px] border-l-line-strong bg-surface-sunk px-6 py-6">
-                        <p class="t-overline text-ink-muted">{{ __('Nothing to choose') }}</p>
-                        <p class="max-w-prose leading-6 text-ink-soft">{{ __('Set up the options above, and this class\'s students will have something to pick.') }}</p>
-                    </div>
-                @else
-                    {{-- ------------------------------------------- the students --}}
-                    {{-- A white card with a coloured top rule, like every section
-                         of the page. Amber: the offer panel above is copper. --}}
-                    <x-card :lift="false" :title="__('Who chose what')" tone="raised" accent="amber" aria-label="{{ __('Who chose what') }}">
-                        <p class="-mt-2 text-sm leading-6 text-ink-muted">{{ __('One tap a student. A pick inside a group replaces the last one.') }}</p>
-
-                        <div class="mt-4 flex flex-col gap-3 border-b border-line-soft pb-5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-                            <div class="flex flex-wrap items-end gap-2">
-                                <div class="grid grid-cols-2 border border-line-strong" role="group" aria-label="{{ __('Show') }}">
-                                    @foreach (['all' => __('Everybody'), 'pending' => __('Still to choose')] as $key => $label)
-                                        <button type="button" wire:click="$set('show', '{{ $key }}')" aria-pressed="{{ $show === $key ? 'true' : 'false' }}"
-                                            @class([
-                                                't-label h-10 px-3 transition-colors duration-200',
-                                                'bg-copper text-ink-invert' => $show === $key,
-                                                'text-ink-muted hover:bg-surface-tint hover:text-ink' => $show !== $key,
-                                            ])>{{ $label }}@if ($key === 'pending' && $pendingCount) · {{ $pendingCount }}@endif</button>
-                                    @endforeach
-                                </div>
-                            </div>
-
-                        {{-- How the class split, and a way to settle the rest. --}}
-                        <div class="flex flex-wrap items-center gap-2">
-                            @foreach ($offer['optional'] as $subject)
-                                @php $taken = $counts[$subject->id] ?? 0; @endphp
-                                <span class="flex items-center gap-2 border border-line bg-surface-raised px-3 py-1.5">
-                                    <span class="text-ink">{{ $subject->name }}</span>
-                                    <span class="t-num font-medium text-copper-text">{{ $taken }}</span>
-                                    @if ($sectionId || $sections->isEmpty())
-                                        <button type="button" wire:click="giveRest({{ $subject->id }})" class="t-label text-copper-text underline underline-offset-2 hover:text-copper">{{ __('give the rest') }}</button>
-                                    @endif
-                                </span>
-                            @endforeach
-                        </div>
-                        </div>
-
-                        @if ($roster->isEmpty())
-                            <div class="mt-5 border-l-[3px] border-l-line-strong bg-surface-sunk px-6 py-6 text-ink-soft">
-                                {{ $show === 'pending' ? __('Everybody in this list has chosen.') : __('No students on this roll yet.') }}
-                            </div>
-                        @else
-                            <div class="-mx-6 overflow-x-auto">
-                                <table class="w-full border-collapse">
-                                    <thead class="hidden sm:table-header-group">
-                                        <tr class="bg-surface-sunk text-left">
-                                            <th class="t-overline sticky left-0 z-10 min-w-56 bg-surface-sunk px-6 py-3 font-medium text-ink-muted">{{ __('Student') }}</th>
-                                            @foreach ($groups as $groupName => $groupSubjects)
-                                                <th class="t-overline min-w-56 px-4 py-3 font-medium text-ink last:pr-6">{{ $groupName }}</th>
-                                            @endforeach
-                                            @if ($singles->count())
-                                                <th class="t-overline min-w-56 px-4 py-3 pr-6 font-medium text-ink">{{ __('Extra subjects') }}</th>
-                                            @endif
-                                        </tr>
-                                    </thead>
-                                    <tbody class="block sm:table-row-group">
-                                        @foreach ($roster as $row)
-                                            @php
-                                                $student = $row['student'];
-                                                $chosen = collect($row['choices'])->pluck('subject_id')->all();
-                                            @endphp
-                                            <tr wire:key="row-{{ $student->id }}" @class([
-                                                'u-row block border-b border-line-soft last:border-0 sm:table-row',
-                                                'bg-warning-fill/40' => ! $row['done'],
-                                            ])>
-                                                <th scope="row" class="sticky left-0 z-10 block bg-surface-raised px-6 pt-3 text-left font-normal sm:table-cell sm:py-3">
-                                                    <span class="flex items-center gap-2">
-                                                        @if ($row['roll'])
-                                                            <span class="t-num flex h-7 min-w-7 items-center justify-center bg-surface-sunk px-1 text-ink-soft">{{ $row['roll'] }}</span>
-                                                        @endif
-                                                        <span class="min-w-0">
-                                                            <span class="block truncate font-medium text-ink">{{ $student->fullName() }}</span>
-                                                            <span class="t-num block text-sm text-ink-muted">
-                                                                {{ $student->admission_no }}@isset($row['section']) · {{ $row['section']->name }}@endisset
-                                                            </span>
-                                                        </span>
-                                                    </span>
-                                                </th>
-
-                                                @foreach ($groups as $groupName => $groupSubjects)
-                                                    <td class="block px-6 pb-3 sm:table-cell sm:px-4 sm:py-2 sm:last:pr-6">
-                                                        <span class="t-overline mb-1 block text-ink-muted sm:hidden">{{ $groupName }}</span>
-                                                        <span class="flex flex-wrap gap-1.5">
-                                                            @foreach ($groupSubjects as $subject)
-                                                                @php $on = in_array($subject->id, $chosen, true); @endphp
-                                                                <button
-                                                                    type="button"
-                                                                    wire:click="pick({{ $student->id }}, {{ $subject->id }})"
-                                                                    aria-pressed="{{ $on ? 'true' : 'false' }}"
-                                                                    @class([
-                                                                        'u-btn border px-3 py-1.5 transition-colors duration-200',
-                                                                        'border-copper bg-copper text-ink-invert' => $on,
-                                                                        'border-line-strong text-ink hover:border-copper hover:bg-surface-tint' => ! $on,
-                                                                    ])
-                                                                >{{ $subject->label() }}</button>
-                                                            @endforeach
-                                                        </span>
-                                                    </td>
-                                                @endforeach
-
-                                                @if ($singles->count())
-                                                    <td class="block px-6 pb-3 sm:table-cell sm:px-4 sm:py-2 sm:pr-6">
-                                                        <span class="t-overline mb-1 block text-ink-muted sm:hidden">{{ __('Extra subjects') }}</span>
-                                                        <span class="flex flex-wrap gap-3">
-                                                            @foreach ($singles as $subject)
-                                                                <label class="flex items-center gap-2 text-ink">
-                                                                    <input type="checkbox" class="h-4 w-4 accent-copper"
-                                                                        @checked(in_array($subject->id, $chosen, true))
-                                                                        wire:click="toggle({{ $student->id }}, {{ $subject->id }})" />
-                                                                    {{ $subject->label() }}
-                                                                </label>
-                                                            @endforeach
-                                                        </span>
-                                                    </td>
-                                                @endif
-                                            </tr>
-                                        @endforeach
-                                    </tbody>
-                                </table>
-                            </div>
-
-                            <p class="border-t border-line-soft pt-4 text-sm text-ink-muted">
-                                {{ __('A row with an amber tint is still waiting on a pick. Core subjects are not listed — everybody takes those.') }}
-                            </p>
-                        @endif
-                    </x-card>
-                @endif
-            </div>
-        @endif
     </div>
+
+    {{-- 1. Which class and section, the same for both tabs. --}}
+    <section class="flex flex-wrap items-end gap-4 border border-line bg-surface-raised p-4 sm:p-5" aria-label="{{ __('Which class and section') }}" data-guide="pick">
+        <div class="w-full sm:w-44">
+            <x-form.select name="classId" :label="__('Class')" keyed required wire:model.live="classId" :placeholder="__('Choose a class')" :options="$classOptions" />
+        </div>
+        <div class="w-full sm:w-44" wire:key="sec-{{ $classId }}-{{ $tab }}">
+            <x-form.select name="sectionId" :label="__('Section')" keyed :required="$tab === 'assign'" wire:model.live="sectionId"
+                :placeholder="$tab === 'list' ? __('All sections') : __('Choose a section')" :options="$sectionOptions" :disabled="$sectionOptions === []"
+                :helper="$ready && $sectionOptions === [] ? __('This class has no sections') : null" />
+        </div>
+    </section>
+
+    @if (! $ready)
+        <div class="flex flex-col items-start gap-2 border-l-[3px] border-l-line-strong bg-surface-sunk px-6 py-8" dusk="pick-first">
+            <p class="t-overline text-ink-muted">{{ $class ? __('Pick a section') : __('Pick a class') }}</p>
+            <p class="text-ink-soft">{{ $class ? __('Choose a section to see its students.') : ($tab === 'list' ? __('Choose a class to see who has which optional subject.') : __('Choose a class, then a section, to see the students.')) }}</p>
+        </div>
+    @else
+        {{-- 2. Its students. --}}
+        <x-card :lift="false" tone="raised" accent="copper" :title="$tab === 'list' ? __('Assigned list') : __('Students')" data-guide="picks" wire:key="list-{{ $tab }}-{{ $classId }}-{{ $sectionId }}">
+            @if ($optional->isEmpty())
+                <div class="mb-5 border-l-[3px] border-l-warning bg-warning-fill px-4 py-3 text-sm text-warning" dusk="no-options">
+                    {{ $sectionId ? __('This section has no optional subjects.') : __('This class has no optional subjects.') }}
+                    @can('subjects.manage')
+                        {{ __('On Subjects, edit a subject and pick Optional subject.') }}
+                        <a href="{{ route('settings.subjects') }}" wire:navigate class="font-medium underline underline-offset-4">{{ __('Open Subjects') }}</a>
+                    @endcan
+                </div>
+            @elseif ($canAssign)
+                <p class="pb-5 text-sm text-ink-muted">{{ __('Open the dropdown beside a student and pick one or more subjects. Each one saves at once.') }}</p>
+            @endif
+
+            @if ($roster->isEmpty())
+                <div class="border-l-[3px] border-l-line-strong bg-surface-sunk px-6 py-6 text-ink-soft">
+                    {{ match (true) {
+                        $tab === 'list' => __('No student here has an optional subject yet.'),
+                        default => __('No students here yet.'),
+                    } }}
+                </div>
+            @else
+                <div class="-mx-6 overflow-x-auto" wire:loading.class="opacity-70" wire:target="classId,sectionId,openTab">
+                    <table class="w-full border-collapse">
+                        <thead>
+                            <tr class="bg-surface-sunk text-left">
+                                <th class="t-overline w-16 px-4 py-3 font-medium text-ink-muted">{{ __('Roll') }}</th>
+                                <th class="t-overline px-4 py-3 whitespace-nowrap font-medium text-ink-muted">{{ __('Adm. no') }}</th>
+                                <th class="t-overline px-4 py-3 font-medium text-ink-muted">{{ __('Student') }}</th>
+                                @if (! $sectionId)
+                                    <th class="t-overline px-4 py-3 font-medium text-ink-muted">{{ __('Section') }}</th>
+                                @endif
+                                @if ($showStream)
+                                    <th class="t-overline px-4 py-3 font-medium text-ink-muted">{{ __('Stream') }}</th>
+                                @endif
+                                <th class="t-overline w-1/2 px-4 py-3 pr-6 font-medium text-ink-muted">{{ __('Optional subjects') }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach ($roster as $row)
+                                @php $student = $row['student']; @endphp
+                                <tr wire:key="row-{{ $student->id }}" class="u-row border-b border-line-soft last:border-0">
+                                    <td class="t-num px-4 py-3 text-ink-soft">{{ $row['roll'] ?? '—' }}</td>
+                                    <td class="t-num px-4 py-3 whitespace-nowrap text-ink-soft">{{ $student->admission_no ?? '—' }}</td>
+                                    <td class="px-4 py-3">
+                                        <span class="flex items-center font-medium text-ink">{{ $student->fullName() }}<x-rte-badge :student="$student" class="ml-1 shrink-0" /></span>
+                                    </td>
+                                    @if (! $sectionId)
+                                        <td class="px-4 py-3 text-ink-soft">{{ $sectionNames[$row['enrollment']->section_id] ?? '—' }}</td>
+                                    @endif
+                                    @if ($showStream)
+                                        <td class="px-4 py-3 whitespace-nowrap text-ink-soft" data-stream>{{ $row['enrollment']->stream?->name ?? '—' }}</td>
+                                    @endif
+                                    <td class="px-4 py-3 pr-6">
+                                        @if ($canAssign)
+                                            {{-- The list is fixed to the window, so the table never cuts it off. --}}
+                                            <div class="min-w-48" x-data="{
+                                                    open: false, at: '',
+                                                    show() {
+                                                        const box = this.$refs.trigger.getBoundingClientRect();
+                                                        const below = window.innerHeight - box.bottom > 280;
+                                                        this.at = `left:${box.left}px;width:${box.width}px;` + (below ? `top:${box.bottom + 4}px` : `bottom:${window.innerHeight - box.top + 4}px`);
+                                                        this.open = true;
+                                                    },
+                                                }"
+                                                @click.outside="open = false" @keydown.escape.stop="open = false; $refs.trigger.focus()" @scroll.window.passive="open = false" @resize.window="open = false">
+                                                <button type="button" x-ref="trigger" @click="open ? open = false : show()" :aria-expanded="open" aria-haspopup="true"
+                                                    aria-label="{{ __('Optional subjects of :name', ['name' => $student->fullName()]) }}"
+                                                    class="u-input flex h-auto min-h-11 w-full items-center justify-between gap-2 py-1.5 text-left" dusk="subjects-{{ $student->id }}">
+                                                    <span class="flex min-w-0 flex-wrap gap-1.5">
+                                                        @forelse ($row['taken'] as $id)
+                                                            <span class="t-overline bg-copper px-1.5 py-0.5 text-ink-invert">{{ $byId->get($id)?->name }}<x-subject-tag :subject="$byId->get($id)" plain /></span>
+                                                        @empty
+                                                            <span class="text-line-strong">{{ __('Choose subjects') }}</span>
+                                                        @endforelse
+                                                    </span>
+                                                    <svg viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.5" class="h-2 w-3 shrink-0 text-ink-muted" aria-hidden="true"><path d="M1 1.5 6 6.5l5-5" /></svg>
+                                                </button>
+                                                <div x-show="open" x-cloak :style="at" class="fixed z-40 max-h-64 overflow-y-auto border border-line-strong bg-surface-raised py-1" role="group" aria-label="{{ __('Optional subjects') }}">
+                                                    @foreach ($optional as $subject)
+                                                        @php $on = in_array($subject->id, $row['taken'], true); @endphp
+                                                        <label class="flex cursor-pointer items-center gap-3 px-3 py-2.5 text-body text-ink-soft transition-colors hover:bg-surface-sunk hover:text-ink" wire:key="s-{{ $student->id }}-{{ $subject->id }}-{{ $on ? 1 : 0 }}">
+                                                            <input type="checkbox" class="h-4 w-4 shrink-0 accent-copper" @checked($on)
+                                                                wire:click="setSubject({{ $student->id }}, {{ $subject->id }}, $event.target.checked)" dusk="set-{{ $student->id }}-{{ $subject->id }}">
+                                                            <span>
+                                                                <span class="block">{{ $subject->name }}</span>
+                                                                <x-subject-tag :subject="$subject" />
+                                                                @if (filled($subject->pivot->option_group))
+                                                                    <span class="block text-sm text-ink-muted">{{ __('Only one from :group', ['group' => $subject->pivot->option_group]) }}</span>
+                                                                @endif
+                                                            </span>
+                                                        </label>
+                                                    @endforeach
+                                                </div>
+                                            </div>
+                                        @else
+                                            <span class="flex flex-wrap gap-1.5">
+                                                @forelse ($row['taken'] as $id)
+                                                    <span class="t-overline bg-copper px-1.5 py-0.5 text-ink-invert">{{ $byId->get($id)?->name }}<x-subject-tag :subject="$byId->get($id)" plain /></span>
+                                                @empty
+                                                    <span class="text-sm text-ink-muted">{{ $optional->isEmpty() ? '—' : __('Not assigned') }}</span>
+                                                @endforelse
+                                            </span>
+                                        @endif
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+        </x-card>
+    @endif
 </div>

@@ -1,9 +1,7 @@
 <?php
 
 use App\Models\Exam;
-use App\Models\ExamAttendance;
 use App\Models\ExamSeatPlan;
-use App\Models\ExamSubject;
 use App\Models\GradeScale;
 use App\Models\Result;
 use App\Models\ResultSetup;
@@ -44,10 +42,13 @@ it('shows grade scales and their bands at every width', function () {
 
     $this->browse(function (Browser $browser) use ($scale) {
         examWidthsPrincipal($browser);
-        atEveryWidth($browser, "/exams/grades?scale={$scale->id}", 'input[wire\\:model="bands.0.grade"]', 'grade-scales');
+        // The grade form on the left, each scale's grades in a table on the right.
+        atEveryWidth($browser, '/exams/grades', 'input[wire\\:model="gradeForm.grade"]', 'grade-scales');
+        // A scale's settings drawer.
+        atEveryWidth($browser, "/exams/grades?scale={$scale->id}", 'input[wire\\:model="scaleForm.name"]', 'grade-scale-settings');
 
-        // On a phone each band is a card, its headings beside the boxes.
-        $browser->resizeViewport(360, 800)->visit("/exams/grades?scale={$scale->id}")
+        // On a phone each grade is a card, its headings beside the values.
+        $browser->resizeViewport(360, 800)->visit('/exams/grades')
             ->waitFor('table[data-stack] tbody tr', 15);
 
         expect($browser->script("return getComputedStyle(document.querySelector('table[data-stack] tbody tr')).display;")[0])
@@ -65,26 +66,6 @@ it('shows the seat plan at every width', function () {
         atEveryWidth($browser, $base.'&view=rooms', 'table[data-stack]', 'seat-plan-rooms');
         atEveryWidth($browser, $base.'&view=seats', '[data-print-hide]', 'seat-plan-seats');
         atEveryWidth($browser, $base.'&view=classes', 'table[data-stack]', 'seat-plan-classes');
-    });
-});
-
-it('shows exam attendance, the papers and one list, at every width', function () {
-    $taken = ExamAttendance::query()->firstOrFail();
-    $paper = ExamSubject::query()->findOrFail($taken->exam_subject_id);
-
-    $this->browse(function (Browser $browser) use ($paper, $taken) {
-        examWidthsPrincipal($browser);
-
-        $day = $paper->exam_on->toDateString();
-        atEveryWidth($browser, "/exams/attendance?exam={$paper->exam_id}&day={$day}", 'button[wire\\:click^="open("]', 'exam-attendance-papers');
-
-        $list = "/exams/attendance?exam={$paper->exam_id}&day={$day}&paper={$paper->id}&section=".($taken->section_id ?? 0);
-        atEveryWidth($browser, $list, 'input[type="checkbox"][wire\\:model\\.live^="absent."]', 'exam-attendance-list');
-
-        // The Save button stays on screen however long the list is.
-        $browser->resizeViewport(360, 700)->visit($list)->waitForText('SAVE ATTENDANCE', 15);
-        expect($browser->script("const r = [...document.querySelectorAll('button')].find(b => b.innerText.includes('SAVE ATTENDANCE')).getBoundingClientRect(); return r.bottom <= window.innerHeight;")[0])
-            ->toBeTrue();
     });
 });
 
@@ -162,6 +143,6 @@ it('opens the exam card menu with the screens the exam leads to', function () {
             "return [...document.querySelectorAll('[role=\"menu\"]')].filter(m => m.getClientRects().length > 0).map(m => m.innerText).join('|');"
         )[0];
 
-        expect(mb_strtoupper($open))->toContain('SEAT PLAN')->toContain('EXAM ATTENDANCE')->toContain('RESULTS');
+        expect(mb_strtoupper($open))->toContain('SEAT PLAN')->toContain('RESULTS')->not->toContain('EXAM ATTENDANCE');
     });
 });

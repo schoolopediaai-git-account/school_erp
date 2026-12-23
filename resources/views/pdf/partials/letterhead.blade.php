@@ -5,11 +5,16 @@
     printed at the right of the made header).
 --}}
 @if ($letterhead['image'])
-    <div style="margin-bottom: 8px; text-align: center;">
-        <img src="{{ $letterhead['image'] }}" style="width: 100%; max-height: 120px;" alt="{{ $letterhead['name'] }}">
-    </div>
+    {{-- One side fixed only, so the picture never stretches (pdf/partials/header-image). --}}
+    @include('pdf.partials.header-image', [
+        'image' => $letterhead['image'],
+        'width' => $pageWidth ?? 190,
+        'max' => 32,
+        'alt' => $letterhead['name'],
+        'gap' => '8px',
+    ])
 @else
-    <table style="width: 100%; border-collapse: collapse; border-bottom: 2px solid #8a4b1f; margin-bottom: 8px;">
+    <table class="letterhead" style="width: 100%; border-collapse: collapse; border-bottom: 2px solid #8a4b1f; margin-bottom: 8px;">
         <tr>
             @if ($letterhead['logo'])
                 <td style="width: 76px; padding: 0 10px 8px 0; vertical-align: middle;">

@@ -14,13 +14,15 @@
     <style>
         @page { margin: 10mm 8mm; }
         * { box-sizing: border-box; }
-        body { font-family: 'DejaVu Sans', sans-serif; font-size: 8.5px; color: #1f2328; }
+        body { font-family: 'Noto Sans', 'DejaVu Sans', sans-serif; font-size: 8.5px; color: #1f2328; }
         table { width: 100%; border-collapse: collapse; }
         .muted { color: #5f6770; }
         .title { margin: 2px 0 8px; padding: 5px 0; border-bottom: 1px solid #c9ccd1; text-align: center; font-size: 12px; font-weight: bold; text-transform: uppercase; letter-spacing: .08em; }
         .grid th, .grid td { border: 1px solid #b9bdc3; padding: 3px 4px; }
         .grid th { background: #f1ede8; font-size: 7.5px; text-transform: uppercase; letter-spacing: .03em; }
         .grid td.n, .grid th.n { text-align: center; }
+        .grid th.repeat { border: 0 !important; background: transparent !important; padding: 0 0 4px !important; font-size: 10px; font-weight: normal; text-transform: none; letter-spacing: 0; text-align: center; }
+        .grid th.repeat td, .grid th.repeat th { border: 0 !important; background: transparent !important; height: auto !important; }
         .grid tbody tr:nth-child(even) td { background: #faf8f5; }
         .fail { color: #b3261e; font-weight: bold; }
         .key { margin-top: 8px; font-size: 8px; color: #5f6770; }
@@ -38,17 +40,18 @@
     $where = $sheet['class']?->name.($sheet['section'] ? ' — '.$sheet['section']->name : '');
 @endphp
 
-@include('pdf.partials.letterhead', ['letterhead' => $letterhead, 'aside' => __('Session :s', ['s' => $sheet['session']])])
-
-<div class="title">
-    {{ __('Tabulation sheet') }} · {{ $sheet['setup']->title() }} · {{ $where }}
-    @if ($letterhead['image'])
-        <span style="font-weight: normal; font-size: 9px;">· {{ __('Session :s', ['s' => $sheet['session']]) }}</span>
-    @endif
-</div>
-
 <table class="grid">
     <thead>
+        {{-- The letterhead in the table's head, so it prints again at the top of every page the sheet runs to, as the old ERP's sheets did (owner, 2026-12-06). --}}
+        <tr><th class="repeat" colspan="{{ 2 + ($sheet['section'] ? 0 : 1) + count($sheet['columns']) + 5 }}" data-pv-section="Letterhead">
+            @include('pdf.partials.letterhead', ['letterhead' => $letterhead, 'pageWidth' => 277, 'aside' => __('Session :s', ['s' => $sheet['session']])])
+            <div class="title">
+                {{ __('Tabulation sheet') }} · {{ $sheet['setup']->title() }} · {{ $where }}
+                @if ($letterhead['image'])
+                    <span style="font-weight: normal; font-size: 9px;">· {{ __('Session :s', ['s' => $sheet['session']]) }}</span>
+                @endif
+            </div>
+        </th></tr>
         <tr>
             <th class="n" style="width: 24px;">{{ __('Roll') }}</th>
             <th style="text-align: left;">{{ __('Student') }}</th>
@@ -65,7 +68,7 @@
             <th class="n">{{ __('Result') }}</th>
         </tr>
     </thead>
-    <tbody>
+    <tbody data-pv-section="Marks">
         @foreach ($sheet['rows'] as $row)
             @php $result = $row['result']; @endphp
             <tr>
@@ -82,6 +85,12 @@
                             {{ __('AB') }}
                         @elseif ($cell['graded'])
                             {{ $cell['grade'] ?? '—' }}
+                        @elseif (($cell['in_total'] ?? true) === false && ($cell['grade'] ?? null) !== null)
+                            {{-- Marks-or-grade marks read on a scale with percentages: the grade. --}}
+                            {{ $cell['grade'] }}
+                        @elseif (($cell['in_total'] ?? true) === false)
+                            {{-- Marks-or-grade marks: shown, never in the total. --}}
+                            {{ $n($cell['obtained']) }}†
                         @else
                             {{ $n($cell['obtained']) }}@if (($cell['counted'] ?? true) === false)*@endif
                         @endif
@@ -105,11 +114,15 @@
     @endforeach
 </div>
 
-@if (collect($sheet['rows'])->flatMap(fn ($r) => $r['cells'])->contains(fn ($c) => $c && ! $c['graded'] && ($c['counted'] ?? true) === false))
+@if (collect($sheet['rows'])->flatMap(fn ($r) => $r['cells'])->contains(fn ($c) => $c && ! $c['graded'] && ($c['in_total'] ?? true) && ($c['counted'] ?? true) === false))
     <p class="key">{{ __('* Not counted in the total — the board counts the best subjects only.') }}</p>
 @endif
 
-<table class="foot">
+@if (collect($sheet['rows'])->flatMap(fn ($r) => $r['cells'])->contains(fn ($c) => $c && ! $c['graded'] && ($c['in_total'] ?? true) === false))
+    <p class="key">{{ __('† Marks shown as entered — this subject is not counted in the total, percentage or result.') }}</p>
+@endif
+
+<table class="foot" data-pv-section="Summary">
     <tr>
         <td><span class="k">{{ __('Appeared') }}</span><br><span class="v">{{ $sheet['summary']['appeared'] }}</span></td>
         <td><span class="k">{{ __('Passed') }}</span><br><span class="v">{{ $sheet['summary']['passed'] }}</span></td>
@@ -129,7 +142,7 @@
     ) }}</p>
 @endif
 
-<table class="sign">
+<table class="sign" data-pv-section="Signatures">
     <tr>
         <td>{{ __('Class teacher') }}</td>
         <td>{{ __('Exam controller') }}</td>

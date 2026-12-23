@@ -4,12 +4,16 @@ use App\Livewire\Settings\RoleMaster;
 use App\Livewire\StaffForm;
 use App\Livewire\StaffList;
 use App\Models\AcademicSession;
+use App\Models\Lookup;
 use App\Models\Role;
 use App\Models\School;
 use App\Models\Staff;
 use App\Models\User;
 use App\Support\Context\SchoolContext;
 use App\Support\Lookups\LookupCatalogue;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Livewire;
 
 beforeEach(function () {
@@ -51,6 +55,7 @@ function validStaff(array $overrides = []): array
         'current_address' => '12 FC Road',
         'current_city' => 'Pune',
         'current_state_code' => 'MH',
+        'current_district_id' => builtInDistrictId('MH', 'Pune'),
         'current_pin' => '411004',
         'emergency_name' => 'Sudhir Kulkarni',
         'emergency_relationship' => 'FATHER',
@@ -225,6 +230,69 @@ it('checks a PAN and an IFSC the way a bank would', function () {
         ->assertHasErrors(['form.pan', 'form.bank_ifsc']);
 });
 
+it('marks somebody resigned, retired or terminated with a day and a reason, and blocks their login', function () {
+    $this->travelTo(Carbon::parse('2026-12-12 10:00'));
+    $login = User::factory()->create(['role_id' => Role::where('code', 'teacher')->value('id')]);
+    $person = Staff::factory()->create([
+        'school_id' => $this->school->id, 'first_name' => 'Farhan', 'status' => 'ACTIVE',
+        'joined_on' => '2020-06-01', 'user_id' => $login->id,
+    ]);
+
+    $page = Livewire::actingAs($this->user)->test(StaffList::class)
+        ->call('askLeft', $person->id)
+        ->assertSet('leavingId', $person->id)
+        ->assertSee('Mark Farhan')
+        ->assertViewHas('leavingOptions', fn (array $o) => array_keys($o) === ['RESIGNED', 'RETIRED', 'TERMINATED']);
+
+    // Each refusal lands on its own field.
+    $page->call('markLeft')->assertHasErrors('leftStatus');
+    $page->set('leftStatus', 'ACTIVE')->call('markLeft')->assertHasErrors('leftStatus');
+    $page->set('leftStatus', 'RESIGNED')->set('leftOn', '2026-12-13')->call('markLeft')->assertHasErrors('leftOn');
+    $page->set('leftOn', '2019-01-01')->call('markLeft')->assertHasErrors('leftOn');
+    $page->set('leftOn', '2026-11-30')->set('leftReason', 'no')->call('markLeft')->assertHasErrors('leftReason');
+
+    $page->set('leftReason', 'Moved to another city.')
+        ->call('markLeft')
+        ->assertHasNoErrors()
+        ->assertSet('leavingId', null)
+        ->assertDispatched('toast');
+
+    $person->refresh();
+    expect($person->status)->toBe('RESIGNED')
+        ->and($person->left_on->toDateString())->toBe('2026-11-30')
+        ->and($person->leaving_reason)->toBe('Moved to another city.')
+        ->and($login->fresh()->blocked_at)->not->toBeNull();
+
+    // Not on the roll any more: no Staff left box for them.
+    Livewire::actingAs($this->user)->test(StaffList::class)
+        ->call('askLeft', $person->id)
+        ->assertSet('leavingId', null);
+
+    // Back on the roll on Edit record: the date and the reason go.
+    Livewire::actingAs($this->user)
+        ->test(StaffForm::class, ['staff' => $person])
+        ->assertSet('form.leaving_reason', 'Moved to another city.')
+        ->set('form.status_code', 'ACTIVE')
+        ->set('form.left_on', null)
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($person->fresh()->leaving_reason)->toBeNull()
+        ->and($person->fresh()->left_on)->toBeNull();
+});
+
+it('keeps Staff left from a role without Edit on the staff page', function () {
+    $person = Staff::factory()->create(['school_id' => $this->school->id, 'status' => 'ACTIVE']);
+    $clerk = User::factory()->create(['role_id' => Role::where('code', 'clerk')->value('id')]);
+
+    if (Gate::forUser($clerk)->allows('staff.view:edit')) {
+        $this->markTestSkipped('A clerk has Edit on the staff page by default.');
+    }
+
+    Livewire::actingAs($clerk)->test(StaffList::class)->call('askLeft', $person->id)->assertSet('leavingId', null);
+    expect($person->fresh()->status)->toBe('ACTIVE');
+});
+
 it('filters the directory and removes somebody without losing the record', function () {
     Staff::factory()->create(['school_id' => $this->school->id, 'first_name' => 'Zoya', 'is_teaching' => false]);
     $teacher = Staff::factory()->create(['school_id' => $this->school->id, 'first_name' => 'Farhan', 'is_teaching' => true]);
@@ -323,4 +391,112 @@ it('puts the school\'s prefix on the staff code, and counts on when it changes',
         ->set('form', validStaff())->call('save')->assertHasNoErrors();
 
     expect(Staff::latest('id')->value('employee_code'))->toBe('SPH-MEM-00008');
+});
+
+/*
+ | District on both addresses: a dropdown that follows its own state.
+ */
+it('gives each address the districts of its own state', function () {
+    $form = Livewire::actingAs($this->user)
+        ->withQueryParams(['step' => 3])
+        ->test(StaffForm::class)
+        ->assertSee('Choose the state first')
+        ->set('form.current_state_code', 'MH')
+        ->set('form.permanent_state_code', 'RJ');
+
+    $districts = $form->viewData('districts');
+
+    expect($districts['current'])->toContain('Pune')->not->toContain('Kota')
+        ->and($districts['permanent'])->toContain('Kota')->not->toContain('Pune');
+});
+
+it('clears only the district under the state that changed', function () {
+    Livewire::actingAs($this->user)
+        ->test(StaffForm::class)
+        ->set('form', validStaff([
+            'permanent_state_code' => 'RJ',
+            'permanent_district_id' => builtInDistrictId('RJ', 'Kota'),
+        ]))
+        ->set('form.permanent_state_code', 'DL')
+        ->assertSet('form.permanent_district_id', null)
+        ->assertSet('form.current_district_id', builtInDistrictId('MH', 'Pune'));
+});
+
+it('saves both districts picked from the list', function () {
+    Livewire::actingAs($this->user)
+        ->test(StaffForm::class)
+        ->set('form', validStaff([
+            'permanent_address' => 'Station Road', 'permanent_city' => 'Kota',
+            'permanent_state_code' => 'RJ', 'permanent_district_id' => builtInDistrictId('RJ', 'Kota'), 'permanent_pin' => '324001',
+        ]))
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $person = Staff::firstOrFail();
+
+    expect($person->current_district_id)->toBe(builtInDistrictId('MH', 'Pune'))
+        ->and($person->permanent_district_id)->toBe(builtInDistrictId('RJ', 'Kota'));
+});
+
+it('adds a district to the address it was asked under', function () {
+    Livewire::actingAs($this->user)
+        ->withQueryParams(['step' => 3])
+        ->test(StaffForm::class)
+        ->set('form.current_state_code', 'MH')
+        ->set('newDistrict.current', 'Hinjewadi')
+        ->call('addDistrict', 'current')
+        ->assertHasNoErrors()
+        ->assertDispatched('toast', message: '“Hinjewadi” added to Maharashtra and chosen.', variant: 'success')
+        ->assertSet('form.permanent_district_id', null)
+        ->set('newDistrict.permanent', 'Pune')
+        ->set('form.permanent_state_code', 'MH')
+        ->set('newDistrict.permanent', 'Pune')
+        ->call('addDistrict', 'permanent')
+        ->assertHasErrors(['newDistrict.permanent']);
+
+    expect(DB::table('districts')->where('name', 'Hinjewadi')->value('school_id'))
+        ->toBe($this->school->id);
+});
+
+it('hides "+ Add a district" on the staff form from somebody who may not add to the lists', function () {
+    Gate::before(fn ($user, string $ability) => $ability === 'settings.lists:add' ? false : null);
+
+    Livewire::actingAs($this->user)
+        ->withQueryParams(['step' => 3])
+        ->test(StaffForm::class)
+        ->set('form.current_state_code', 'MH')
+        ->assertSee('Choose the district')
+        ->assertDontSee('Add a district');
+});
+
+it('keeps the bank as the list\'s id and offers the bank list on the form', function () {
+    $page = Livewire::actingAs($this->user)->test(StaffForm::class);
+    expect($page->instance()->options()['banks'])->toHaveKey('SBI', 'State Bank of India');
+
+    $page
+        ->set('form', validStaff(['bank_code' => 'SBI', 'bank_account_no' => '001234567890', 'bank_ifsc' => 'SBIN0000001']))
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $person = Staff::first();
+    $sbi = Lookup::query()->where('type', 'bank')->where('code', 'SBI')->value('id');
+
+    expect($person->bank_code)->toBe('SBI')
+        ->and($person->getAttributes()['bank_id'])->toBe($sbi)
+        ->and($person->getAttributes()['bank_name'] ?? null)->toBeNull()
+        ->and($person->lookupLabel('bank_code'))->toBe('State Bank of India');
+
+    // Editing shows the same bank picked.
+    Livewire::actingAs($this->user)->test(StaffForm::class, ['staff' => $person])
+        ->assertSet('form.bank_code', 'SBI');
+});
+
+it('refuses a bank that is not on the bank list', function () {
+    Livewire::actingAs($this->user)
+        ->test(StaffForm::class)
+        ->set('form', validStaff(['bank_code' => 'NOT_A_BANK']))
+        ->call('save')
+        ->assertHasErrors(['form.bank_code']);
+
+    expect(Staff::count())->toBe(0);
 });

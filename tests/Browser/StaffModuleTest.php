@@ -118,14 +118,14 @@ it('refuses to move on while a required field is empty', function () {
     });
 });
 
-it('asks for a UDID once the disability box is ticked', function () {
+it('asks for a UDISE number once the disability box is ticked', function () {
     $this->browse(function (Browser $browser) {
         loggedIn($browser->resizeViewport(1280, 1100))
             ->visit('/staff/create?step=2')
             ->waitForText('Statutory flags')
             ->pause(400)
             // A flag with no identifier is a claim nobody can check.
-            ->assertDontSee(mb_strtoupper('UDID number'));
+            ->assertDontSee(mb_strtoupper('UDISE number'));
 
         // The sticky footer sits over the bottom of the form, so scroll the
         // box into the middle before clicking it.
@@ -134,7 +134,7 @@ it('asks for a UDID once the disability box is ticked', function () {
         $browser->pause(300)
             ->check('#form\.is_cwsn')
             // Field labels are uppercased by .t-overline.
-            ->waitForLabel('UDID number');
+            ->waitForLabel('UDISE number');
     });
 });
 
@@ -160,7 +160,7 @@ it('asks when a police verification expires, and not for a degree', function () 
 
     $this->browse(function (Browser $browser) use ($person) {
         loggedIn($browser->resizeViewport(1280, 1200))
-            ->visit("/staff/{$person->id}/edit?step=6")
+            ->visit("/staff/{$person->id}/edit?step=7")
             ->waitForText('Personal file')
             ->pause(500)
             // A degree does not go stale.
@@ -182,7 +182,7 @@ it('uploads a photograph and puts the face on the directory', function () {
 
     $this->browse(function (Browser $browser) use ($fixture, $person) {
         loggedIn($browser->resizeViewport(1280, 1200))
-            ->visit("/staff/{$person->id}/edit?step=6")
+            ->visit("/staff/{$person->id}/edit?step=7")
             ->waitForText('Personal file')
             ->select('#uploads\.type', 'staff_photo')
             ->attach('input[type="file"]', $fixture)

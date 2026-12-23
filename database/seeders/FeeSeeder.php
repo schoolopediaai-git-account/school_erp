@@ -159,7 +159,9 @@ class FeeSeeder extends Seeder
     {
         $existing = FeePlan::where('code', 'QUARTERLY')->first();
 
-        $plan = $fees->savePlan([
+        // A re-run leaves the plan as it is: once fees are collected on it
+        // the service refuses any save, even one that changes nothing.
+        $plan = $existing ?? $fees->savePlan([
             'code' => 'QUARTERLY',
             'name' => 'Quarterly',
             'cycle' => FeePlan::QUARTERLY,

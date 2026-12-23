@@ -1,6 +1,6 @@
 ---
 module: M04
-title: Timetable — generate, publish and read the routine
+title: Timetable — make it, check it, start using it
 roles: [super_admin, admin, principal, coordinator, teacher]
 abilities: [timetable.view, timetable.generate]
 screens:
@@ -10,6 +10,7 @@ keywords:
   - timetable
   - routine
   - auto generate timetable
+  - make timetable
   - generate
   - publish
   - class timetable
@@ -23,22 +24,27 @@ audience: office, teacher
 
 The routine is built from the setup (see **Timetable setup**): the bell, the
 rooms, each subject's periods a week, and who teaches it. Once that is right,
-the generator does the placing.
+the system puts every period in place.
 
-## Generate — Academics → Timetable → Generate
+## Make the timetable — Academics → Timetable → Make timetable
 
-1. **The check comes first.** The screen says either *Ready — 40 sections,
-   1,704 periods a week to place*, or lists what is in the way, for example:
-   - "Class VIII — needs 47 periods a week but its bell holds 45"
-   - "IX / B — nobody teaches Hindi"
-   - "Anita Rao — has 34 periods but a limit of 32 a week"
-   - "Computer lab — 160 periods a week need a computer lab; 3 of them hold 135"
+The page shows three steps: **1 Make it → 2 Check it → 3 Start using it**, and
+a line saying which timetable is in use now.
 
-   Things that only need knowing ("2 periods a week will be left free",
-   "playground nearly full") appear as notes and do not stop a run.
-2. **Press Generate.** It fills up on screen, a chunk at a time. A school of
-   forty sections takes about ten seconds.
-3. **It writes a draft.** Nothing changes for teachers until you publish.
+1. **The check comes first.** The screen says either *Ready: 40 sections, 1,704
+   periods a week*, or **Fix these first** with a list, for example:
+   - "Class VIII — Needs 47 periods a week, but the week has only 45."
+   - "IX / B — No teacher for Hindi."
+   - "Anita Rao — Has 34 periods a week, but the limit is 32."
+   - "Computer lab — 160 periods a week need a computer lab, but 3 of them can
+     take only 135."
+
+   Things under **Good to know** ("2 periods a week stay free", "playground
+   almost full") do not stop it.
+2. **Press Make the timetable.** It fills up on screen. A school of forty
+   sections takes about ten seconds. Keep the page open until 100%.
+3. **You get a new timetable, not in use yet.** Nobody sees it until you start
+   using it.
 
 **What it never does:** put a teacher, a room or a class in two places at
 once; use a period a teacher is not free for; go past anybody's limit for the
@@ -52,26 +58,26 @@ it, keep Maths in the morning and Art after lunch where you asked, give the
 class teacher their section's first period, keep each teacher's day even, and
 leave them as few idle gaps as possible.
 
-## Read what came out
+## Check it
 
-- **Left over** — if some periods could not be placed, they are listed with
-  the reason ("its teacher is teaching somewhere else in every free period").
-  Those sections keep a free period instead. Give the subject another teacher,
-  raise that teacher's limit, or add a room, then generate again.
-- **Each section** shows as *VI / A 45/45*: periods placed out of what its
-  week holds.
-- **See the routine** opens the draft in the timetable screen before you
-  publish it.
-- **Generate again** replaces the draft. Only one draft is kept.
+- **Could not fit** — if some periods could not be set, press **Show** to see
+  them with the reason ("Its teacher is busy in another class at every free
+  time"). Those classes get a free period instead. Give the subject another
+  teacher, raise the teacher's limit, or add a room, then press **Make
+  again**.
+- **Each section** shows as *VI / A 45/45*: periods set out of the week.
+- **Open and check** opens the new timetable, class by class, before anyone
+  sees it.
+- **Make again** makes it again from the start. Only one new timetable is kept.
 
-## Publish
+## Start using it
 
-Set **Runs from** and press **Publish this routine**. From that date it is the
-routine; whatever was running before is archived, exactly as it ran. A routine
-already running cannot be thrown away — publish another one over it.
+Pick the **Start date** and press **Start using it**. From that date it is the
+timetable; the one before is kept as it ran. **Delete** removes the new one
+(it asks first); the timetable in use is not changed.
 
-**Versions** at the bottom lists every routine this session: the draft, the one
-running, and the ones replaced. Any of them can be opened and read.
+**All timetables** at the bottom lists every one this session — *New, not in
+use*, *In use*, *Waiting to start* and *Old*. Any of them can be opened.
 
 ## Read the routine — Academics → Timetable
 
@@ -89,9 +95,9 @@ running, and the ones replaced. Any of them can be opened and read.
 
 | What you see | What it means | What to do |
 |---|---|---|
-| "Fix what is in the way first" | The check found blockers | Read the red list and open Timetable setup |
-| "Its teacher is teaching somewhere else in every free period" | That teacher's week is full at the times this section is free | Give the subject another teacher, or raise their weekly limit |
-| "No free room of the kind it needs" | Every lab or ground of that kind is taken in those periods | Add a room, or move some periods to another subject slot |
-| "Nobody teaches it in this section" | No subject teacher set | Set one on Timetable setup |
-| "This draft has no periods in it yet" | Publishing before generating | Press Generate first |
-| A section shows 43/45 | Two periods could not be placed | They show as free periods; see the left-over list |
+| "Fix the problems first." | The check found problems | Read the red list and open Timetable setup |
+| "Its teacher is busy in another class at every free time" | That teacher's week is full at the times this class is free | Give the subject another teacher, or raise their weekly limit |
+| "No free room of the right kind" | Every lab or ground of that kind is taken in those periods | Add a room, or give the subject fewer periods |
+| "No teacher is set for it in this class" | No subject teacher set | Choose one on Timetable setup |
+| "This draft has no periods in it yet" | Starting it before making it | Press Make the timetable first |
+| A section shows 43/45 | Two periods could not fit | They show as free periods; see the "could not fit" list |

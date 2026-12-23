@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\BelongsToSchool;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
 
 /**
@@ -25,6 +26,7 @@ class ExamSubject extends Model
     {
         return [
             'exam_on' => 'date',
+            'pass_marks' => 'integer',
             'marks' => 'array',
         ];
     }
@@ -45,6 +47,12 @@ class ExamSubject extends Model
     public function subject(): BelongsTo
     {
         return $this->belongsTo(Subject::class);
+    }
+
+    /** @return HasMany<ExamPaperRoom, $this> the room each section sits it in (Admit cards) */
+    public function rooms(): HasMany
+    {
+        return $this->hasMany(ExamPaperRoom::class);
     }
 
     /**
@@ -74,18 +82,34 @@ class ExamSubject extends Model
     }
 
     /**
-     * The marks it takes to pass: the subject's percentage of this paper's
-     * total, rounded up - 33% of 80 is 26.4, and 26 would not be 33%. Null when
-     * the subject sets no pass mark, is graded, or the paper totals nothing.
+     * The marks it takes to pass: the subject's own, as set on Settings ->
+     * Subjects - theory and practical added up (owner, 2026-09-30: the only
+     * pass marks there are). Exam subjects and Marks distribution show and
+     * take none; `exam_subjects.pass_marks` and `exam_classes.pass_marks` are
+     * left in their tables, unread, for what was typed before. Null when
+     * none is set, the subject is graded, or the paper totals nothing.
      *
      * @param  Collection<int, ExamComponent>  $parts
      */
     public function passMarksFor(Collection $parts): ?int
     {
-        $percent = $this->subject?->passMark();
-        $total = $this->totalFor($parts);
+        // Graded, or a subject that fails nobody (Subject::decidesPass).
+        if ($this->subject && ! $this->subject->decidesPass()) {
+            return null;
+        }
 
-        return ($percent === null || $total === 0) ? null : (int) ceil($total * $percent / 100);
+        return $this->totalFor($parts) > 0 ? $this->subject?->subjectPassMarks() : null;
+    }
+
+    /**
+     * Whether theory and practical are passed apart on this paper: the
+     * subject asks for it (Subjects page).
+     *
+     * @param  Collection<int, ExamComponent>  $parts
+     */
+    public function passesPartsSeparately(Collection $parts): bool
+    {
+        return (bool) $this->subject?->passesPartsSeparately();
     }
 
     /** Whether this subject has any number of its own. */

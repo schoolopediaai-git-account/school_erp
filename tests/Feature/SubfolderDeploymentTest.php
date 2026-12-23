@@ -4,7 +4,7 @@ use App\Models\User;
 
 /*
 | The application is served from a subfolder in production -
-| insidedigit.com/school-erp - and Livewire is the one part of the stack that
+| schoolopedia.ai.in/school-erp - and Livewire is the one part of the stack that
 | does not survive that on its own.
 |
 | Both of its URLs come from a route's raw URI with the base path stripped

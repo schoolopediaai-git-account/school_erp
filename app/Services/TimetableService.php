@@ -117,7 +117,7 @@ class TimetableService
         $entries = $timetable->entries()
             ->where('school_class_id', $class->id)
             ->when($section, fn ($q) => $q->where('section_id', $section->id), fn ($q) => $q->whereNull('section_id'))
-            ->with(['subject', 'staff', 'room'])
+            ->with(['subject', 'staff.photo', 'room'])
             ->get();
 
         return $this->bySlot($entries);

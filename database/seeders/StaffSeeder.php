@@ -56,7 +56,7 @@ class StaffSeeder extends Seeder
             'classes_taught' => 'XI, XII', 'experience_years' => 28.5,
             'is_tet_qualified' => true, 'tet_roll_no' => 'CT2009114455', 'tet_year' => 2009,
             'training_hours' => 62, 'teacher_code' => 'DL0710001',
-            'pf_uan' => '100200300400', 'bank_name' => 'State Bank of India',
+            'pf_uan' => '100200300400', 'bank_code' => 'SBI',
             'bank_account_no' => '30124567890', 'bank_ifsc' => 'SBIN0001234',
             'gross_salary' => 145000,
         ]);

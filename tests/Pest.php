@@ -1,7 +1,14 @@
 <?php
 
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use App\Support\Imports\Sheet;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Laravel\Dusk\Browser;
+use Livewire\Features\SupportTesting\Testable;
+use OpenSpout\Reader\XLSX\Reader;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Tests\Concerns\ReusesTestDatabase;
 use Tests\DuskTestCase;
 use Tests\TestCase;
 
@@ -12,7 +19,7 @@ use Tests\TestCase;
 */
 
 pest()->extend(TestCase::class)
-    ->use(RefreshDatabase::class)
+    ->use(ReusesTestDatabase::class)
     ->in('Feature');
 
 /*
@@ -104,4 +111,122 @@ Browser::macro('rowAction', function (string $rowText, string $action) {
 Browser::macro('pressLabel', function (string $text) {
     /** @var Browser $this */
     return $this->press(mb_strtoupper($text));
+});
+
+/*
+ | A built-in district's id (database/data/india_districts.json, seeded by the
+ | districts migration), for forms that now pick a district from the list.
+ */
+function builtInDistrictId(string $stateCode, string $name): int
+{
+    $stateId = DB::table('lookups')
+        ->where('type', 'state')->where('school_id', 0)->where('code', $stateCode)->value('id');
+
+    return (int) DB::table('districts')
+        ->where('school_id', 0)->where('state_id', $stateId)->where('name', $name)->value('id');
+}
+
+/*
+ | The "rows not imported" workbook (App\Support\Imports\NotImported), for the
+ | import pages' tests: read a downloaded workbook back, and upload it again
+ | after fixing some cells - as the office would, in Excel.
+ */
+
+/**
+ * A Livewire download (or a response) saved as a local .xlsx, its path.
+ *
+ * @param  Testable|Response  $download
+ */
+function downloadedWorkbook(mixed $download): string
+{
+    $path = tempnam(sys_get_temp_dir(), 'ni').'.xlsx';
+
+    if ($download instanceof BinaryFileResponse) {
+        copy($download->getFile()->getPathname(), $path);
+    } elseif ($download instanceof Response) {
+        ob_start();
+        $download->sendContent();
+        file_put_contents($path, (string) ob_get_clean());
+    } else {
+        $content = data_get($download->effects, 'download.content');
+        expect($content)->not->toBeNull();
+        file_put_contents($path, base64_decode((string) $content));
+    }
+
+    return $path;
+}
+
+/**
+ * Every sheet of a workbook: name => its rows as read.
+ *
+ * @return array<string, list<list<mixed>>>
+ */
+function workbookSheets(string $path): array
+{
+    $reader = new Reader;
+    $reader->open($path);
+    $sheets = [];
+
+    foreach ($reader->getSheetIterator() as $sheet) {
+        $rows = [];
+        foreach ($sheet->getRowIterator() as $row) {
+            $rows[] = $row->toArray();
+        }
+        $sheets[$sheet->getName()] = $rows;
+    }
+
+    $reader->close();
+
+    return $sheets;
+}
+
+/**
+ * The workbook at $path with its first sheet's rows changed by $edit (rows,
+ * heading row first, in; rows out), saved under the same sheet name as an
+ * upload - the office fixing the "not imported" file and uploading it again.
+ *
+ * @param  callable(list<list<mixed>>): list<list<mixed>>  $edit
+ */
+function fixedWorkbook(string $path, callable $edit, string $name = 'not-imported.xlsx'): UploadedFile
+{
+    $sheets = workbookSheets($path);
+    $sheetName = (string) array_key_first($sheets);
+    $rows = $edit($sheets[$sheetName]);
+    $out = tempnam(sys_get_temp_dir(), 'fx').'.xlsx';
+    Sheet::write($out, $sheetName, array_map(fn ($h) => (string) $h, array_shift($rows)), $rows);
+
+    return UploadedFile::fake()->createWithContent($name, (string) file_get_contents($out));
+}
+
+/**
+ * What an import page does after Import when it runs in parts (owner,
+ * 2026-11-14: fee payments, student and staff attendance): asks for the next
+ * part until none is left. Returns how many parts it asked for.
+ */
+function importAllParts(mixed $page): int
+{
+    $asked = 0;
+
+    while ($page->get('running') !== null && $asked < 100) {
+        $page->call('importNext', $page->get('partsDone'));
+        $asked++;
+    }
+
+    return $asked;
+}
+
+/*
+| Fees -> Import old fee payments checks one row a request (owner,
+| 2026-11-26); the page asks for each next row. In a test: Check, then every
+| row it asks for, as the page would.
+*/
+Testable::macro('checkAll', function () {
+    /** @var Testable $this */
+    $this->call('check');
+
+    for ($guard = 0; $this->get('checking') !== null && $guard < 100000; $guard++) {
+        $this->call('checkNext', $this->get('checkDone'));
+    }
+
+    return $this;
 });

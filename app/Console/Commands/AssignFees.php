@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\AcademicSession;
 use App\Models\Enrollment;
 use App\Models\FeeAssignment;
+use App\Models\FeeStructure;
 use App\Models\Student;
 use App\Services\FeeLedgerService;
 use App\Services\FeeStructureService;
@@ -59,7 +60,15 @@ class AssignFees extends Command
         $on = $this->option('on') ?: now()->toDateString();
         $dry = (bool) $this->option('dry');
 
-        $assigned = FeeAssignment::where('academic_session_id', $session->id)->active()->pluck('student_id');
+        // Already billed for the year: on a class price list, or given fees
+        // head by head on "Assign to students". A child who has only a setup
+        // add-on (the bus) is still waiting for tuition; one given heads by
+        // hand must not also be put on a class list and billed twice.
+        $assigned = FeeAssignment::where('academic_session_id', $session->id)->active()
+            ->whereHas('version.structure', fn ($q) => $q
+                ->where('is_addon', false)
+                ->orWhere('origin', FeeStructure::ORIGIN_HEAD))
+            ->pluck('student_id');
 
         $waiting = Enrollment::query()
             ->where('academic_session_id', $session->id)
@@ -111,15 +120,15 @@ class AssignFees extends Command
                     return;
                 }
 
-                $assignment = $ledger->assignByScope($student, $on, $session->id);
+                // The same path the Fee setup screen takes: assigned and billed
+                // in one transaction, or neither.
+                $raised = $ledger->assignAndBill($student, $on, $session->id);
 
-                if ($assignment === null) {
+                if ($raised === null) {
                     $unpriced[] = $student->fullName().' ('.$student->admission_no.')';
 
                     return;
                 }
-
-                $raised = $ledger->raiseDemands($assignment, $on);
 
                 $billed++;
                 $total += (float) $raised->sum('gross_amount');

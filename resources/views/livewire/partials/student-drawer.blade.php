@@ -8,6 +8,13 @@
         $student->permanent_district,
         collect([$student->lookupLabel('permanent_state_code'), $student->permanent_pin])->filter()->implode(' '),
     ])->filter()->implode(', ');
+    // Where the child lives now - said only when it is somewhere else.
+    $currentAddress = $student->livesElsewhere() ? collect([
+        $student->current_address,
+        $student->current_city,
+        $student->current_district,
+        collect([$student->lookupLabel('current_state_code'), $student->current_pin])->filter()->implode(' '),
+    ])->filter()->implode(', ') : null;
     $flags = collect([
         __('RTE admission') => $student->is_rte,
         __('Single girl child') => $student->is_single_girl_child,
@@ -22,21 +29,28 @@
     <x-slot:header>
         <div class="flex items-center gap-4">
             <x-student-photo :student="$student" size="md" />
-            <div class="min-w-0">
+            <div class="min-w-0 flex-1">
                 <p class="t-overline text-ink-muted">{{ __('Adm. no') }} <span class="t-num">{{ $student->admission_no }}</span></p>
                 <h2 class="truncate pt-1 text-xl leading-7 font-medium text-ink">{{ $student->fullName() }}</h2>
                 <p class="flex flex-wrap items-center gap-2 pt-2">
-                    <span class="text-sm text-ink-soft">{{ $enrollment?->classLabel() ?? __('Not enrolled this session') }}</span>
+                    <span class="text-sm text-ink-soft">{{ $enrollment?->classLabel() ?? __('Not in any class this session') }}</span>
                     <span @class([
                         't-overline px-2 py-0.5',
                         'bg-success-fill text-success' => $student->status === 'ACTIVE',
                         'bg-warning-fill text-warning' => $student->status === 'INACTIVE',
-                        'bg-surface-sunk text-ink-muted' => ! in_array($student->status, ['ACTIVE', 'INACTIVE'], true),
-                    ])>{{ $student->lookupLabel('status_code') ?? __($student->status) }}</span>
+                        // Left without a TC: its own badge, so it is never read as one more status.
+                        'bg-error-fill text-error' => $student->status === 'LWTC',
+                        'bg-surface-sunk text-ink-muted' => ! in_array($student->status, ['ACTIVE', 'INACTIVE', 'LWTC'], true),
+                    ]) @if ($student->status === 'LWTC') data-lwtc @endif>{{ $student->status === 'LWTC' ? __('LWTC') : ($student->lookupLabel('status_code') ?? __($student->status)) }}</span>
                 </p>
             </div>
+            @if (! empty($viewGuide))
+                <x-button @click="$dispatch('guide-start', { id: 'students-list-view' })" variant="ghost" size="sm" class="shrink-0" dusk="show-me-how-view">{{ __('Show me how') }}</x-button>
+            @endif
         </div>
     </x-slot:header>
+
+    <x-guide id="students-list-view" :steps="$viewGuide ?? []" :only="true" />
 
     <x-drawer.section :title="__('School')">
         <x-drawer.item :label="__('Class and section')" :value="$enrollment?->classLabel()" />
@@ -45,7 +59,7 @@
         <x-drawer.item :label="__('Admission type')" :value="$student->lookupLabel('admission_type_code')" />
         <x-drawer.item :label="__('Stream')" :value="$enrollment?->lookupLabel('stream_code')" />
         <x-drawer.item :label="__('House')" :value="$enrollment?->lookupLabel('house_code')" />
-        <x-drawer.item :label="__('Fee concession')" :value="$student->lookupLabel('concession_type_code')" />
+        <x-drawer.item :label="__('Fee discount')" :value="$student->lookupLabel('concession_type_code')" />
         <x-drawer.item :label="__('Board registration no')" :value="$student->board_reg_no" mono />
         @if ($student->prev_school_name)
             <x-drawer.item :label="__('Previous school')" :value="$student->prev_school_name" wide />
@@ -68,6 +82,7 @@
                     @foreach ($chosen as $choice)
                         <span class="border border-line bg-surface-raised px-2 py-1">
                             {{ $choice->subject?->name }}
+                            <x-subject-tag :subject="$choice->subject" />
                             @if ($choice->option_group)
                                 <span class="text-ink-muted">· {{ $choice->option_group }}</span>
                             @endif
@@ -79,7 +94,7 @@
     </x-drawer.section>
 
     <x-drawer.section :title="__('Personal')">
-        <x-drawer.item :label="__('Date of birth')" :value="$student->dob ? $student->dob->format('d/m/Y').($age !== null ? ' · '.__(':n yrs on 31 March', ['n' => $age]) : '') : null" />
+        <x-drawer.item :label="__('Date of birth')" :value="$student->dob ? $student->dob->format('d/m/Y').($age !== null ? ' · '.__(':n years on 31 March', ['n' => $age]) : '') : null" />
         <x-drawer.item :label="__('Gender')" :value="$student->lookupLabel('gender')" />
         <x-drawer.item :label="__('Blood group')" :value="$student->lookupLabel('blood_group')" />
         <x-drawer.item :label="__('Category')" :value="$student->lookupLabel('category_code')" />
@@ -103,6 +118,7 @@
         @endif
     </x-drawer.section>
 
+    <div data-guide="drawer-parents">
     <x-drawer.section :title="__('Parents and guardians')" cols="1">
         @if ($student->family?->code)
             <p class="text-sm text-ink-soft">
@@ -117,7 +133,7 @@
                 <p class="flex flex-wrap items-center gap-2">
                     <span class="t-overline text-ink-muted">{{ __(str($guardian->relationship)->title()->toString()) }}</span>
                     @if ($guardian->is_primary_contact)
-                        <span class="t-overline bg-surface-tint px-1.5 text-copper-text">{{ __('Primary contact') }}</span>
+                        <span class="t-overline bg-surface-tint px-1.5 text-copper-text">{{ __('Main contact') }}</span>
                     @endif
                 </p>
                 <p class="text-body font-medium text-ink">{{ $guardian->name }}</p>
@@ -135,9 +151,10 @@
                 </div>
             </div>
         @empty
-            <p class="text-sm text-ink-muted">{{ __('No parent or guardian recorded.') }}</p>
+            <p class="text-sm text-ink-muted">{{ __('No parent or guardian added.') }}</p>
         @endforelse
     </x-drawer.section>
+    </div>
 
     {{-- Brothers and sisters on the register, linked at admission. A tap
          opens theirs in this same panel. --}}
@@ -156,7 +173,7 @@
                         <span class="block truncate text-body font-medium text-ink">{{ $sibling->fullName() }}</span>
                         <span class="block text-sm text-ink-soft">
                             <span class="t-num">{{ $sibling->admission_no }}</span>
-                            · {{ $sibling->currentEnrollment?->classLabel() ?? __('Not enrolled this session') }}
+                            · {{ $sibling->currentEnrollment?->classLabel() ?? __('Not in any class this session') }}
                         </span>
                     </span>
                     <span class="t-label shrink-0 text-sm text-ink-muted group-hover:text-copper-text">{{ __('Open') }} →</span>
@@ -167,6 +184,7 @@
 
     <x-drawer.section :title="__('Address and emergency')">
         <x-drawer.item :label="__('Permanent address')" :value="$address" wide />
+        <x-drawer.item :label="__('Current address')" :value="$currentAddress ?? ($address !== '' ? __('Same as permanent address') : null)" wide />
         <x-drawer.item :label="__('Emergency contact')" :value="$student->emergency_name ? $student->emergency_name.($student->lookupLabel('emergency_relationship') ? ' ('.$student->lookupLabel('emergency_relationship').')' : '') : null" />
         <x-drawer.item :label="__('Emergency mobile')">
             @if ($student->emergency_mobile)
@@ -178,13 +196,14 @@
     @if ($student->allergies || $student->chronic_conditions || $student->is_cwsn)
         <x-drawer.section :title="__('Health')">
             <x-drawer.item :label="__('Allergies')" :value="$student->allergies" wide />
-            <x-drawer.item :label="__('Chronic conditions')" :value="$student->chronic_conditions" wide />
+            <x-drawer.item :label="__('Long-term illness')" :value="$student->chronic_conditions" wide />
             @if ($student->is_cwsn)
-                <x-drawer.item :label="__('UDID')" :value="$student->udid" mono />
+                <x-drawer.item :label="__('UDISE')" :value="$student->udid" mono />
             @endif
         </x-drawer.section>
     @endif
 
+    <div data-guide="drawer-documents">
     <x-drawer.section :title="__('Documents')" cols="1">
         @forelse ($student->documents->sortByDesc('id')->unique('type') as $document)
             <a href="{{ $document->url() }}" target="_blank" rel="noopener" class="group flex items-center justify-between gap-3 border border-line-soft px-4 py-3 transition-colors duration-200 hover:border-copper hover:bg-surface-tint">
@@ -192,16 +211,40 @@
                 <span class="t-label text-sm text-ink-muted group-hover:text-copper-text">{{ strtoupper($document->extension) }} ↗</span>
             </a>
         @empty
-            <p class="text-sm text-ink-muted">{{ __('Nothing attached yet.') }}</p>
+            <p class="text-sm text-ink-muted">{{ __('No documents added yet.') }}</p>
         @endforelse
     </x-drawer.section>
+    </div>
 
     {{-- Remove sits at the far end, red, and named: next to Edit it read as
          Cancel and got pressed as one. It still asks before it acts. --}}
+    {{-- No footer at all for someone who can neither edit nor remove:
+         an empty bar reads as a control that failed to load. --}}
+    @php
+        $canTc = ! ($isParent ?? false) && Gate::allows('students.tc');
+        $canCharacter = ! ($isParent ?? false) && Gate::allows('students.character');
+    @endphp
+    @if (Gate::allows('students.view:edit') || $canTc || $canCharacter || (! ($isParent ?? false) && Gate::allows('students.view:delete')))
     <x-slot:footer>
-        <x-button :href="route('students.edit', $student)" wire:navigate>{{ __('Edit record') }}</x-button>
-        <div class="ml-auto">
-            <x-button variant="ghost-danger" size="sm" wire:click="confirmDelete({{ $student->id }})"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" class="h-3.5 w-3.5" aria-hidden="true"><path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.7 9h6.6l.7-9"/></svg> {{ __('Remove student') }}</x-button>
-        </div>
+        @can('students.view:edit')
+            <x-button :href="route('students.edit', $student)" wire:navigate data-guide="drawer-edit">{{ __('Edit record') }}</x-button>
+        @endcan
+        {{-- Opens their TC - prepared from this record if there is none yet. --}}
+        @if ($canTc)
+            <x-button variant="ghost" :href="route('students.tc', ['student' => $student->id])" wire:navigate data-guide="drawer-tc">{{ __('Transfer certificate') }}</x-button>
+        @endif
+        {{-- Opens this session's certificate, or the form to issue one. --}}
+        @if ($canCharacter)
+            <x-button variant="ghost" :href="route('students.character', ['student' => $student->id])" wire:navigate data-guide="drawer-character">{{ __('Character certificate') }}</x-button>
+        @endif
+        {{-- A parent reads their child's record; removing it is the office's. --}}
+        {{-- Not drawn at all without Delete: the footer can now be there for
+             the TC button alone, and a hidden Remove is still a Remove. --}}
+        @if (! ($isParent ?? false) && Gate::allows('students.view:delete'))
+            <div class="ml-auto">
+                <x-button variant="ghost-danger" wire:click="confirmDelete({{ $student->id }})" data-guide="drawer-remove"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" class="h-3.5 w-3.5" aria-hidden="true"><path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.7 9h6.6l.7-9"/></svg> {{ __('Remove student') }}</x-button>
+            </div>
+        @endif
     </x-slot:footer>
+    @endif
 </x-drawer>

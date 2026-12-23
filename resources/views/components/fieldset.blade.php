@@ -11,9 +11,9 @@
 {{-- Section rhythm from the reference: heading, thin rule, content. --}}
 <section {{ $attributes->merge(['class' => 'flex flex-col gap-6']) }}>
     <div class="flex flex-col gap-2 border-b border-line pb-4">
-        <h3 class="t-title text-xl">{{ $title }}</h3>
+        <h3 class="t-title text-xl capitalize">{{ $title }}</h3>
         @if ($note)
-            <p class="max-w-2xl text-sm leading-6 text-ink-muted">{{ $note }}</p>
+            <p class="text-sm leading-6 text-ink-muted">{{ $note }}</p>
         @endif
     </div>
 

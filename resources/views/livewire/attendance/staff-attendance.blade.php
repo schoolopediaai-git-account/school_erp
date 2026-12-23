@@ -1,11 +1,25 @@
+{{-- Marking is the page's Edit (Settings -> Permissions). With View alone
+     the register opens read-only: no status buttons, no times, no save bar. --}}
+@php $canMark = Gate::allows('attendance.staff.mark:edit'); @endphp
 <div class="flex flex-col gap-5 sm:gap-8">
     <x-page-header
         :title="__('Staff attendance')"
-        :subtitle="__('Everybody starts present — long leave starts on leave. Every change saves itself.')"
-    />
+        :subtitle="$canMark
+            ? __('Everybody starts present — long leave starts on leave. Every change saves itself.')
+            : __('Who was in, day by day.')"
+    >
+        <x-slot:actions>
+            <x-button @click="$dispatch('guide-start')" variant="ghost" dusk="show-me-how">{{ __('Show me how') }}</x-button>
+            @if ($canMark)
+                <x-button variant="ghost" :href="route('attendance.staff.import')" wire:navigate data-print-hide dusk="import-from-excel">{{ __('Import from Excel') }}</x-button>
+            @endif
+        </x-slot:actions>
+    </x-page-header>
+
+    <x-guide id="staff-attendance" :steps="$guide" />
 
     {{-- Staff is one register a day: pick the day and mark. --}}
-    <section class="u-hover-shadow border border-line border-t-[3px] border-t-copper bg-surface-raised p-3 sm:p-6" aria-label="{{ __('Choose the day') }}">
+    <section class="u-hover-shadow border border-line border-t-[3px] border-t-copper bg-surface-raised p-3 sm:p-6" aria-label="{{ __('Choose the day') }}" data-guide="day">
         @include('livewire.attendance.partials.day-bar')
     </section>
 
@@ -20,7 +34,7 @@
             'check_out' => $r['mark']?->checkOut() ?? '',
         ]])->all();
         $alreadyMarked = $roster->filter(fn ($r) => $r['mark'] !== null)->count();
-        $readOnly = (bool) $refusal;
+        $readOnly = (bool) $refusal || ! $canMark;
     @endphp
 
     <section
@@ -37,17 +51,23 @@
             <div class="flex flex-col gap-5">
                 <p class="-mt-2 text-sm text-ink-muted">
                     {{ trans_choice('{0}Nobody on the staff roll|{1}1 person on the roll|[2,*]:count people on the roll', $roster->count(), ['count' => $roster->count()]) }}
-                    · {{ $alreadyMarked ? __('marked earlier, you are editing') : __('everybody starts present') }}
+                    · {{ ! $canMark
+                        ? ($alreadyMarked ? __('marked') : __('not marked yet'))
+                        : ($alreadyMarked ? __('marked earlier, you are editing') : __('everybody starts present')) }}
                 </p>
 
-                @if ($roster->isNotEmpty())
+                @if ($roster->isNotEmpty() && ! $canMark && ! $alreadyMarked)
+                    {{-- Read-only and unmarked: a register of "P"s would be one
+                         nobody took. Say so instead. --}}
+                    <p class="border-l-[3px] border-l-line-strong bg-surface-sunk px-5 py-4 text-body text-ink-soft">{{ __('Nobody has marked the staff register for this day yet.') }}</p>
+                @elseif ($roster->isNotEmpty())
                     @include('livewire.attendance.partials.grid-toolbar')
 
                     {{-- The whole staff's usual times in one go, into empty boxes
                          only - a paper register copied in a minute, and the one who
                          came late keeps their own time. --}}
                     @unless ($readOnly)
-                        <div class="flex flex-wrap items-end gap-x-3 gap-y-2 border border-line-soft bg-surface-alt px-3 py-2.5">
+                        <div class="flex flex-wrap items-end gap-x-3 gap-y-2 border border-line-soft bg-surface-alt px-3 py-2.5" data-guide="same-times">
                             <p class="t-overline w-full text-ink-muted sm:w-auto sm:pb-2">{{ __('Same time for everyone in') }}</p>
                             @foreach (['bulkIn' => __('In'), 'bulkOut' => __('Out')] as $prop => $bulkLabel)
                                 @include('livewire.attendance.partials.clock-field', [
@@ -68,7 +88,7 @@
                         </p>
                     @endunless
 
-                    <ol class="-mx-6 flex flex-col border-t border-line-soft">
+                    <ol class="-mx-6 flex flex-col border-t border-line-soft" data-guide="register">
                         @foreach ($roster as $row)
                             @php
                                 $person = $row['staff'];
@@ -105,6 +125,23 @@
                                         </span>
                                     </button>
 
+                                    {{-- Attendance by location: how the day was made, and
+                                         the day's ins and outs in a drawer. --}}
+                                    @php $sent = $eventCounts[$id] ?? 0; @endphp
+                                    @if ($sent > 0 || in_array($row['mark']?->source, [\App\Models\StaffAttendance::SOURCE_LOCATION, \App\Models\StaffAttendance::SOURCE_FACE], true) || $row['mark']?->check_out_auto)
+                                        <div class="flex flex-wrap items-center gap-2 sm:shrink-0" data-location="{{ $id }}">
+                                            @include('livewire.attendance.partials.location-badges', ['mark' => $row['mark'], 'timings' => $timings])
+                                            @if ($sent > 0)
+                                                <x-button
+                                                    variant="ghost" size="sm" type="button"
+                                                    x-on:click.stop="$dispatch('show-staff-day-locations', { staffId: {{ $id }}, date: '{{ $day->toDateString() }}' })"
+                                                    aria-label="{{ __('In / out list of :name', ['name' => $person->fullName()]) }}"
+                                                    dusk="in-out-{{ $id }}"
+                                                >{{ __('In / out (:n)', ['n' => $sent]) }}</x-button>
+                                            @endif
+                                        </div>
+                                    @endif
+
                                     @include('livewire.attendance.partials.status-picker', ['id' => $id, 'name' => $person->fullName()])
                                 </div>
 
@@ -134,7 +171,7 @@
                         @endforeach
                     </ol>
 
-                    <p class="text-sm text-ink-muted" x-show="query !== '' || onlyOff" x-cloak>
+                    <p class="text-sm text-ink-muted" x-show="filtered" x-cloak>
                         {{ __('Filtered — the rows hidden are still saved with the rest.') }}
                     </p>
                 @endif
@@ -147,4 +184,7 @@
             @endunless
         @endif
     </section>
+
+    {{-- One person's ins and outs for the day, opened from a row. --}}
+    <livewire:attendance.staff-day-locations wire:key="staff-day-locations" />
 </div>

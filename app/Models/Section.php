@@ -24,12 +24,20 @@ class Section extends Model
         return ['is_active' => 'boolean'];
     }
 
-    /** @return BelongsToMany<SchoolClass, $this> */
-    public function schoolClasses(): BelongsToMany
+    /**
+     * The classes running this section in the session picked in the top bar
+     * (or the one given).
+     *
+     * @return BelongsToMany<SchoolClass, $this>
+     */
+    public function schoolClasses(?int $sessionId = null): BelongsToMany
     {
-        return $this->belongsToMany(SchoolClass::class, 'school_class_section')
-            ->withPivot(['id', 'capacity', 'room_id', 'is_active'])
-            ->withTimestamps();
+        return SchoolClass::inSession(
+            $this->belongsToMany(SchoolClass::class, 'school_class_section')
+                ->withPivot(['id', 'capacity', 'room_id', 'is_active', 'academic_session_id'])
+                ->withTimestamps(),
+            $sessionId,
+        );
     }
 
     /** @return HasMany<Enrollment, $this> */

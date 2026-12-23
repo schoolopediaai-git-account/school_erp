@@ -16,13 +16,16 @@
     The details and the name are the size the school chose on the card design
     (IdCardLayout): 7 pt details, six lines, by default; larger fits fewer.
 
+    A line may be the barcode instead of a detail (IdCardLayout::BARCODE):
+    a Code 128 of the admission number or employee code, the library card.
+
     Needs $card (IdCardService: name, subtitle, photo, lines) and $frame
     (school, place, logo, title, accent, validity, signatory, signature).
 --}}
 @php
     $accent = $frame['accent'];
 @endphp
-<div style="width: 54mm; height: 85.6mm; overflow: hidden; background: #ffffff; font-family: 'DejaVu Sans', sans-serif; color: #1f2328;">
+<div style="width: 54mm; height: 85.6mm; overflow: hidden; background: #ffffff; font-family: 'Noto Sans', 'DejaVu Sans', sans-serif; color: #1f2328;">
     {{-- The school --}}
     <table style="width: 54mm; height: 15mm; border-collapse: collapse; background: {{ $accent }}; color: #ffffff;">
         <tr>
@@ -62,11 +65,23 @@
     {{-- The details the design prints: a line each, not table rows - the
          renderer keeps a line's height, where it pads a row. Six fit. --}}
     <div style="height: 20.4mm; overflow: hidden; padding: 0 3mm;">
-        @foreach ($card['lines'] as [$label, $value])
-            {{-- One size for label and value, or they sit on different baselines. --}}
-            <div style="height: {{ $frame['line_height'] }}mm; line-height: {{ $frame['line_height'] }}mm; font-size: {{ $frame['detail_size'] }}pt; overflow: hidden; white-space: nowrap;">
-                <span style="display: inline-block; vertical-align: top; width: {{ $frame['label_width'] }}mm; color: #5f6770;">{{ $label }}</span><span style="display: inline-block; vertical-align: top; width: {{ $frame['value_width'] }}mm; overflow: hidden; white-space: nowrap; font-weight: bold;">{{ \Illuminate\Support\Str::limit($value, $frame['value_chars'], '…') }}</span>
-            </div>
+        @foreach ($card['lines'] as $line)
+            @if (isset($line['barcode']))
+                {{-- The barcode (the library card): the room of two lines, the
+                     bars above and the number under them, centred. --}}
+                @php $bars = round($frame['barcode_height'] - 2.3, 2); @endphp
+                <div style="height: {{ $frame['barcode_height'] }}mm; overflow: hidden; text-align: center; white-space: nowrap;">
+                    {{-- No line box round the bars: font-size 0, or the line height pushes the number out of sight. --}}
+                    <div style="height: {{ $bars }}mm; padding-top: 0.3mm; line-height: 0; font-size: 0;"><img src="{{ $line['barcode'] }}" alt="" style="display: inline-block; vertical-align: top; width: {{ $line['width'] }}mm; height: {{ $bars }}mm;"></div>
+                    <div style="height: 2mm; line-height: 2mm; font-size: 5pt; letter-spacing: 0.3mm;">{{ $line['text'] }}</div>
+                </div>
+            @else
+                @php [$label, $value] = $line; @endphp
+                {{-- One size for label and value, or they sit on different baselines. --}}
+                <div style="height: {{ $frame['line_height'] }}mm; line-height: {{ $frame['line_height'] }}mm; font-size: {{ $frame['detail_size'] }}pt; overflow: hidden; white-space: nowrap;">
+                    <span style="display: inline-block; vertical-align: top; width: {{ $frame['label_width'] }}mm; color: #5f6770;">{{ $label }}</span><span style="display: inline-block; vertical-align: top; width: {{ $frame['value_width'] }}mm; overflow: hidden; white-space: nowrap; font-weight: bold;">{{ \Illuminate\Support\Str::limit($value, $frame['value_chars'], '…') }}</span>
+                </div>
+            @endif
         @endforeach
     </div>
 

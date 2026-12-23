@@ -30,10 +30,10 @@ class SubjectResource extends JsonResource
             // MARKS, GRADE or MARKS_TO_GRADE - what a marks register or a
             // report card does with this subject.
             'result_as' => $this->result_as,
-            // A percentage of whatever the exam is marked out of; null is "no
-            // pass mark", and always null while the subject is graded. The
-            // maximum marks belong to exam setup.
-            'pass_percent' => $this->passMark(),
+            // Whether the exam's pass marks apply to it. The pass marks
+            // themselves are a number set with each exam's marks
+            // distribution - on each paper of the date sheet, as `marks.pass`.
+            'decides_pass' => $this->decidesPass(),
         ];
     }
 }

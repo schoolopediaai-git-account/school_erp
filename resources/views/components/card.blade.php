@@ -33,7 +33,7 @@
 ]) }}>
     @if ($title)
         <header class="flex items-center justify-between gap-3 px-6 pt-6 pb-4">
-            <h2 class="t-title text-xl">{{ $title }}</h2>
+            <h2 class="t-title text-xl capitalize">{{ $title }}</h2>
             @if ($action)
                 <div class="shrink-0">{{ $action }}</div>
             @endif

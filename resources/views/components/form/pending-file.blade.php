@@ -30,7 +30,7 @@
             <p class="t-overline text-warning">{{ __('Not saved yet') }}</p>
             <p class="mt-1 truncate text-body text-ink">{{ $file->getClientOriginalName() }}</p>
             <p class="mt-0.5 font-mono text-sm tracking-[0.06em] text-ink-muted">
-                {{ number_format($file->getSize() / 1024) }} KB
+                {{ __(':n KB', ['n' => number_format($file->getSize() / 1024)]) }}
                 @if ($note)
                     &middot; {{ $note }}
                 @endif

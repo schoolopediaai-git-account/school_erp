@@ -18,6 +18,8 @@ use App\Services\FeeCalculationService;
 use App\Services\FeeCollectionService;
 use App\Services\FeeLedgerService;
 use App\Services\FeeStructureService;
+use App\Services\PermissionService;
+use App\Support\Access\RoleAbilities;
 use App\Support\Context\SchoolContext;
 use App\Support\Lookups\LookupCatalogue;
 use Livewire\Livewire;
@@ -142,6 +144,10 @@ it('needs a reason to refund', function () {
 // ------------------------------------------------------------ the screen
 
 it('shows the record, the outstanding lines and the statement', function () {
+    // The page brings the ledger up to today on open (owner, 2026-11-24):
+    // a day before any late fee keeps the figures this test expects.
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2026-04-21 10:00:00'));
+
     Livewire::test(StudentLedger::class, ['student' => $this->student])
         ->assertSee('Aarav Sharma')
         ->assertSee('Tuition')
@@ -151,6 +157,10 @@ it('shows the record, the outstanding lines and the statement', function () {
 });
 
 it('waives a fine from the screen, with a reason', function () {
+    // The page brings the ledger up to today on open (owner, 2026-11-24):
+    // a fixed day keeps the late fee this test expects.
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2026-05-07 10:00:00'));
+
     // Put a fine on the first quarter.
     app(FeeCalculationService::class)->refresh($this->student, '2026-05-07');
 
@@ -177,6 +187,10 @@ it('will not waive or adjust without a reason', function () {
 });
 
 it('adjusts a line either way from the screen', function () {
+    // The page brings the ledger up to today on open (owner, 2026-11-24):
+    // a day before any late fee keeps the figures this test expects.
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2026-04-21 10:00:00'));
+
     Livewire::test(StudentLedger::class, ['student' => $this->student])
         ->call('start', 'adjust', $this->q1->id)
         ->set('amount', '-1000')
@@ -214,16 +228,46 @@ it('warns that a large write-off needs a second approval', function () {
 });
 
 it('cancels a receipt from the screen', function () {
+    // The page brings the ledger up to today on open (owner, 2026-11-24):
+    // a day before any late fee keeps the figures this test expects.
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2026-04-21 10:00:00'));
+
     $receipt = app(FeeCollectionService::class)->collect($this->student, 10000, ['on' => '2026-04-20']);
 
     Livewire::test(StudentLedger::class, ['student' => $this->student])
         ->call('start', 'cancel', $receipt->id)
+        // A dialog over the page, naming the receipt (owner 2026-11-16).
+        ->assertSeeHtml('role="dialog"')
+        ->assertSeeHtml('dusk="cancelling-receipt"')
+        ->assertSee($receipt->receipt_no)
+        ->assertSee('Cancel receipt')
         ->set('reason', 'Cheque bounced')
         ->call('confirm')
         ->assertHasNoErrors();
 
     expect($receipt->refresh()->status)->toBe(FeeReceipt::CANCELLED);
     expect($this->ledger->balanceOf($this->student))->toBe(40000.0);
+});
+
+it('keeps a row action shut when it comes from the address alone', function () {
+    // The page brings the ledger up to today on open (owner, 2026-11-24):
+    // a day before any late fee keeps the figures this test expects.
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2026-04-21 10:00:00'));
+
+    Livewire::withQueryParams(['doing' => 'cancel'])
+        ->test(StudentLedger::class, ['student' => $this->student])
+        ->assertSet('doing', '')
+        ->assertDontSeeHtml('data-guide="action-box"');
+
+    // Write off is about the whole account, so it still opens. The old
+    // whole-amount Refund is gone from this page (owner, 2026-11-19).
+    Livewire::withQueryParams(['doing' => 'writeoff'])
+        ->test(StudentLedger::class, ['student' => $this->student])
+        ->assertSet('doing', 'writeoff');
+
+    Livewire::withQueryParams(['doing' => 'refund'])
+        ->test(StudentLedger::class, ['student' => $this->student])
+        ->assertSet('doing', '');
 });
 
 // ------------------------------------------------------------- abilities
@@ -239,6 +283,10 @@ it('lets the accountant waive and adjust but not write off or refund', function 
 });
 
 it('refuses a write-off to somebody without the ability', function () {
+    // The page brings the ledger up to today on open (owner, 2026-11-24):
+    // a day before any late fee keeps the figures this test expects.
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2026-04-21 10:00:00'));
+
     $this->actingAs($this->accountant);
 
     Livewire::test(StudentLedger::class, ['student' => $this->student])
@@ -257,4 +305,32 @@ it('does not offer write-off or refund to the accountant at all', function () {
         ->assertDontSee('Write off')
         ->assertDontSee('Refund')
         ->assertSee('Adjust');
+});
+
+// ------------------------------------------------------------ figures as links
+
+it('links the balance, what is outstanding and the class onwards', function () {
+    $this->actingAs(User::factory()->create(['role_id' => Role::where('code', 'super_admin')->value('id')]));
+
+    Livewire::test(StudentLedger::class, ['student' => $this->student])
+        ->assertSeeHtml('href="'.e(route('fees.collect', ['student' => $this->student->id, 'view' => 'details'])).'"')
+        ->assertSeeHtml('href="'.e(route('fees.collect', ['student' => $this->student->id, 'view' => 'collect'])).'"')
+        ->assertSeeHtml('href="'.e(route('students.index', ['class' => $this->five->id])).'"')
+        // With a reason half typed, the figures stay put.
+        ->call('start', 'writeoff')
+        ->assertDontSeeHtml('href="'.e(route('students.index', ['class' => $this->five->id])).'"');
+});
+
+it('leaves a figure plain for somebody who may not open the page behind it', function () {
+    // Fee records and nothing else: no counter, no student list.
+    $role = Role::where('code', 'security')->firstOrFail();
+    app(PermissionService::class)->setMany($role, ['fees.dues'], true);
+    app(RoleAbilities::class)->forget();
+    $this->actingAs(User::factory()->create(['role_id' => $role->id]));
+
+    Livewire::test(StudentLedger::class, ['student' => $this->student])
+        ->assertSee('Aarav Sharma')
+        ->assertDontSeeHtml('href="'.e(route('fees.collect', ['student' => $this->student->id, 'view' => 'details'])).'"')
+        ->assertDontSeeHtml('href="'.e(route('fees.collect', ['student' => $this->student->id, 'view' => 'collect'])).'"')
+        ->assertDontSeeHtml('href="'.e(route('students.index', ['class' => $this->five->id])).'"');
 });

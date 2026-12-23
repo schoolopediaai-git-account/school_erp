@@ -14,7 +14,7 @@
         @foreach ($templates as $t)
             <button type="button" role="tab" wire:key="design-{{ $t->id }}" aria-selected="{{ $t->id === $templateId ? 'true' : 'false' }}"
                 wire:click="load({{ $t->id }})"
-                @if ($dirty && $t->id !== $templateId) wire:confirm="{{ __('Leave this design without saving your changes?') }}" @endif
+                @if ($dirty && $t->id !== $templateId) wire:confirm="{{ __('Leave this design without saving your changes?') }}" data-confirm-label="{{ __('Leave') }}" data-confirm-danger @endif
                 @class([
                     't-label flex h-11 items-center gap-2 border px-4 transition-colors',
                     'border-copper bg-copper text-ink-invert' => $t->id === $templateId,

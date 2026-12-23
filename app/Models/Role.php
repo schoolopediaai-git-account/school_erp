@@ -67,6 +67,21 @@ class Role extends Model
         return $query->whereIn('scope', ['system', 'staff']);
     }
 
+    /** The parents' role - the one the parent app's own ticks belong to. */
+    public function isForParents(): bool
+    {
+        return $this->scope === 'parent';
+    }
+
+    /**
+     * The roles somebody signs in to this application with: staff, and the
+     * parents. What Settings -> Permissions offers.
+     */
+    public function scopeSignsIn(Builder $query): Builder
+    {
+        return $query->whereIn('scope', ['system', 'staff', 'parent']);
+    }
+
     /**
      * Runs the school. Kept as a question the code asks, not a string it
      * repeats in fifteen places.

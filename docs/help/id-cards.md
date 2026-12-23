@@ -8,6 +8,8 @@ screens:
   - /staff/id-cards
 keywords:
   - id card
+  - barcode on id card
+  - library card
   - identity card
   - student id card
   - staff id card
@@ -65,6 +67,12 @@ Under the preview, **Card design → Change** (it saves as you change it):
   has room for six lines at the standard size (fewer at larger sizes). The class
   (students) and the designation (staff) print under the name when ticked, and
   do not count as a line.
+- **Barcode (library card)** — a barcode of the student's admission number (or
+  the staff member's employee code), with the number printed under it. It is
+  the library card: the librarian scans it at **Library → Counter**. It takes
+  the room of two detail lines, and moves up or down like a detail. It is on
+  for a new design; a design saved before the barcode existed has it off — tick
+  it to add it.
 - **Details text size** and **Name text size** — larger reads better, and fits
   fewer detail lines: 6.5 or 7 pt fits six, 7.5 or 8 pt five, 8.5 or 9 pt four.
   The list says how many at each size. Choosing a larger size takes off the
@@ -86,4 +94,6 @@ The student card and the staff card each have their own design.
 | No *Print* button | Nobody chosen has a photograph yet — add photos first |
 | "has no class this session" | The student is not enrolled this session; enrol them first |
 | "At this text size a card has room for … details" | Untick one detail, or choose a smaller text size |
+| "The barcode needs the room of 2 lines …" | Untick a detail (or two), or choose a smaller text size, then tick the barcode |
+| The library scanner does not read the card's barcode | Print at actual size (100 %, not "fit to page"), on a laser or good inkjet printer; a faded or scaled-down print may not scan. The number under the barcode can always be typed instead |
 | The PDF opens but a line of details is missing | The card is full; fewer details, or shorter ones (address is the longest) |

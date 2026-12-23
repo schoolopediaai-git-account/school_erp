@@ -72,8 +72,8 @@ it('adds a kind from the subject form and chooses it', function () {
         ->assertHasNoErrors()
         ->assertSet('addingKind', false)
         ->assertSet('form.kind_code', 'LIFE_SKILLS')
-        // A new subject of a graded kind starts graded.
-        ->assertSet('form.result_code', 'GRADE')
+        // A new subject of a graded kind starts as Grade.
+        ->assertSet('form.result_code', 'MARKS_OR_GRADE')
         ->assertSee('Life skills')
         ->set('form.code', 'LS')
         ->set('form.name', 'Life Skills')
@@ -90,7 +90,7 @@ it('adds a kind from the subject form and chooses it', function () {
         // Its own part of the report card, under its own name.
         ->and($subject->category)->toBe('LIFE_SKILLS')
         ->and($subject->partLabel())->toBe('Life skills')
-        ->and($subject->result_as)->toBe('GRADE');
+        ->and($subject->result_as)->toBe('MARKS_OR_GRADE');
 });
 
 it('refuses a kind that is already on the list, or is neither marks nor grade', function () {

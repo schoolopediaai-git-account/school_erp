@@ -23,7 +23,8 @@ class PermissionController extends Controller
     {
         return response()->json([
             'data' => [
-                'catalogue' => collect(Abilities::catalogue())
+                // Staff roles only, so never the parents' own box.
+                'catalogue' => collect(Abilities::catalogue(false))
                     ->map(fn (array $items, string $group) => ['group' => $group, 'items' => $items])
                     ->values(),
                 'roles' => Role::query()->forStaff()->ordered()->get()

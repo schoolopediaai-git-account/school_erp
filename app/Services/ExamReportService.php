@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Result;
 use App\Models\ResultSetup;
 use App\Models\RptExamResult;
+use App\Support\Exams\ExamSubjectOrder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -125,9 +126,12 @@ class ExamReportService
             ->sortBy(fn (RptExamResult $r) => [$r->section_id === null ? 0 : 1, $r->section?->name])
             ->values();
 
+        // In the class's Exam subjects list's order.
+        $places = app(ExamSubjectOrder::class)->places($classId, (int) $setup->academic_session_id);
+
         $subjects = $rows->whereNotNull('subject_id')
             ->filter(fn (RptExamResult $r) => $r->section_id === $sectionId)
-            ->sortBy(fn (RptExamResult $r) => [$r->subject?->sort_order ?? 0, $r->subject?->name])
+            ->sortBy(fn (RptExamResult $r) => $r->subject ? ExamSubjectOrder::key($places, null, $r->subject) : [2])
             ->values();
 
         return [

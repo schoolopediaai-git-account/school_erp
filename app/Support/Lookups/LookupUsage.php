@@ -2,11 +2,22 @@
 
 namespace App\Support\Lookups;
 
+use App\Models\Accounts\AccountCompany;
+use App\Models\Accounts\Cheque;
+use App\Models\Accounts\Ledger;
+use App\Models\CharacterCertificate;
 use App\Models\Enrollment;
 use App\Models\Exam;
+use App\Models\ExamComponent;
+use App\Models\FeeConcession;
 use App\Models\FeeHead;
+use App\Models\FeeReceipt;
 use App\Models\Guardian;
+use App\Models\Inventory\StockEntry;
+use App\Models\Inventory\StockEntryLine;
+use App\Models\Library\LibraryBook;
 use App\Models\Lookup;
+use App\Models\Payroll\PayrollLine;
 use App\Models\Room;
 use App\Models\School;
 use App\Models\SchoolClass;
@@ -34,7 +45,7 @@ class LookupUsage
         return [
             // Staff only
             'designation' => [[Staff::class, 'designation_id']],
-            'department' => [[Staff::class, 'department_id']],
+            'department' => [[Staff::class, 'department_id'], [StockEntry::class, 'department_id']],
             'employment_type' => [[Staff::class, 'employment_type_id']],
             'qualification' => [[Staff::class, 'highest_qualification_id'], [Guardian::class, 'qualification_id']],
             'marital_status' => [[Staff::class, 'marital_status_id']],
@@ -65,6 +76,7 @@ class LookupUsage
             'admission_type' => [[Student::class, 'admission_type_id']],
             'student_status' => [[Student::class, 'status_id']],
             'student_document_type' => [[StudentDocument::class, 'type_id']],
+            'conduct' => [[CharacterCertificate::class, 'conduct_id']],
 
             // Staff
             'staff_status' => [[Staff::class, 'status_id']],
@@ -73,6 +85,7 @@ class LookupUsage
             // Exams and timetable
             'exam_kind' => [[Exam::class, 'kind_id']],
             'exam_term' => [[Exam::class, 'term_id']],
+            'mark_part' => [[ExamComponent::class, 'part_id']],
             'room_kind' => [[Room::class, 'kind_id'], ['class_subject', 'room_kind_id']],
 
             // Students only
@@ -87,6 +100,41 @@ class LookupUsage
             // Fees
             'fee_head_kind' => [[FeeHead::class, 'kind_id']],
             'fee_applies_to' => [[FeeHead::class, 'applies_to_id']],
+            'payment_mode' => [[FeeReceipt::class, 'mode_id']],
+            'concession_reason' => [[FeeConcession::class, 'reason_id']],
+
+            // Library
+            'library_category' => [[LibraryBook::class, 'category_id']],
+            'library_language' => [[LibraryBook::class, 'language_id']],
+
+            // Inventory
+            'inventory_writeoff_reason' => [[StockEntryLine::class, 'reason_id']],
+
+            // Accounts: what a company is.
+            'account_company_kind' => [[AccountCompany::class, 'kind_id']],
+
+            // Accounts: every place a bank is picked.
+            'bank' => [
+                [Cheque::class, 'bank_id'],
+                [FeeReceipt::class, 'bank_id'],
+                [Ledger::class, 'bank_id'],
+                [Staff::class, 'bank_id'],
+                [PayrollLine::class, 'bank_id'],
+            ],
+
+            // Front desk (front-desk-module.md §8)
+            'enquiry_source' => [['admission_enquiries', 'source_id']],
+            'enquiry_reference' => [['admission_enquiries', 'reference_id']],
+            'enquiry_reject_reason' => [['admission_enquiries', 'reject_reason_id']],
+            'followup_mode' => [['admission_enquiry_follow_ups', 'mode_id']],
+            'visit_purpose' => [['visitors', 'purpose_id']],
+            'visitor_type' => [['visitors', 'visitor_type_id']],
+            'complaint_type' => [['complaints', 'type_id']],
+            'complaint_source' => [['complaints', 'source_id']],
+            // Parent appointments (appointments-plan.md §9)
+            'appointment_with' => [['appointments', 'meet_with_id']],
+            'appointment_slot' => [['appointments', 'slot_id']],
+            'appointment_decline_reason' => [['appointments', 'decline_reason_id']],
         ];
     }
 

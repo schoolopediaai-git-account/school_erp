@@ -24,6 +24,8 @@
         'sessions' => '<circle cx="10" cy="10" r="7.5"/><path d="M10 5.5V10l3 2"/>',
         'staff' => '<circle cx="7" cy="6.5" r="2.75"/><path d="M2 16.5c0-2.8 2.2-4.5 5-4.5s5 1.7 5 4.5"/><circle cx="14.5" cy="7.5" r="2"/><path d="M13 12.2c.5-.15 1-.2 1.5-.2 2 0 3.5 1.3 3.5 3.5"/>',
         'leave' => '<rect x="2.5" y="3.5" width="15" height="14"/><path d="M2.5 7.5h15M6.5 2v3M13.5 2v3"/><path d="m7.5 12.5 5 3M12.5 12.5l-5 3"/>',
+        // Three books on a shelf, the last one leaning.
+        'library' => '<path d="M2.5 17.5h15"/><rect x="3.5" y="4" width="3" height="13.5"/><rect x="7.5" y="6" width="3" height="11.5"/><path d="m11.75 7.4 2.9-.78 2.85 10.65-2.9.78z"/>',
         'payroll' => '<rect x="2" y="5" width="16" height="10"/><circle cx="10" cy="10" r="2.5"/><path d="M5 10h.01M15 10h.01"/>',
         'roles' => '<path d="M10 2.5 3.5 5v4.5c0 3.6 2.7 6.6 6.5 8 3.8-1.4 6.5-4.4 6.5-8V5z"/><path d="m7.5 10 1.8 1.8L13 8"/>',
         'lists' => '<path d="M7 5h10.5M7 10h10.5M7 15h10.5"/><path d="M2.5 5h1.5M2.5 10h1.5M2.5 15h1.5"/>',
@@ -46,6 +48,10 @@
         // Not a nav entry: the sidebar toggle. A panel with its rail marked
         // off - the same shape the button actually produces.
         'drawer' => '<rect x="2.5" y="3.5" width="15" height="13"/><path d="M8 3.5v13"/>',
+        // A speech bubble: the school assistant, and Bot training.
+        // A photo frame: a sun over two hills (Gallery).
+        'gallery' => '<rect x="2.5" y="3.5" width="15" height="13"/><circle cx="7" cy="8" r="1.5"/><path d="m2.5 14.5 4.5-4 3.5 3 2.5-2 4.5 4"/>',
+        'chat' => '<path d="M2.5 4.5h15v9.5h-8l-4 3.5V14h-3z"/><path d="M6 8h8M6 11h5"/>',
         'settings' => '<circle cx="10" cy="10" r="2.75"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4"/>',
     ];
 @endphp

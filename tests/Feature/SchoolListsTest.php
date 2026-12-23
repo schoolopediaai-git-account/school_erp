@@ -65,7 +65,7 @@ function listStudent(array $overrides = []): array
         'first_name' => 'Aarav', 'last_name' => 'Sharma', 'dob' => '2014-06-11',
         'gender' => 'M', 'category_code' => 'GEN', 'nationality' => 'IN',
         'father_name' => 'Rakesh Sharma', 'father_mobile' => '9810012345', 'mother_name' => 'Sunita Sharma',
-        'permanent_address' => '14 Rajouri Garden', 'permanent_city' => 'Leh', 'permanent_district' => 'Leh',
+        'permanent_address' => '14 Rajouri Garden', 'permanent_city' => 'Leh', 'permanent_district_id' => builtInDistrictId('LA', 'Leh'),
         'permanent_state_code' => 'LA', 'permanent_pin' => '194101',
         'emergency_source' => 'FATHER', 'emergency_relationship' => 'FATHER',
     ], $overrides);
@@ -232,15 +232,15 @@ it('treats a school’s exam kind the way its built-in kind works, and takes ter
     ]))->toThrow(DomainRefusal::class);
 });
 
-it('offers the exam form the school’s kinds and terms', function () {
-    $this->lists->addSchoolValue('exam_term', 'Term 4');
-
+it('asks the exam form for no kind or term, and makes a new exam a term exam', function () {
+    // The lists stay the school's (an exam set before keeps its values);
+    // the form no longer asks for either (owner, 2026-09-23).
     Livewire::actingAs($this->admin)
         ->test(ExamList::class)
         ->call('compose')
-        ->assertSet('form.kind_code', 'TERM')
-        ->assertViewHas('terms', fn (array $terms) => ($terms['TERM_4'] ?? null) === 'Term 4')
-        ->assertViewHas('kinds', fn (array $kinds) => isset($kinds['PRE_BOARD']));
+        ->assertSet('form', ['name' => '', 'code' => '', 'classes' => [], 'note' => ''])
+        ->assertViewMissing('kinds')
+        ->assertViewMissing('terms');
 });
 
 // -------------------------------------------------------------- timetable

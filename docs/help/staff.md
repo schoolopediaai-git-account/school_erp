@@ -7,6 +7,7 @@ screens:
   - /staff
   - /staff/create
   - /staff/{id}/edit
+  - /staff/{id}/login
   - /settings/roles
 keywords:
   - staff
@@ -39,7 +40,7 @@ audience: office
 ## What this module is for
 
 Every person the school employs has a record here — teaching and non-teaching.
-The record holds what a CBSE or CISCE inspection asks to see in a personal file:
+The record holds what a CBSE or ICSE inspection asks to see in a personal file:
 qualification and its certificates, TET or CTET where the post needs it, the
 signed appointment letter, police verification, medical fitness, and the UDISE+
 teacher code. If it is in the file, it is on the record.
@@ -89,6 +90,43 @@ because they sign in to the same application.
 The account that first set the school up is its **Super admin**. Somebody has to
 be able to hand out the other roles, and on a fresh installation there is nobody
 else to do it.
+
+## Give somebody a login, or stop one
+
+On the directory, open the **⋯** menu on their row and choose **Give login** —
+or **Login access** once they have one. You need *Manage staff logins* (admin
+and principal have it).
+
+- **Give a login**: their email, their role and a password. A password is
+  suggested for you; it is shown **once**, right after you save — read it out or
+  write it down, because nobody can read it back later, the office included.
+- **Reset password**: sets a new one and signs them out of the phone app.
+- **Where they can sign in from**: the **School ERP** and the **phone app** are
+  separate switches. Turning one off signs them out there at once.
+- **Block login**: stops the login everywhere until you unblock it — a
+  suspension, a notice period, a lost phone. Nothing is deleted. You cannot
+  block your own login or a super admin.
+- **Remove login**: for somebody who has left for good. Their staff record,
+  attendance and the tasks given to them stay.
+- **Pages** tab: tick or untick a page or action for **this one person**, on
+  top of what their role gives. *Added for them* and *Taken away* mark each
+  change; **Back to role** undoes them all. Needs *Permissions* as well, and
+  nobody can change their own.
+- **Signed in** tab: every browser and phone using the login now, when each was
+  last used, and a **Sign out** for each — or **Sign out everywhere**.
+
+A teacher with no login can still be given tasks on To-do; they wait on their
+list and appear the day the login is given.
+
+### New staff get a login by themselves
+
+When you add a staff member - on **Add staff** or by importing an Excel sheet -
+they get a login straight away: the **email on their record**, their **role**,
+and the first password **Password@123**. The first time they sign in they must
+choose their own password. Someone with no email is still added, just without
+a login; add the email later and use **Make logins** on **Staff → Staff
+logins**. That page also turns many logins on or off at once and resets
+passwords - see *Staff logins*.
 
 ## The personal file
 

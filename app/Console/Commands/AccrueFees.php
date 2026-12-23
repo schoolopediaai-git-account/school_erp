@@ -3,12 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\AcademicSession;
-use App\Models\FeeDemand;
-use App\Models\Student;
-use App\Services\FeeCalculationService;
-use App\Support\Activity\ActivityContext;
-use App\Support\Context\SchoolContext;
-use App\Support\Fees\Money;
+use App\Services\FeeAccrualService;
 use Illuminate\Console\Command;
 
 /**
@@ -22,6 +17,9 @@ use Illuminate\Console\Command;
  * The dues and defaulter lists read posted entries, which is why this exists:
  * recomputing every fine on every page load would make those screens
  * unopenable in the week they matter most.
+ *
+ * The work itself is FeeAccrualService, which the daily task runs a few
+ * seconds at a time; this command runs it to the end in one go.
  */
 class AccrueFees extends Command
 {
@@ -31,64 +29,30 @@ class AccrueFees extends Command
 
     protected $description = 'Post fee concessions and late fees that have fallen due';
 
-    public function handle(FeeCalculationService $calculator, SchoolContext $context): int
+    public function handle(FeeAccrualService $accrual): int
     {
         $on = $this->option('on') ?: now()->toDateString();
+        $sessionId = $this->option('session') ? (int) $this->option('session') : null;
 
-        $session = $this->option('session')
-            ? AcademicSession::find($this->option('session'))
-            : $context->session() ?? AcademicSession::where('is_current', true)->first();
-
-        if ($session === null) {
+        if ($sessionId !== null && ! AcademicSession::query()->whereKey($sessionId)->exists()) {
             $this->components->error('No academic session to accrue against.');
 
             return self::FAILURE;
         }
 
-        // So every entry this run posts says where it came from.
-        app(ActivityContext::class)->on('fees:accrue');
+        $cursor = $accrual->start($on, $sessionId);
 
-        $studentIds = FeeDemand::query()
-            ->where('academic_session_id', $session->id)
-            ->where('status', FeeDemand::OPEN)
-            ->distinct()
-            ->pluck('student_id');
-
-        if ($studentIds->isEmpty()) {
+        if ($cursor['sessions'] === []) {
             $this->components->info('Nothing is outstanding — nothing to accrue.');
 
             return self::SUCCESS;
         }
 
-        $concession = 0.0;
-        $fine = 0.0;
-        $touched = 0;
+        $cursor = $accrual->step($cursor);
 
-        $this->withProgressBar($studentIds, function ($id) use ($calculator, $session, $on, &$concession, &$fine, &$touched) {
-            $student = Student::find($id);
-
-            if ($student === null) {
-                return;
-            }
-
-            $posted = $calculator->refresh($student, $on, $session->id);
-
-            if ($posted['concession'] > 0 || $posted['fine'] > 0) {
-                $touched++;
-            }
-
-            $concession += $posted['concession'];
-            $fine += $posted['fine'];
-        });
-
-        $this->newLine(2);
-        $this->components->info(sprintf(
-            '%s: posted %s in concessions and %s in late fees, across %d students.',
-            $session->name,
-            Money::rupees($concession),
-            Money::rupees($fine),
-            $touched,
-        ));
+        foreach ($accrual->summary($cursor) as $line) {
+            $this->components->info($line);
+        }
 
         return self::SUCCESS;
     }

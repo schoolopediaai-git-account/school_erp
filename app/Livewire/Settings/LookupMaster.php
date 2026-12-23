@@ -2,9 +2,11 @@
 
 namespace App\Livewire\Settings;
 
+use App\Livewire\Attributes\Can;
 use App\Livewire\Concerns\InteractsWithToasts;
 use App\Models\Lookup;
 use App\Services\LookupService;
+use App\Support\Content\Words;
 use App\Support\Context\SchoolContext;
 use App\Support\Lookups\LookupBehaviours;
 use App\Support\Lookups\LookupCatalogue;
@@ -64,61 +66,110 @@ class LookupMaster extends Component
     public ?int $confirmingDelete = null;
 
     /**
+     * The lists, grouped the way somebody looks for them: heading => list
+     * type => its name. Shown through __() (Settings -> Content files them).
+     *
+     * @var array<string, array<string, string>>
+     */
+    #[Words]
+    private const GROUPS = [
+        'School' => [
+            'board' => 'Boards',
+            'state' => 'States',
+        ],
+        'Students' => [
+            'admission_type' => 'Admission types',
+            'student_status' => 'Student statuses',
+            'stream' => 'Streams',
+            'house' => 'Houses',
+            'concession_type' => 'Fee concessions',
+            'student_document_type' => 'Student document types',
+            // Picked on a character certificate, printed as written.
+            'conduct' => 'Conduct',
+        ],
+        'Staff' => [
+            'designation' => 'Designations',
+            'department' => 'Departments',
+            'employment_type' => 'Employment types',
+            'qualification' => 'Qualifications',
+            'staff_status' => 'Staff statuses',
+            'staff_document_type' => 'Staff document types',
+        ],
+        'Subjects' => [
+            'subject_source' => 'Whose subject',
+            'subject_exam_type' => 'Examined as',
+            // Each kind is its own part of the report card.
+            'subject_kind' => 'Subject categories',
+            'subject_result' => 'Result types',
+        ],
+        'Fees' => [
+            'fee_head_kind' => 'Fee head kinds',
+            'payment_mode' => 'Payment modes',
+            'concession_reason' => 'Concession reasons',
+        ],
+        // Picked wherever a bank is: cheques, fee receipts, bank ledgers,
+        // staff bank details. Records hold the id, so a rename shows
+        // everywhere at once.
+        'Accounts' => [
+            'bank' => 'Banks',
+            // What an accounts company is (School, Trust, Society).
+            'account_company_kind' => 'Company kinds',
+        ],
+        'Exams' => [
+            'exam_kind' => 'Exam kinds',
+            'exam_term' => 'Exam terms',
+            'mark_part' => 'Marks distribution types',
+            // The columns of the monthly activity sheet (Exam reports).
+            'activity_area' => 'Activity areas',
+        ],
+        'Timetable' => [
+            'room_kind' => 'Room kinds',
+        ],
+        // Picked on a library book, and matched by name on the Excel import.
+        'Library' => [
+            'library_category' => 'Book categories',
+            'library_language' => 'Book languages',
+        ],
+        // Picked when stock is written off as damaged or lost (inventory-module.md §5.5).
+        'Store' => [
+            'inventory_writeoff_reason' => 'Damaged or lost reasons',
+        ],
+        // The front desk (front-desk-module.md §8): enquiries, visitors, complaints.
+        'Front desk' => [
+            'enquiry_source' => 'Enquiry sources',
+            'enquiry_reference' => 'Enquiry references',
+            'followup_mode' => 'Follow up ways',
+            'enquiry_reject_reason' => 'Reasons a family said no',
+            'visit_purpose' => 'Visit purposes',
+            'visitor_type' => 'Visitor types',
+            'complaint_type' => 'Complaint types',
+            'complaint_source' => 'How complaints come',
+            // Parent appointments (appointments-plan.md §9). A decline
+            // reason that works as Other asks the desk for a note.
+            'appointment_with' => 'Whom parents can meet',
+            'appointment_slot' => 'Appointment times',
+            'appointment_decline_reason' => 'Why an appointment is declined',
+        ],
+        'People' => [
+            'gender' => 'Genders',
+            'category' => 'Categories',
+            'religion' => 'Religions',
+            'mother_tongue' => 'Mother tongues',
+            'nationality' => 'Nationalities',
+            'blood_group' => 'Blood groups',
+            'marital_status' => 'Marital statuses',
+            'relationship' => 'Relationships',
+        ],
+    ];
+
+    /**
      * The lists, grouped the way somebody looks for them.
      *
      * @return array<string, array<string, string>>
      */
     public static function groups(): array
     {
-        return [
-            'School' => [
-                'board' => 'Boards',
-                'state' => 'States',
-            ],
-            'Students' => [
-                'admission_type' => 'Admission types',
-                'student_status' => 'Student statuses',
-                'stream' => 'Streams',
-                'house' => 'Houses',
-                'concession_type' => 'Fee concessions',
-                'student_document_type' => 'Student document types',
-            ],
-            'Staff' => [
-                'designation' => 'Designations',
-                'department' => 'Departments',
-                'employment_type' => 'Employment types',
-                'qualification' => 'Qualifications',
-                'staff_status' => 'Staff statuses',
-                'staff_document_type' => 'Staff document types',
-            ],
-            'Subjects' => [
-                'subject_source' => 'Whose subject',
-                'subject_exam_type' => 'Examined as',
-                // Each kind is its own part of the report card.
-                'subject_kind' => 'Subject categories',
-                'subject_result' => 'Result types',
-            ],
-            'Fees' => [
-                'fee_applies_to' => 'Who a fee head is for',
-            ],
-            'Exams' => [
-                'exam_kind' => 'Exam kinds',
-                'exam_term' => 'Exam terms',
-            ],
-            'Timetable' => [
-                'room_kind' => 'Room kinds',
-            ],
-            'People' => [
-                'gender' => 'Genders',
-                'category' => 'Categories',
-                'religion' => 'Religions',
-                'mother_tongue' => 'Mother tongues',
-                'nationality' => 'Nationalities',
-                'blood_group' => 'Blood groups',
-                'marital_status' => 'Marital statuses',
-                'relationship' => 'Relationships',
-            ],
-        ];
+        return self::GROUPS;
     }
 
     /** @return array<string, string> */
@@ -178,6 +229,7 @@ class LookupMaster extends Component
     }
 
     /** Add the value to its own list and choose it for the value being edited. */
+    #[Can('settings.lists:add')]
     public function addOption(LookupService $lookups): void
     {
         $list = LookupBehaviours::for($this->type)['list'] ?? null;
@@ -240,6 +292,10 @@ class LookupMaster extends Component
 
     public function save(): void
     {
+        if ($this->denies($this->editing ? 'settings.lists:edit' : 'settings.lists:add')) {
+            return;
+        }
+
         $schoolId = app(SchoolContext::class)->schoolId();
         $lookup = $this->editing ? Lookup::findOrFail($this->editing) : null;
 
@@ -288,8 +344,8 @@ class LookupMaster extends Component
             'form.code.regex' => __('A code is uppercase letters, digits and underscores — like LAB_ASSISTANT.'),
             'form.code.unique' => __('This list already has that code.'),
         ], [
-            'form.name' => 'name',
-            'form.code' => 'code',
+            'form.name' => __('name'),
+            'form.code' => __('code'),
             'form.maps_to' => $behaviour ? mb_strtolower($behaviour['label']) : 'maps to',
         ]);
 
@@ -326,6 +382,7 @@ class LookupMaster extends Component
     }
 
     /** Switch a value off or on, which is what happens instead of deleting. */
+    #[Can('settings.lists:edit')]
     public function toggleActive(int $id): void
     {
         $lookup = Lookup::findOrFail($id);
@@ -339,6 +396,7 @@ class LookupMaster extends Component
             : __(':name is inactive. Records that already hold it keep it; new ones are not offered it.', ['name' => $lookup->name]));
     }
 
+    #[Can('settings.lists:delete')]
     public function delete(): void
     {
         $lookup = Lookup::findOrFail($this->confirmingDelete);

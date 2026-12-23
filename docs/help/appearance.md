@@ -1,6 +1,6 @@
 ---
 module: M00
-title: Theme & fonts — your colour theme, light or dark, and text sizes
+title: Theme & fonts — your colour theme, light or dark, text sizes and bold
 roles: [everyone]
 abilities: [settings.appearance]
 screens:
@@ -16,6 +16,9 @@ keywords:
   - text size
   - bigger text
   - smaller text
+  - bold text
+  - bold font
+  - thick text
   - green theme
   - blue theme
 audience: everyone
@@ -24,7 +27,7 @@ audience: everyone
 # Theme & fonts
 
 **Project settings → Theme & fonts** is **yours alone**. Your colour theme, your
-light or dark, and your text sizes change only your own screen. A teacher who makes
+light or dark, your text sizes and which text is bold change only your own screen. A teacher who makes
 the text bigger doesn't make it bigger for the principal. The only exception is
 **For everyone** (below), which the admin can use to give the whole school one look.
 
@@ -54,7 +57,7 @@ always mean the same thing.
 ## Font sizes
 
 Each kind of text has its own row: its name, the tags it covers, a **slider**, a
-**px** box and a sample line.
+**px** box, a **Bold** tick box and a sample line.
 
 | Row | Covers |
 |---|---|
@@ -76,8 +79,14 @@ Each kind of text has its own row: its name, the tags it covers, a **slider**, a
   **Preview** box shows all the kinds of text together.
 - Each row shows its range. Most text can't go below **14px**, so nothing needs a
   squint.
-- **Default sizes** puts every row back to how the app was built. It isn't saved
-  until you save.
+- **Bold** makes only that kind of text bold — for example only the labels, or
+  only the page titles. Untick it and that text goes back to how it was built
+  (some text, like titles and labels, is already a little heavier than the rest).
+  The sample line and the whole app change as soon as you tick it.
+- Bold covers the whole kind of text. A word that is already marked strong inside
+  a sentence stays strong.
+- **Default sizes & bold** puts every row back to how the app was built: normal
+  sizes and no extra bold. It isn't saved until you save.
 
 ## Saving
 
@@ -90,7 +99,7 @@ saving, your saved look comes back.
 The admin (and anyone given **Set the look for everyone** on Settings →
 Permissions) sees one more card, **For everyone**, above the Save bar.
 
-1. Pick the colour theme and text sizes at the top of the page. They don't need to
+1. Pick the colour theme, text sizes and bold at the top of the page. They don't need to
    be saved first.
 2. In the card, pick **Light** or **Dark**.
 3. Press **Apply to everyone**. The question names how many people it changes; say
@@ -106,6 +115,8 @@ their own look afterwards — that changes only their screen.
 |---|---|---|
 | "Body text can be 14 to 20 px." | The number is outside that row's range | Pick a size inside it |
 | "… is a whole number of pixels." | A letter or decimal in the px box | Type a whole number |
+| "There is no kind of text called …, so it cannot be made bold." | The app (or an old link) asked to make a kind of text bold that this page doesn't have | Use the Bold boxes on this page |
+| "Bold for … can only be on or off." | Something other than on or off was sent for Bold | Tick or untick the Bold box |
 | My colleague's screen looks different from mine | Everyone has their own look | Nothing to fix — theirs is theirs |
 | My look is gone on another computer | It wasn't saved, or you're signed in as someone else | Press Save while signed in as yourself |
 | My look changed and I didn't change it | The admin applied a look to everyone | Set your own again and press Save |

@@ -99,6 +99,56 @@ it('prints a class or a section, and leaves out whoever has no photograph', func
     expect($roster['ready'])->toHaveCount(2)->and($roster['missing'])->toHaveCount(1);
 });
 
+it('prints the admission number or employee code as a barcode - the library card', function () {
+    $aarav = $this->cards->student($this->aarav)['cards'][0];
+    $barcode = collect($aarav['lines'])->first(fn ($line) => isset($line['barcode']));
+
+    // On for a new design, last, taking the room of two lines.
+    expect($this->cards->settings(IdCardSetting::STUDENT)['fields'])->toContain(IdCardLayout::BARCODE)
+        ->and(IdCardLayout::lineCount(IdCardSetting::STUDENT, IdCardLayout::default(IdCardSetting::STUDENT)['fields']))->toBe(IdCardLayout::MAX_LINES)
+        ->and(IdCardLayout::lineCount(IdCardSetting::STAFF, IdCardLayout::default(IdCardSetting::STAFF)['fields']))->toBe(IdCardLayout::MAX_LINES)
+        ->and($barcode)->not->toBeNull()
+        ->and($barcode['text'])->toBe($this->aarav->admission_no)
+        ->and($barcode['barcode'])->toStartWith('data:image/png;base64,')
+        ->and($barcode['width'])->toBeLessThanOrEqual(48.0)->toBeGreaterThan(10.0);
+
+    $asha = $this->cards->staffMember($this->asha)['cards'][0];
+    expect(collect($asha['lines'])->first(fn ($line) => isset($line['barcode']))['text'])->toBe('EMP/001');
+
+    // A design saved before the barcode existed keeps what it had: no barcode.
+    IdCardSetting::query()->updateOrCreate(['type' => IdCardSetting::STAFF], ['settings' => ['fields' => ['designation', 'employee_code']]]);
+    expect($this->cards->settings(IdCardSetting::STAFF)['fields'])->not->toContain(IdCardLayout::BARCODE)
+        ->and(collect($this->cards->staffMember($this->asha)['cards'][0]['lines'])->filter(fn ($l) => isset($l['barcode'])))->toBeEmpty();
+
+    // Moved like a detail; refused when the card has no room for two more lines.
+    $this->actingAs($this->admin);
+    Livewire::test(StudentCards::class)
+        ->call('moveField', IdCardLayout::BARCODE, -1)
+        ->call('toggleField', 'house')                    // full: refused
+        ->assertDispatched('toast');
+    $fields = $this->cards->settings(IdCardSetting::STUDENT)['fields'];
+    expect(array_search(IdCardLayout::BARCODE, $fields, true))->toBe(count($fields) - 2)
+        ->and($fields)->not->toContain('house');
+
+    Livewire::test(StudentCards::class)
+        ->call('toggleField', IdCardLayout::BARCODE)      // off
+        ->call('toggleField', 'house')
+        ->call('toggleField', 'dob')                      // six lines now
+        ->call('toggleField', IdCardLayout::BARCODE)      // no room for two
+        ->assertDispatched('toast');
+    expect($this->cards->settings(IdCardSetting::STUDENT)['fields'])->not->toContain(IdCardLayout::BARCODE);
+
+    // At 9 pt four lines fit: the barcode and two details.
+    $large = $this->cards->save(IdCardSetting::STUDENT, ['detail_size' => '9', 'fields' => ['class', 'barcode', 'roll', 'dob', 'phone']]);
+    expect($large['fields'])->toBe(['class', 'barcode', 'roll', 'dob']);
+
+    // The card still prints on one card-sized page with the barcode on it.
+    $this->cards->save(IdCardSetting::STUDENT, ['detail_size' => '6.5', 'fields' => IdCardLayout::default(IdCardSetting::STUDENT)['fields']]);
+    $pdf = $this->cards->pdf(IdCardSetting::STUDENT, $this->cards->student($this->aarav)['cards'], IdCardService::CARD);
+    $pdf->render();
+    expect($pdf->getDomPDF()->getCanvas()->get_page_count())->toBe(1);
+});
+
 it('gives the PDF on a sheet of A4 or a card a page', function () {
     $this->actingAs($this->admin);
 

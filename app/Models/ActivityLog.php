@@ -58,6 +58,18 @@ class ActivityLog extends Model
         return $this->belongsTo(User::class);
     }
 
+    /** @return BelongsTo<School, $this> */
+    public function school(): BelongsTo
+    {
+        return $this->belongsTo(School::class);
+    }
+
+    /** @return BelongsTo<AcademicSession, $this> */
+    public function academicSession(): BelongsTo
+    {
+        return $this->belongsTo(AcademicSession::class);
+    }
+
     /** How many fields this row says moved. */
     public function changeCount(): int
     {

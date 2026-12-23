@@ -1,8 +1,9 @@
-@props(['name', 'label', 'options' => [], 'required' => false, 'helper' => null])
+@props(['name', 'label', 'options' => [], 'required' => false, 'helper' => null, 'keyed' => false])
 
 @php
     // See <x-form.select>: a list uses its values, a map uses its keys.
-    $isList = array_is_list($options);
+    // `keyed` for a map whose keys are 0, 1, … - PHP cannot tell it from a list.
+    $isList = ! $keyed && array_is_list($options);
 @endphp
 
 {{-- Two or three short choices read faster as radios than as a select, and on a

@@ -2,13 +2,15 @@
      and rarely touched, so the editor folds out of the row being changed. --}}
 {{-- One white card: the note and the add button, the new-kind editor when
      open, then the kinds running to the card's edges. --}}
-<x-card tone="raised" accent="copper" aria-label="{{ __('Kinds of leave') }}">
+<x-card tone="raised" accent="copper" aria-label="{{ __('Kinds of leave') }}" data-guide="leave-types">
     <div class="flex flex-wrap items-center justify-between gap-3 pb-6">
         <p class="text-sm text-ink-muted">{{ __('A kind with no yearly limit is leave without pay: as much as is approved, nothing to run out of.') }}</p>
-        <x-button wire:click="newType" :active="$typeId === 0">{{ __('Add a kind') }}</x-button>
+        @can('leave.manage:add')
+            <x-button wire:click="newType" :active="$typeId === 0" data-guide="leave-type-add">{{ __('Add a kind') }}</x-button>
+        @endcan
     </div>
 
-    @if ($typeId === 0)
+    @if ($typeId === 0 && Gate::allows('leave.manage:add'))
         <div class="-mx-6">
             @include('livewire.staff.partials.leave-type-form')
         </div>
@@ -16,7 +18,7 @@
 
     {{-- The editor above carries its own bottom rule, so the list only draws
          one when the editor is closed. --}}
-    <ol @class(['-mx-6 -mb-6 flex flex-col', 'border-t border-line-soft' => $typeId !== 0])>
+    <ol @class(['-mx-6 -mb-6 flex flex-col', 'border-t border-line-soft' => $typeId !== 0 || Gate::denies('leave.manage:add')])>
         @forelse ($types as $type)
             <li wire:key="type-{{ $type->id }}" class="flex flex-col border-b border-line-soft last:border-b-0">
                 <div class="u-row flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
@@ -44,24 +46,32 @@
                         @endif
                     </div>
 
-                    <div class="flex flex-wrap gap-3 sm:shrink-0">
-                        <x-button size="sm" variant="ghost" wire:click="editType({{ $type->id }})" :active="$typeId === $type->id">
-                            {{ $typeId === $type->id ? __('Close') : __('Change') }}
-                        </x-button>
-                        <x-button size="sm" variant="ghost-danger" wire:click="deleteType({{ $type->id }})"
-                            wire:confirm="{{ __('Remove :name?', ['name' => $type->name]) }}">
-                            {{ __('Remove') }}
-                        </x-button>
-                    </div>
+                    @if (Gate::any(['leave.manage:edit', 'leave.manage:delete']))
+                        <div class="flex flex-wrap gap-3 sm:shrink-0">
+                            @can('leave.manage:edit')
+                                <x-button size="sm" variant="ghost" wire:click="editType({{ $type->id }})" :active="$typeId === $type->id" data-guide="leave-type-edit">
+                                    {{ $typeId === $type->id ? __('Close') : __('Edit') }}
+                                </x-button>
+                            @endcan
+                            @can('leave.manage:delete')
+                                <x-button size="sm" variant="ghost-danger" wire:click="deleteType({{ $type->id }})" data-guide="leave-type-remove"
+                                    wire:confirm="{{ __('Remove :name?', ['name' => $type->name]) }}">
+                                    {{ __('Remove') }}
+                                </x-button>
+                            @endcan
+                        </div>
+                    @endif
                 </div>
 
-                @if ($typeId === $type->id)
+                @if ($typeId === $type->id && Gate::allows('leave.manage:edit'))
                     @include('livewire.staff.partials.leave-type-form')
                 @endif
             </li>
         @empty
             <li class="px-6 py-10 text-center text-body text-ink-muted">
-                {{ __('No kinds of leave yet. Add casual, sick and earned leave to begin.') }}
+                {{ Gate::allows('leave.manage:add')
+                    ? __('No kinds of leave yet. Add casual, sick and earned leave to begin.')
+                    : __('No kinds of leave yet.') }}
             </li>
         @endforelse
     </ol>

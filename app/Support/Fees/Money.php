@@ -2,6 +2,8 @@
 
 namespace App\Support\Fees;
 
+use App\Support\Text\Words;
+
 /**
  * How money is rounded and written down (M08-06).
  *
@@ -25,6 +27,27 @@ class Money
     public static function paise(float $amount): float
     {
         return round($amount, 2);
+    }
+
+    /** The largest single fee any form will take: ₹99,99,999.99. */
+    public const MAX_FEE = 9999999.99;
+
+    /**
+     * An amount as somebody typed it - "12,000", "₹12000", " 12000.50 " -
+     * read in paise, or null when it is not a number at all. Range checks are
+     * the caller's, because the message names what the amount is for.
+     */
+    public static function parse(mixed $typed): ?float
+    {
+        if (is_string($typed)) {
+            $typed = str_replace([',', '₹', ' '], '', trim($typed));
+        }
+
+        if (! is_numeric($typed)) {
+            return null;
+        }
+
+        return self::paise((float) $typed);
     }
 
     /** Are these the same amount, allowing for float noise? */
@@ -70,6 +93,22 @@ class Money
     }
 
     /**
+     * "₹18.4 lakh", "₹1.2 crore", "₹45,600" - a headline figure short enough
+     * for a dashboard tile. Below a lakh the whole rupees are shown.
+     */
+    public static function compact(float $amount): string
+    {
+        $sign = $amount < 0 ? '−₹' : '₹';
+        $abs = abs($amount);
+
+        return match (true) {
+            $abs >= 10000000 => $sign.rtrim(rtrim(number_format($abs / 10000000, 2, '.', ''), '0'), '.').' crore',
+            $abs >= 100000 => $sign.rtrim(rtrim(number_format($abs / 100000, 1, '.', ''), '0'), '.').' lakh',
+            default => $sign.self::group($abs, false),
+        };
+    }
+
+    /**
      * "Rupees Eleven Thousand Three Hundred Seventy Four and Fifty Paise only".
      *
      * Every receipt in the country carries the amount in words, and it is the
@@ -91,54 +130,10 @@ class Money
         return $said.' only';
     }
 
-    /** A whole number in the Indian system. */
+    /** A whole number in the Indian system - the same words a TC uses (Support\Text\Words). */
     private static function say(int $n): string
     {
-        if ($n === 0) {
-            return 'Zero';
-        }
-
-        $ones = [
-            '', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten',
-            'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen',
-            'Eighteen', 'Nineteen',
-        ];
-        $tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
-
-        $under100 = function (int $v) use ($ones, $tens): string {
-            if ($v < 20) {
-                return $ones[$v];
-            }
-
-            return trim($tens[intdiv($v, 10)].' '.$ones[$v % 10]);
-        };
-
-        $under1000 = function (int $v) use ($ones, $under100): string {
-            $said = '';
-
-            if ($v >= 100) {
-                $said = $ones[intdiv($v, 100)].' Hundred';
-                $v %= 100;
-            }
-
-            return trim($said.' '.$under100($v));
-        };
-
-        // Crore, lakh, thousand, then the last three digits.
-        $parts = [];
-
-        foreach ([10000000 => 'Crore', 100000 => 'Lakh', 1000 => 'Thousand'] as $unit => $name) {
-            if ($n >= $unit) {
-                $parts[] = $under1000(intdiv($n, $unit)).' '.$name;
-                $n %= $unit;
-            }
-        }
-
-        if ($n > 0) {
-            $parts[] = $under1000($n);
-        }
-
-        return implode(' ', $parts);
+        return Words::cardinal($n);
     }
 
     /** 1234567.5 → "12,34,567.50" - lakhs and crores, not thousands. */

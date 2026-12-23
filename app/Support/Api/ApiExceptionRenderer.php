@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
+use Insidedigit\ErpLicence\LicenseRefusal;
 use InvalidArgumentException;
 use Laravel\Sanctum\Exceptions\MissingAbilityException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
@@ -35,7 +36,8 @@ use Throwable;
  *     {
  *       "message": "There is no Casual leave left.",   // for a person to read
  *       "code":    "domain_refusal",                   // for code to branch on
- *       "errors":  { "from_date": ["..."] }            // only when per-field
+ *       "errors":  { "from_date": ["..."] },           // only when per-field
+ *       "details": { "reason": "EXPIRED", ... }        // only on a licence refusal
  *     }
  *
  * `message` is always present and always a sentence. `code` is stable across
@@ -62,6 +64,9 @@ class ApiExceptionRenderer
             'message' => $message,
             'code' => $code,
             'errors' => $errors ?: null,
+            // What a client needs to act on a refusal that is not about a
+            // field - the licence's reason and whom to call.
+            'details' => $e instanceof LicenseRefusal && $e->details !== [] ? $e->details : null,
             // Only ever in local development, and never for a client to read:
             // production must not describe its own internals to the network.
             'debug' => $status === 500 && config('app.debug') ? [
@@ -102,6 +107,12 @@ class ApiExceptionRenderer
                 $e->kind,
                 $e->getMessage(),
                 $e->field ? [$e->field => [$e->getMessage()]] : [],
+            ],
+
+            // The installation's licence, not this request: 402 while it is
+            // not active, 403 for a module it does not include.
+            $e instanceof LicenseRefusal => [
+                $e->status, $e->kind, $e->getMessage(), [],
             ],
 
             $e instanceof ValidationException => [

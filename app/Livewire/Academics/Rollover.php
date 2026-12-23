@@ -3,6 +3,7 @@
 namespace App\Livewire\Academics;
 
 use App\Exceptions\DomainRefusal;
+use App\Livewire\Attributes\Can;
 use App\Livewire\Concerns\InteractsWithToasts;
 use App\Models\AcademicSession;
 use App\Models\ResultSetup;
@@ -10,6 +11,7 @@ use App\Models\SchoolClass;
 use App\Models\SessionRollover;
 use App\Models\SessionRolloverStudent;
 use App\Services\RolloverService;
+use App\Support\Academics\ClassSectionOptions;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Layout;
@@ -87,7 +89,7 @@ class Rollover extends Component
 
     public function startAdding(): void
     {
-        $this->authorizeManage();
+        abort_unless(Gate::allows(RolloverService::ROLLOVER.':add'), 403);
 
         $sessions = AcademicSession::query()->orderByDesc('starts_on')->get();
         $from = $sessions->first(fn (AcademicSession $s) => ! $s->isClosed());
@@ -108,7 +110,7 @@ class Rollover extends Component
 
     public function edit(): void
     {
-        $this->authorizeManage();
+        abort_unless(Gate::allows(RolloverService::ROLLOVER.':edit'), 403);
         $rollover = $this->rollover();
 
         if (! $rollover || $rollover->isDone()) {
@@ -135,6 +137,10 @@ class Rollover extends Component
 
     public function save(RolloverService $rollovers): void
     {
+        if ($this->denies($this->rolloverId ? 'sessions.rollover:edit' : 'sessions.rollover:add')) {
+            return;
+        }
+
         $this->authorizeManage();
 
         $saved = $this->attempt(fn () => $rollovers->save($this->form, $this->rollover()));
@@ -146,6 +152,7 @@ class Rollover extends Component
         }
     }
 
+    #[Can('sessions.rollover:delete')]
     public function delete(RolloverService $rollovers): void
     {
         $this->authorizeManage();
@@ -164,6 +171,7 @@ class Rollover extends Component
 
     // ========================================================== the list
 
+    #[Can('sessions.rollover:edit')]
     public function preview(RolloverService $rollovers): void
     {
         $this->authorizeManage();
@@ -187,23 +195,27 @@ class Rollover extends Component
     // ============================================== one student at a time
 
     /** What happens to one student: promote, same class, passed out, left out. */
+    #[Can('sessions.rollover:edit')]
     public function setDecision(int $rowId, string $decision, RolloverService $rollovers): void
     {
         $this->decide($rowId, fn ($row) => $rollovers->override($row, $decision));
     }
 
     /** Promote into this class - the next one, or any other. */
+    #[Can('sessions.rollover:edit')]
     public function setClass(int $rowId, string $classId, RolloverService $rollovers): void
     {
         $this->decide($rowId, fn ($row) => $rollovers->override($row, SessionRolloverStudent::PROMOTE, (int) $classId ?: null));
     }
 
+    #[Can('sessions.rollover:edit')]
     public function setSection(int $rowId, string $sectionId, RolloverService $rollovers): void
     {
         $this->decide($rowId, fn ($row) => $rollovers->override($row, $row->decision, $row->to_class_id, (int) $sectionId ?: null));
     }
 
     /** Back to what the result decides. */
+    #[Can('sessions.rollover:edit')]
     public function resetRow(int $rowId, RolloverService $rollovers): void
     {
         $this->authorizeManage();
@@ -222,11 +234,15 @@ class Rollover extends Component
         $this->selected = $on ? $this->visibleRows()->filter(fn ($r) => ! $r->isDone())->pluck('id')->all() : [];
     }
 
-    public function updatedBulkClass(): void
+    /** A new class (or a new decision, which changes the class) starts with no section chosen. */
+    public function updatedBulk(mixed $value, ?string $key = null): void
     {
-        $this->bulk['section'] = '';
+        if (in_array($key, ['class', 'decision'], true)) {
+            $this->bulk['section'] = '';
+        }
     }
 
+    #[Can('sessions.rollover:edit')]
     public function applyBulk(RolloverService $rollovers): void
     {
         $this->authorizeManage();
@@ -252,6 +268,7 @@ class Rollover extends Component
         }
     }
 
+    #[Can('sessions.rollover:edit')]
     public function resetSelected(RolloverService $rollovers): void
     {
         $this->authorizeManage();
@@ -298,6 +315,7 @@ class Rollover extends Component
 
     // ================================================ approve, then move
 
+    #[Can('sessions.rollover:edit')]
     public function approve(RolloverService $rollovers): void
     {
         $this->authorizeManage();
@@ -312,6 +330,7 @@ class Rollover extends Component
         }
     }
 
+    #[Can('sessions.rollover:edit')]
     public function unapprove(RolloverService $rollovers): void
     {
         $this->authorizeManage();
@@ -322,6 +341,7 @@ class Rollover extends Component
         }
     }
 
+    #[Can('sessions.rollover:edit')]
     public function execute(RolloverService $rollovers): void
     {
         $this->authorizeManage();
@@ -346,6 +366,7 @@ class Rollover extends Component
 
     // ====================================================== closing a year
 
+    #[Can('sessions.rollover:edit')]
     public function closeSession(RolloverService $rollovers): void
     {
         $this->authorizeManage();
@@ -357,6 +378,7 @@ class Rollover extends Component
         }
     }
 
+    #[Can('sessions.rollover:edit')]
     public function reopenSession(RolloverService $rollovers): void
     {
         abort_unless(Gate::allows(RolloverService::REOPEN), 403);
@@ -420,7 +442,10 @@ class Rollover extends Component
 
         $rows = $this->visibleRows();
         $this->selected = array_values(array_intersect(array_map('intval', $this->selected), $rows->pluck('id')->all()));
-        $choices = app(RolloverService::class)->classChoices();
+        // Sections of the year the students move into.
+        $choices = app(RolloverService::class)->classChoices($rollover?->to_session_id);
+        $sectionsOf = $choices->mapWithKeys(fn ($c) => [$c->id => $c->sections->where('pivot.is_active', true)->pluck('name', 'id')->all()])->all();
+        $options = app(ClassSectionOptions::class);
 
         $counts = $rollover
             ? $rollover->students()->selectRaw('decision, count(*) as total')->groupBy('decision')->pluck('total', 'decision')
@@ -435,16 +460,235 @@ class Rollover extends Component
             'setups' => $this->form['from_session'] !== ''
                 ? ResultSetup::query()->where('academic_session_id', (int) $this->form['from_session'])->ordered()->get()
                 : collect(),
-            'classes' => SchoolClass::query()->ordered()->get(),
             'listClasses' => $listClasses,
-            'classChoices' => $choices,
-            'sectionsOf' => $choices->mapWithKeys(fn ($c) => [$c->id => $c->sections->sortBy('name')->pluck('name', 'id')->all()])->all(),
-            'bulkSections' => (int) $this->bulk['class'] ? ($choices->firstWhere('id', (int) $this->bulk['class'])?->sections->sortBy('name')->pluck('name', 'id')->all() ?? []) : [],
-            'choices' => RolloverService::CHOICES,
+            // The classes a student can move into (the running ones), and
+            // the sections each runs now.
+            'classChoices' => array_intersect_key($options->classes(), $choices->keyBy('id')->all()),
+            'sectionsOf' => $sectionsOf,
+            'bulkSections' => $sectionsOf[(int) $this->bulk['class']] ?? [],
+            'choices' => array_map(fn (string $label) => __($label), RolloverService::CHOICES),
             'decisions' => SessionRolloverStudent::decisionLabels(),
-            'canManage' => Gate::allows(RolloverService::ROLLOVER),
+            // The page's own actions (Settings -> Permissions): View alone
+            // reads the moves; Add starts one, Edit works the list and
+            // closes a year, Delete removes a draft.
+            'canAdd' => Gate::allows(RolloverService::ROLLOVER.':add'),
+            'canManage' => Gate::allows(RolloverService::ROLLOVER.':edit'),
+            'canDelete' => Gate::allows(RolloverService::ROLLOVER.':delete'),
             'canReopen' => Gate::allows(RolloverService::REOPEN),
             'confirming' => $this->confirmingDelete ? $all->firstWhere('id', $this->confirmingDelete) : null,
+            'guideId' => $this->guideId($rollover),
+            'guide' => $this->guideSteps($rollover),
+            'dialogGuides' => $this->dialogGuides(),
         ])->title(__('Promotion'));
+    }
+
+    /**
+     * Which walk-through the page is on: the rules being written, a move
+     * being worked through, or nothing set up yet. A different key for each,
+     * so each one shows once by itself.
+     */
+    private function guideId(?SessionRollover $rollover): string
+    {
+        return match (true) {
+            $this->editing => 'promotion-rules',
+            $rollover !== null => 'promotion',
+            default => 'promotion-start',
+        };
+    }
+
+    /**
+     * The "Show me how" walk-through for the state the page is in, in the
+     * order the work is done, with every button on it. Each balloon names a
+     * real thing on the page (`data-guide`); one that is not on screen -
+     * "Approve the list" before the list is made - is skipped. Somebody who
+     * may only look is walked through reading the move, not through buttons
+     * their role does not have.
+     *
+     * @return list<array{target?: string, title: string, body: string}>
+     */
+    private function guideSteps(?SessionRollover $rollover): array
+    {
+        $canAdd = Gate::allows(RolloverService::ROLLOVER.':add');
+        $canManage = Gate::allows(RolloverService::ROLLOVER.':edit');
+        $canDelete = Gate::allows(RolloverService::ROLLOVER.':delete');
+
+        $intro = [
+            'title' => __('Move students up'),
+            'body' => __('At the end of the year, this page moves every student into their next class. Nothing moves until the list is approved.'),
+        ];
+
+        if ($this->editing) {
+            return [
+                [
+                    'target' => '[data-guide="years"]',
+                    'title' => __('Check the years'),
+                    'body' => __('The year that is ending and the year students move into are filled in for you. Check that both are right.'),
+                ],
+                [
+                    'target' => '[data-guide="result"]',
+                    'title' => __('Which result decides'),
+                    'body' => __('Pick the result that decides who passes. Leave it empty if everybody moves up.'),
+                ],
+                [
+                    'target' => '[data-guide="result-rules"]',
+                    'title' => __('Compartment and no result'),
+                    'body' => __('Choose what happens to a student with a compartment, and to one with no result: Promote, Keep in the same class, or Leave out of the rollover.'),
+                ],
+                [
+                    'target' => '[data-guide="copy-teachers"]',
+                    'title' => __('Copy the teachers'),
+                    'body' => __('Tick this to start the new year with this year’s class and subject teachers.'),
+                ],
+                [
+                    'target' => '[data-guide="cancel-rules"]',
+                    'title' => __('Cancel'),
+                    'body' => __('Press Cancel to close this box without saving anything.'),
+                ],
+                [
+                    'target' => '[data-guide="save-rules"]',
+                    'title' => __('Save'),
+                    'body' => __('Press Save. Then you make the list of students.'),
+                ],
+            ];
+        }
+
+        $sessions = $canManage
+            ? [
+                'target' => '[data-guide="sessions"]',
+                'title' => __('Close the year'),
+                'body' => Gate::allows(RolloverService::REOPEN)
+                    ? __('When everybody has moved, press Close the year beside the old year. A closed year cannot be changed; Reopen opens it again for a correction.')
+                    : __('When everybody has moved, close the old year here. A closed year cannot be changed.'),
+            ]
+            : [
+                'target' => '[data-guide="sessions"]',
+                'title' => __('The school years'),
+                'body' => __('Every school year is listed here. A closed year cannot be changed.'),
+            ];
+
+        $moves = [
+            'target' => '[data-guide="moves"]',
+            'title' => __('Which move'),
+            'body' => __('Each button is one move from one year to the next. Press one to open it.'),
+        ];
+
+        if ($rollover === null) {
+            return [
+                $intro,
+                ...($canAdd ? [[
+                    'target' => '[data-guide="new-move"]',
+                    'title' => __('Start a move'),
+                    'body' => __('Press Set one up to choose the year that is ending and the year students move into.'),
+                ]] : []),
+                $sessions,
+            ];
+        }
+
+        if (! $canManage) {
+            return [
+                $intro,
+                $moves,
+                [
+                    'target' => '[data-guide="move"]',
+                    'title' => __('The years'),
+                    'body' => __('This box shows the year that is ending, the year students move into, and how far the move has got.'),
+                ],
+                [
+                    'target' => '[data-guide="list"]',
+                    'title' => __('Read the list'),
+                    'body' => __('Pick a class to see what happens to each student next year. Tap a count at the top to see only those students.'),
+                ],
+                $sessions,
+            ];
+        }
+
+        return [
+            $intro,
+            ...($canAdd ? [[
+                'target' => '[data-guide="new-move"]',
+                'title' => __('A new move'),
+                'body' => __('Press New move to set up another move, from one year to the next.'),
+            ]] : []),
+            $moves,
+            [
+                'target' => '[data-guide="move"]',
+                'title' => __('Check the years'),
+                'body' => $canDelete
+                    ? __('This box shows the year that is ending and the year students move into. Its menu has Edit the rules, and Remove to throw this move away.')
+                    : __('This box shows the year that is ending and the year students move into. If it is wrong, open its menu and press Edit the rules.'),
+            ],
+            [
+                'target' => '[data-guide="make-list"]',
+                'title' => __('Make the list'),
+                'body' => __('Press Make the list. Each student is given their next class, using the result. Press it again after the rules change.'),
+            ],
+            [
+                'target' => '[data-guide="list"]',
+                'title' => __('Check each student'),
+                'body' => __('Pick a class and read its rows. If something is wrong, change What happens, Class next year or Section. It saves at once; undo puts a row back.'),
+            ],
+            [
+                'target' => '[data-guide="tick-all"]',
+                'title' => __('Many at once'),
+                'body' => __('Tick students to give them all the same choice. A bar opens: pick What happens and press Apply to the ticked.'),
+            ],
+            [
+                'target' => '[data-guide="approve"]',
+                'title' => __('Approve the list'),
+                'body' => __('When the list is right, press Approve the list. Nobody has moved yet.'),
+            ],
+            [
+                'target' => '[data-guide="move-all"]',
+                'title' => __('Move everybody'),
+                'body' => __('Press Move everybody to give each student their class in the new year. Back to a draft lets you change the list first.'),
+            ],
+            $sessions,
+        ];
+    }
+
+    /**
+     * The walk-throughs inside the four questions this page asks, each with
+     * its own "Show me how". A question somebody's role never sees gets none.
+     * The buttons belong to x-confirm, so they are found from the page's own
+     * marker just above them.
+     *
+     * @return array{execute: list<array{target?: string, title: string, body: string}>, delete: list<array{target?: string, title: string, body: string}>, close: list<array{target?: string, title: string, body: string}>, reopen: list<array{target?: string, title: string, body: string}>}
+     */
+    private function dialogGuides(): array
+    {
+        $canManage = Gate::allows(RolloverService::ROLLOVER.':edit');
+
+        $dialog = fn (string $marker, string $title, string $body, string $confirm) => [
+            ['title' => $title, 'body' => $body],
+            ['target' => '[data-guide="'.$marker.'"] + div > button:last-child', 'title' => __('Yes'), 'body' => $confirm],
+            ['target' => '[data-guide="'.$marker.'"] + div > button:first-child', 'title' => __('Cancel'), 'body' => __('Press Cancel to close this box. Nothing changes.')],
+        ];
+
+        return [
+            'execute' => $canManage ? $dialog(
+                'execute-dialog',
+                __('Move everybody?'),
+                __('This box asks before every student on the list goes into their class for the new year.'),
+                __('Press Move them to move every student now. Marks and results stay with the old year. This cannot be undone here.'),
+            ) : [],
+            'delete' => Gate::allows(RolloverService::ROLLOVER.':delete') ? $dialog(
+                'delete-dialog',
+                __('Remove this move?'),
+                __('This box asks before the move and its list are thrown away.'),
+                __('Press Remove to delete the move and its list. Students who already moved stay where they are.'),
+            ) : [],
+            'close' => $canManage ? $dialog(
+                'close-dialog',
+                __('Close the year?'),
+                __('This box asks before the year is closed.'),
+                __('Press Close the year. Its marks, results and exams can no longer be changed.'),
+            ) : [],
+            'reopen' => $canManage && Gate::allows(RolloverService::REOPEN) ? $dialog(
+                'reopen-dialog',
+                __('Reopen the year?'),
+                __('This box asks before a closed year is opened again.'),
+                __('Press Reopen so marks and results of that year can be changed again.'),
+            ) : [],
+        ];
     }
 }

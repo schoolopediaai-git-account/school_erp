@@ -23,7 +23,7 @@
     <style>
         @page { margin: 14mm 12mm; }
         * { box-sizing: border-box; }
-        body { font-family: 'DejaVu Sans', sans-serif; font-size: {{ $size }}px; color: #1f2328; }
+        body { font-family: 'Noto Sans', 'DejaVu Sans', sans-serif; font-size: {{ $size }}px; color: #1f2328; }
         .card { page-break-after: always; position: relative; }
         .card:last-child { page-break-after: auto; }
         table { width: 100%; border-collapse: collapse; }

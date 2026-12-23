@@ -1,3 +1,5 @@
+import { guardNavigation } from './app-confirm';
+
 // The marking grid for a section or the staff register, saving as you go.
 //
 // Marks live here, in the browser, not in Livewire state (ADR-007 payload
@@ -10,8 +12,12 @@
 // after it, so the last thing the teacher did is always the last thing stored.
 //
 //   x-data="attendanceGrid({ marks: {12: 'P'}, notes: {12: {remark: ''}}, codes: ['P','A'], autosave: true, marked: false })"
+//
+// autosave: false is a read-only register - a closed day, or someone whose
+// role has the page's View but not its Edit. Nothing changes a mark then,
+// not a tap, not a key, not a bulk button, so nothing is ever left unsaved.
 
-const KEYS = { p: 'P', a: 'A', l: 'L', h: 'H', v: 'LV', o: 'OD' };
+const KEYS = { p: 'P', a: 'A', l: 'L', h: 'H', v: 'LV', r: 'PL', o: 'OD' };
 
 const TAP_DELAY = 700;
 const TYPING_DELAY = 1200;
@@ -37,6 +43,8 @@ export default function attendanceGrid({ marks, notes, codes, autosave = true, m
         // without scrolling the whole list.
         query: '',
         onlyOff: false,
+        // A tally box pressed: only the rows with that mark (P, A, L, ...).
+        onlyCode: '',
 
         init() {
             this.baseline = this.snapshot();
@@ -47,16 +55,15 @@ export default function attendanceGrid({ marks, notes, codes, autosave = true, m
             // Something still unsaved (or on its way) when the page is left:
             // say so, rather than lose a marked section without a word.
             this.onUnload = (event) => {
-                if (this.dirty || this.saving) {
+                if (this.autosave && (this.dirty || this.saving)) {
                     event.preventDefault();
                     event.returnValue = '';
                 }
             };
-            this.onNavigate = (event) => {
-                if ((this.dirty || this.saving) && !window.confirm(this.$el.dataset.leaveWarning)) {
-                    event.preventDefault();
-                }
-            };
+            // A wire:navigate away asks in the app's dialog (app-confirm.js);
+            // tab close / reload keeps the browser's beforeunload prompt above.
+            const warning = this.$el.dataset.leaveWarning;
+            this.onNavigate = guardNavigation(() => this.autosave && (this.dirty || this.saving), () => warning);
 
             window.addEventListener('beforeunload', this.onUnload);
             document.addEventListener('livewire:navigate', this.onNavigate);
@@ -92,6 +99,7 @@ export default function attendanceGrid({ marks, notes, codes, autosave = true, m
         },
 
         set(id, code) {
+            if (!this.autosave) return;
             this.marks[id] = code;
         },
 
@@ -99,10 +107,11 @@ export default function attendanceGrid({ marks, notes, codes, autosave = true, m
         // absent. Anything else (late, half day, leave) goes back to present,
         // because that is what a second tap on a mistake means.
         toggle(id) {
+            if (!this.autosave) return;
             this.marks[id] = this.marks[id] === 'P' ? 'A' : 'P';
         },
 
-        // Late, half day, leave or on duty - anything but a plain P or A.
+        // Late, half day, leave, preparation leave or on duty - anything but a plain P or A.
         isOther(id) {
             return !['P', 'A'].includes(this.marks[id]);
         },
@@ -118,6 +127,7 @@ export default function attendanceGrid({ marks, notes, codes, autosave = true, m
         filled: '',
 
         fillTimes() {
+            if (!this.autosave) return;
             let count = 0;
 
             Object.keys(this.marks).forEach((id) => {
@@ -137,8 +147,25 @@ export default function attendanceGrid({ marks, notes, codes, autosave = true, m
 
         visible(id, haystack) {
             if (this.onlyOff && this.marks[id] === 'P') return false;
+            if (this.onlyCode !== '' && this.marks[id] !== this.onlyCode) return false;
             const q = this.query.trim().toLowerCase();
             return q === '' || haystack.includes(q);
+        },
+
+        // A tally box filters to its mark; pressed again it shows everybody.
+        // One filter at a time: it turns "Not present" off, and that turns it off.
+        showOnly(code) {
+            this.onlyCode = this.onlyCode === code ? '' : code;
+            if (this.onlyCode !== '') this.onlyOff = false;
+        },
+
+        toggleOff() {
+            this.onlyOff = !this.onlyOff;
+            if (this.onlyOff) this.onlyCode = '';
+        },
+
+        get filtered() {
+            return this.query !== '' || this.onlyOff || this.onlyCode !== '';
         },
 
         get offCount() {
@@ -146,6 +173,7 @@ export default function attendanceGrid({ marks, notes, codes, autosave = true, m
         },
 
         all(code) {
+            if (!this.autosave) return;
             Object.keys(this.marks).forEach((id) => (this.marks[id] = code));
         },
 
@@ -153,7 +181,7 @@ export default function attendanceGrid({ marks, notes, codes, autosave = true, m
             return Object.values(this.marks).filter((c) => c === code).length;
         },
 
-        // P / A / L / H / V (/ O for staff) on a focused row sets it and moves
+        // P / A / L / H / V / R for preparation leave (/ O for staff) on a focused row sets it and moves
         // down; arrows move without changing anything. Typing in a remark box
         // is left alone.
         key(event, id) {

@@ -11,10 +11,12 @@ use App\Models\LeaveType;
 use App\Models\Staff;
 use App\Services\LeaveService;
 use App\Support\Access\Abilities;
+use App\Support\Staff\StaffPhotoUrl;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Leave: apply and status (M17-06).
@@ -30,9 +32,17 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
  */
 class LeaveController extends Controller
 {
-    public function types(LeaveService $leave): AnonymousResourceCollection
+    /** What GET /leave/approvals takes as `status`. */
+    private const APPROVAL_STATUSES = [LeaveRequest::PENDING, LeaveRequest::APPROVED, LeaveRequest::REJECTED, 'ALL'];
+
+    public function types(Request $request, LeaveService $leave): AnonymousResourceCollection
     {
-        return LeaveTypeResource::collection(LeaveType::query()->active()->ordered()->get());
+        return LeaveTypeResource::collection(LeaveType::query()->active()->ordered()->get())->additional([
+            // The form's half-day choices; `code: null` is the whole day.
+            'half_days' => $leave->halfDayOptions(),
+            // Whether this person may send a file, and the limit per kind.
+            'attachment' => $leave->attachmentRules($request->user()),
+        ]);
     }
 
     /** What this person has left, kind by kind. */
@@ -42,7 +52,7 @@ class LeaveController extends Controller
 
         return response()->json([
             'data' => [
-                'staff' => ['id' => $staff->id, 'name' => $staff->fullName()],
+                'staff' => ['id' => $staff->id, 'name' => $staff->fullName(), 'photo_url' => StaffPhotoUrl::for($staff, $request->user())],
                 'balances' => $leave->balances($staff)->map(fn (array $row) => [
                     'type' => new LeaveTypeResource($row['type']),
                     'allotted' => $row['allotted'],
@@ -70,6 +80,25 @@ class LeaveController extends Controller
         return LeaveRequestResource::collection($leave->requests($status, $staffId ? (int) $staffId : null));
     }
 
+    /**
+     * The approver's list: everybody's applications this session, read the
+     * same way the Leave page's queue reads them (LeaveService::requests).
+     * PENDING by default; APPROVED, REJECTED or ALL on asking. Same item
+     * shape as index(), so the app draws both lists with one card.
+     */
+    public function approvals(Request $request, LeaveService $leave): AnonymousResourceCollection
+    {
+        $status = strtoupper((string) $request->query('status', LeaveRequest::PENDING));
+
+        if (! in_array($status, self::APPROVAL_STATUSES, true)) {
+            throw ValidationException::withMessages([
+                'status' => __('Status must be one of: :list.', ['list' => implode(', ', self::APPROVAL_STATUSES)]),
+            ]);
+        }
+
+        return LeaveRequestResource::collection($leave->requests($status));
+    }
+
     public function apply(ApplyLeaveRequest $request, LeaveService $leave): JsonResponse
     {
         $staff = $this->subject($request, $request->input('staff_id'));
@@ -81,11 +110,11 @@ class LeaveController extends Controller
             'to_date' => $request->input('to_date') ?: $request->input('from_date'),
             'half_day' => $request->input('half_day'),
             'reason' => $request->input('reason'),
-        ], $request->user()->id);
+        ], $request->user()->id, $request->file('attachment'));
 
         return response()->json([
             'message' => __('Applied. It is waiting for a decision.'),
-            'data' => new LeaveRequestResource($leaveRequest->load(['staff', 'leaveType'])),
+            'data' => new LeaveRequestResource($leaveRequest->load(['staff.photo', 'leaveType'])),
         ], 201);
     }
 
@@ -108,9 +137,13 @@ class LeaveController extends Controller
     /** Anybody may take back their own; the office may take back anybody's. */
     public function cancel(Request $request, LeaveRequest $leaveRequest, LeaveService $leave): JsonResponse
     {
-        if (! Abilities::allows($request->user(), 'leave.manage')
-            && $leaveRequest->staff_id !== $this->subject($request, null)->id) {
-            throw new AuthorizationException(__('That is somebody else’s application.'));
+        if (! Abilities::allows($request->user(), 'leave.manage')) {
+            // An account with no staff record gets its own sentence first.
+            $this->subject($request, null);
+
+            if (! $leave->actsFor($request->user(), $leaveRequest)) {
+                throw new AuthorizationException(__('That is somebody else’s application.'));
+            }
         }
 
         return $this->decided($leave->cancel($leaveRequest, $request->user()->id), __('Taken back.'));
@@ -120,7 +153,7 @@ class LeaveController extends Controller
     {
         return response()->json([
             'message' => $message,
-            'data' => new LeaveRequestResource($request->load(['staff', 'leaveType', 'decidedBy'])),
+            'data' => new LeaveRequestResource($request->load(['staff.photo', 'leaveType', 'decidedBy'])),
         ]);
     }
 

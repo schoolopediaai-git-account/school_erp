@@ -7,14 +7,17 @@ use App\Models\BellSchedule;
 use App\Models\BellSlot;
 use App\Models\ClassTeacher;
 use App\Models\Room;
+use App\Models\School;
 use App\Models\SchoolClass;
 use App\Models\Section;
 use App\Models\Staff;
 use App\Models\Subject;
 use App\Models\SubjectTeacher;
 use App\Models\TeacherLimit;
+use App\Support\Access\TeachingScope;
 use App\Support\Context\SchoolContext;
 use App\Support\Lookups\LookupCatalogue;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -37,6 +40,12 @@ class TimetableSetupService
     private const ON_ROLL = ['ACTIVE', 'ON_LEAVE'];
 
     public function __construct(private readonly SchoolContext $context) {}
+
+    /** Which section is taught which subject (docs/design/subject-sections-plan.md). */
+    private function structure(): AcademicStructureService
+    {
+        return app(AcademicStructureService::class);
+    }
 
     /** @return array<string, string> */
     public static function preferences(): array
@@ -255,7 +264,9 @@ class TimetableSetupService
     public function setHomeRoom(SchoolClass $class, Section $section, ?Room $room): void
     {
         if ($room) {
+            // One room is one section's home in a year; another year may differ.
             $taken = DB::table('school_class_section')
+                ->where('academic_session_id', SchoolClass::sectionSessionId())
                 ->where('room_id', $room->id)
                 ->where(fn ($q) => $q->where('school_class_id', '!=', $class->id)->orWhere('section_id', '!=', $section->id))
                 ->first();
@@ -307,6 +318,104 @@ class TimetableSetupService
         $class->subjects()->updateExistingPivot($subject->id, $values);
     }
 
+    /**
+     * One class's periods and their options, copied onto another: Class VII
+     * set up like Class VI in one step. Only the subjects both classes have
+     * are copied; the rest of the target class is left as it is.
+     *
+     * @return int how many subjects were copied
+     */
+    public function copyLoads(SchoolClass $from, SchoolClass $to): int
+    {
+        if ($from->is($to)) {
+            return 0;
+        }
+
+        $source = $this->timetableSubjects($from)->keyBy(fn ($row) => $row['subject']->id);
+        $copied = 0;
+
+        DB::transaction(function () use ($source, $to, &$copied) {
+            foreach ($this->timetableSubjects($to) as $row) {
+                $match = $source->get($row['subject']->id);
+
+                if ($match === null) {
+                    continue;
+                }
+
+                $this->setLoad($to, $row['subject'], [
+                    'periods_per_week' => $match['periods'],
+                    'double_periods' => $match['double'],
+                    'max_per_day' => $match['max_per_day'],
+                    'room_kind' => $match['room_kind'],
+                    'prefer' => $match['prefer'],
+                ]);
+                $copied++;
+            }
+        });
+
+        return $copied;
+    }
+
+    /**
+     * "Fill periods for me": the class's week shared evenly between its
+     * timetable subjects - each gets intdiv(week, subjects), and the first
+     * subjects in their order one more each until the week is used up (never
+     * more than 20, as setLoad allows). Only the periods change; each
+     * subject's double periods, most in a day, room and time of day stay.
+     * Periods already set are replaced - the screen asks first.
+     *
+     * @return int how many subjects were given at least one period
+     */
+    public function fillLoads(SchoolClass $class): int
+    {
+        // The same week classPlan() reports as 'capacity'.
+        $capacity = $this->scheduleFor($class)?->weekPeriods() ?? 0;
+
+        if ($capacity <= 0) {
+            throw new DomainRefusal(__('Set the bell timing first. Then the periods can be shared out.'));
+        }
+
+        $subjects = $this->timetableSubjects($class);
+
+        if ($subjects->isEmpty()) {
+            throw new DomainRefusal(__(':class has no subjects for the timetable yet. Add them on the Subjects page first.', ['class' => $class->name]));
+        }
+
+        // A subject taught in only some sections (Biology in Science, not in
+        // Arts) shares the week with that section's subjects only. The week is
+        // split by the section with the most subjects, and the odd periods go
+        // first to the subjects every section has - so no section runs over.
+        $sectionIds = $class->sections()->wherePivot('is_active', true)->pluck('sections.id')->map(fn ($id) => (int) $id);
+        $everywhere = fn (array $row) => $sectionIds->every(fn (int $id) => $this->structure()->teaches($class->id, $id, $row['subject']->id));
+        $widest = $sectionIds->isEmpty()
+            ? $subjects->count()
+            : $sectionIds->map(fn (int $id) => $subjects->filter(fn ($row) => $this->structure()->teaches($class->id, $id, $row['subject']->id))->count())->max();
+        $widest = max(1, (int) $widest);
+        $ordered = $subjects->filter($everywhere)->concat($subjects->reject($everywhere))->values();
+
+        $base = intdiv($capacity, $widest);
+        $extra = $capacity % $widest;
+        $filled = 0;
+
+        DB::transaction(function () use ($class, $ordered, $base, $extra, &$filled) {
+            foreach ($ordered as $i => $row) {
+                $periods = min(20, $base + ($i < $extra ? 1 : 0));
+
+                $this->setLoad($class, $row['subject'], [
+                    'periods_per_week' => $periods,
+                    'double_periods' => $row['double'],
+                    'max_per_day' => $row['max_per_day'],
+                    'room_kind' => $row['room_kind'],
+                    'prefer' => $row['prefer'],
+                ]);
+
+                $filled += $periods > 0 ? 1 : 0;
+            }
+        });
+
+        return $filled;
+    }
+
     // -------------------------------------------------------------- teachers
 
     /** Teachers on the roll, with what they can teach and their limits. */
@@ -321,8 +430,11 @@ class TimetableSetupService
     }
 
     /**
-     * A section's class teacher this session, or nobody. One teacher is class
-     * teacher of one section.
+     * A section's class teacher this session, or nobody. One section has one
+     * class teacher; one teacher may be class teacher of as many sections as
+     * the school allows (School::classTeacherLimit - 1 unless changed on
+     * Class teachers -> Settings). The screen asks before giving a teacher a
+     * second section; this only counts.
      */
     public function setClassTeacher(SchoolClass $class, ?Section $section, ?Staff $staff): void
     {
@@ -330,27 +442,57 @@ class TimetableSetupService
 
         if ($staff === null) {
             ClassTeacher::query()->where($keys)->delete();
+            // A query delete fires no model event; the teacher's classes changed.
+            app(TeachingScope::class)->forget();
 
             return;
         }
 
         $this->assertTeaches($staff);
 
-        $elsewhere = ClassTeacher::query()
-            ->where('academic_session_id', $keys['academic_session_id'])
-            ->where('staff_id', $staff->id)
-            ->where(fn ($q) => $q->where('school_class_id', '!=', $class->id)->orWhere('section_id', '!=', $section?->id))
-            ->with(['schoolClass', 'section'])
-            ->first();
+        $elsewhere = $this->classTeacherElsewhere($staff, $class, $section);
+        $limit = $this->context->school()?->classTeacherLimit() ?? School::DEFAULT_CLASS_TEACHER_LIMIT;
 
-        if ($elsewhere) {
-            throw new DomainRefusal(__(':name is already class teacher of :section.', [
-                'name' => $staff->fullName(),
-                'section' => $elsewhere->schoolClass?->code.($elsewhere->section ? ' / '.$elsewhere->section->name : ''),
-            ]));
+        if ($elsewhere->count() >= $limit) {
+            throw new DomainRefusal($limit === 1
+                ? __(':name is already class teacher of :section. To let one teacher look after more sections, change the limit under Settings on this page.', [
+                    'name' => $staff->fullName(),
+                    'section' => $elsewhere->implode(', '),
+                ])
+                : __(':name is already class teacher of :count sections (:sections), the most the school allows. Change the limit under Settings on this page.', [
+                    'name' => $staff->fullName(),
+                    'count' => $elsewhere->count(),
+                    'sections' => $elsewhere->implode(', '),
+                ]));
         }
 
         ClassTeacher::query()->updateOrCreate($keys, ['staff_id' => $staff->id]);
+    }
+
+    /**
+     * The other sections a teacher is class teacher of this session, as
+     * "VI / A" - every one but this section.
+     *
+     * @return Collection<int, string>
+     */
+    public function classTeacherElsewhere(Staff $staff, SchoolClass $class, ?Section $section): Collection
+    {
+        return ClassTeacher::query()
+            ->where('academic_session_id', $this->context->sessionId())
+            ->where('staff_id', $staff->id)
+            ->with(['schoolClass', 'section'])
+            ->get()
+            ->reject(fn (ClassTeacher $row) => (int) $row->school_class_id === (int) $class->id
+                && (int) $row->section_id === (int) $section?->id)
+            ->sortBy(fn (ClassTeacher $row) => [(int) $row->schoolClass?->sequence, (string) $row->section?->name])
+            ->map(fn (ClassTeacher $row) => self::sectionLabel($row))
+            ->values();
+    }
+
+    /** "VI / A", or "VI" for a class without sections. */
+    public static function sectionLabel(ClassTeacher $row): string
+    {
+        return $row->schoolClass?->code.($row->section ? ' / '.$row->section->name : '');
     }
 
     /**
@@ -363,11 +505,21 @@ class TimetableSetupService
 
         if ($staff === null) {
             SubjectTeacher::query()->where($keys)->delete();
+            // A query delete fires no model event; the teacher's classes changed.
+            app(TeachingScope::class)->forget();
 
             return;
         }
 
         $this->assertTeaches($staff);
+
+        // A subject the section is not taught (Biology in XI Arts) has no
+        // teacher there. Taking one off (above) is always allowed.
+        if ($section !== null && ! $this->structure()->teaches($class->id, $section->id, $subject->id)) {
+            throw new DomainRefusal(__(':subject is not taught in :class :section. Tick the section for it on the Subjects page first.', [
+                'subject' => $subject->name, 'class' => $class->name, 'section' => $section->name,
+            ]));
+        }
 
         DB::transaction(function () use ($keys, $staff, $subject) {
             SubjectTeacher::query()->updateOrCreate($keys, ['staff_id' => $staff->id]);
@@ -378,7 +530,8 @@ class TimetableSetupService
     /** @param  array{max_per_day?: int|string, max_per_week?: int|string, max_in_a_row?: int|string, unavailable?: list<string>}  $data */
     public function setLimits(Staff $staff, array $data): TeacherLimit
     {
-        $perDay = max(1, min(12, (int) ($data['max_per_day'] ?? TeacherLimit::DEFAULTS['max_per_day'])));
+        $defaults = TeacherLimit::defaults();
+        $perDay = max(1, min(12, (int) ($data['max_per_day'] ?? $defaults['max_per_day'])));
 
         $unavailable = collect($data['unavailable'] ?? [])
             ->filter(fn ($slot) => is_string($slot) && preg_match('/^[1-7]-\d{1,2}$/', $slot))
@@ -386,8 +539,8 @@ class TimetableSetupService
 
         return TeacherLimit::query()->updateOrCreate(['staff_id' => $staff->id], [
             'max_per_day' => $perDay,
-            'max_per_week' => max($perDay, min(60, (int) ($data['max_per_week'] ?? TeacherLimit::DEFAULTS['max_per_week']))),
-            'max_in_a_row' => max(1, min($perDay, (int) ($data['max_in_a_row'] ?? TeacherLimit::DEFAULTS['max_in_a_row']))),
+            'max_per_week' => max($perDay, min(60, (int) ($data['max_per_week'] ?? $defaults['max_per_week']))),
+            'max_in_a_row' => max(1, min($perDay, (int) ($data['max_in_a_row'] ?? $defaults['max_in_a_row']))),
             'unavailable' => $unavailable,
         ]);
     }
@@ -407,7 +560,42 @@ class TimetableSetupService
 
         return $limit
             ? ['max_per_day' => $limit->max_per_day, 'max_per_week' => $limit->max_per_week, 'max_in_a_row' => $limit->max_in_a_row, 'unavailable' => $limit->unavailable ?? []]
-            : TeacherLimit::DEFAULTS;
+            : TeacherLimit::defaults();
+    }
+
+    /**
+     * The school's limits for a teacher with none of their own (School
+     * details), kept in the same bounds as one teacher's. $everyTeacher also
+     * writes them over the limits teachers already have; the periods each is
+     * never free for stay as they are.
+     *
+     * @param  array{max_per_day?: int|string, max_per_week?: int|string, max_in_a_row?: int|string}  $data
+     * @return array{max_per_day: int, max_per_week: int, max_in_a_row: int}
+     */
+    public function setDefaultLimits(School $school, array $data, bool $everyTeacher = false): array
+    {
+        $perDay = max(1, min(12, (int) ($data['max_per_day'] ?? TeacherLimit::DEFAULTS['max_per_day'])));
+        $limits = [
+            'max_per_day' => $perDay,
+            'max_per_week' => max($perDay, min(60, (int) ($data['max_per_week'] ?? TeacherLimit::DEFAULTS['max_per_week']))),
+            'max_in_a_row' => max(1, min($perDay, (int) ($data['max_in_a_row'] ?? TeacherLimit::DEFAULTS['max_in_a_row']))),
+        ];
+
+        DB::transaction(function () use ($school, $limits, $everyTeacher) {
+            $school->update([
+                'teacher_max_per_day' => $limits['max_per_day'],
+                'teacher_max_per_week' => $limits['max_per_week'],
+                'teacher_max_in_a_row' => $limits['max_in_a_row'],
+            ]);
+
+            if ($everyTeacher) {
+                TeacherLimit::query()->update($limits);
+            }
+        });
+
+        $this->context->forget();
+
+        return $limits;
     }
 
     private function assertTeaches(Staff $staff): void
@@ -436,39 +624,93 @@ class TimetableSetupService
      */
     public function classPlan(SchoolClass $class): array
     {
-        $schedule = $this->scheduleFor($class);
-        $subjects = $this->timetableSubjects($class);
+        return $this->classPlans(collect([$class]))->first();
+    }
+
+    /**
+     * classPlan() for many classes at once, keyed by class id, in a handful
+     * of queries instead of five a class (speed, owner 2026-12-04: no page
+     * over a second). The classes passed in are not touched: their relations
+     * are read on copies.
+     *
+     * @param  Collection<int, SchoolClass>  $classes
+     * @return Collection<int, array>
+     */
+    public function classPlans(Collection $classes): Collection
+    {
+        if ($classes->isEmpty()) {
+            return collect();
+        }
+
         $sessionId = $this->context->sessionId();
+        $ids = $classes->pluck('id')->all();
+
+        $copies = new EloquentCollection($classes->map(fn (SchoolClass $c) => (clone $c)->setRelations([]))->all());
+        $copies->load([
+            'bellSchedule.slots',
+            'sections' => fn ($q) => $q->wherePivot('is_active', true),
+            'subjects' => fn ($q) => $q->wherePivot('is_active', true)->where('subjects.is_active', true),
+        ]);
+        $copies = $copies->keyBy('id');
 
         $classTeachers = ClassTeacher::query()->where('academic_session_id', $sessionId)
-            ->where('school_class_id', $class->id)->with('staff')->get()->keyBy(fn ($r) => (int) $r->section_id);
+            ->whereIn('school_class_id', $ids)->with('staff')->get()->groupBy('school_class_id');
         $subjectTeachers = SubjectTeacher::query()->where('academic_session_id', $sessionId)
-            ->where('school_class_id', $class->id)->with('staff')->get()->groupBy(fn ($r) => (int) $r->section_id);
+            ->whereIn('school_class_id', $ids)->with('staff')->get()->groupBy('school_class_id');
 
-        $sections = $class->sections()->wherePivot('is_active', true)->get();
-        $sectionRows = ($sections->isEmpty() ? collect([null]) : $sections)->map(function (?Section $section) use ($classTeachers, $subjectTeachers, $subjects) {
-            $key = (int) $section?->id;
-            $teachers = $subjectTeachers->get($key, collect())->keyBy('subject_id');
-            $scheduled = $subjects->filter(fn ($s) => $s['periods'] > 0);
+        $default = null;
+        $defaultRead = false;
 
-            return [
-                'section' => $section,
-                'key' => $key,
-                'room_id' => $section?->pivot?->room_id,
-                'class_teacher' => $classTeachers->get($key)?->staff,
-                'teachers' => $subjects->mapWithKeys(fn ($s) => [$s['subject']->id => $teachers->get($s['subject']->id)?->staff])->all(),
-                'missing' => $scheduled->filter(fn ($s) => $teachers->get($s['subject']->id) === null)->count(),
-            ];
-        })->values();
+        return $classes->mapWithKeys(function (SchoolClass $class) use ($copies, $classTeachers, $subjectTeachers, $sessionId, &$default, &$defaultRead) {
+            $copy = $copies->get($class->id);
+            $schedule = $copy->bellSchedule;
+            if ($schedule === null) {
+                if (! $defaultRead) {
+                    $default = $this->defaultSchedule();
+                    $defaultRead = true;
+                }
+                $schedule = $default;
+            }
 
-        return [
-            'class' => $class,
-            'schedule' => $schedule,
-            'capacity' => $schedule?->weekPeriods() ?? 0,
-            'subjects' => $subjects,
-            'planned' => $subjects->sum('periods'),
-            'sections' => $sectionRows,
-        ];
+            $subjects = $this->subjectLoads($copy->subjects);
+            $ownClassTeachers = $classTeachers->get($class->id, collect())->keyBy(fn ($r) => (int) $r->section_id);
+            $ownSubjectTeachers = $subjectTeachers->get($class->id, collect())->groupBy(fn ($r) => (int) $r->section_id);
+            $sections = $copy->sections;
+
+            $sectionRows = ($sections->isEmpty() ? collect([null]) : $sections)->map(function (?Section $section) use ($class, $ownClassTeachers, $ownSubjectTeachers, $subjects, $sessionId) {
+                $key = (int) $section?->id;
+                $teachers = $ownSubjectTeachers->get($key, collect())->keyBy('subject_id');
+                // Only the subjects this section is taught: Biology is in XI
+                // Science's week, never XI Arts'. A teacher saved for a subject the
+                // section no longer has is kept, just not read.
+                $own = $section === null
+                    ? $subjects
+                    : $subjects->filter(fn ($s) => $this->structure()->teaches($class->id, $section->id, $s['subject']->id, $sessionId))->values();
+                $scheduled = $own->filter(fn ($s) => $s['periods'] > 0);
+
+                return [
+                    'section' => $section,
+                    'key' => $key,
+                    'room_id' => $section?->pivot?->room_id,
+                    'class_teacher' => $ownClassTeachers->get($key)?->staff,
+                    'subject_ids' => $own->map(fn ($s) => $s['subject']->id)->all(),
+                    'planned' => (int) $own->sum('periods'),
+                    'teachers' => $own->mapWithKeys(fn ($s) => [$s['subject']->id => $teachers->get($s['subject']->id)?->staff])->all(),
+                    'missing' => $scheduled->filter(fn ($s) => $teachers->get($s['subject']->id) === null)->count(),
+                ];
+            })->values();
+
+            return [$class->id => [
+                'class' => $class,
+                'schedule' => $schedule,
+                'capacity' => $schedule?->weekPeriods() ?? 0,
+                'subjects' => $subjects,
+                // The fullest section's week: with every subject in every section
+                // that is all the class's periods, as before.
+                'planned' => (int) $sectionRows->max('planned'),
+                'sections' => $sectionRows,
+            ]];
+        });
     }
 
     /**
@@ -478,10 +720,16 @@ class TimetableSetupService
      */
     public function timetableSubjects(SchoolClass $class): Collection
     {
-        return $class->subjects()
+        return $this->subjectLoads($class->subjects()
             ->wherePivot('is_active', true)
             ->where('subjects.is_active', true)
-            ->get()
+            ->get());
+    }
+
+    /** @param  iterable<Subject>  $subjects  active class subjects, with their pivot */
+    private function subjectLoads(iterable $subjects): Collection
+    {
+        return collect($subjects)
             ->filter(fn (Subject $s) => $s->isShownIn('timetable'))
             ->map(fn (Subject $s) => [
                 'subject' => $s,
@@ -503,8 +751,11 @@ class TimetableSetupService
      */
     public function overview(): Collection
     {
-        return SchoolClass::query()->where('is_active', true)->ordered()->get()->map(function (SchoolClass $class) {
-            $plan = $this->classPlan($class);
+        $classes = SchoolClass::query()->where('is_active', true)->ordered()->get();
+        $plans = $this->classPlans($classes);
+
+        return $classes->map(function (SchoolClass $class) use ($plans) {
+            $plan = $plans->get($class->id);
             $missing = $plan['sections']->sum('missing');
             $noClassTeacher = $plan['sections']->filter(fn ($s) => $s['class_teacher'] === null)->count();
 
@@ -542,11 +793,20 @@ class TimetableSetupService
         $loads = DB::table('class_subject')->get(['school_class_id', 'subject_id', 'periods_per_week'])
             ->keyBy(fn ($r) => $r->school_class_id.'-'.$r->subject_id);
 
-        $assigned = SubjectTeacher::query()->where('academic_session_id', $sessionId)
-            ->with(['schoolClass', 'section', 'subject'])->get()->groupBy('staff_id');
+        // A teacher kept for a subject the section is no longer taught gives
+        // no periods there.
+        $assigned = $this->structure()->onTaught(
+            SubjectTeacher::query()->where('academic_session_id', $sessionId),
+            'subject_teachers.school_class_id', 'subject_teachers.section_id', 'subject_teachers.subject_id',
+            $sessionId,
+        )->with(['schoolClass', 'section', 'subject'])->get()->groupBy('staff_id');
 
+        // A teacher may look after more than one section (School::classTeacherLimit).
         $classTeacherOf = ClassTeacher::query()->where('academic_session_id', $sessionId)
-            ->with(['schoolClass', 'section'])->get()->keyBy('staff_id');
+            ->with(['schoolClass', 'section'])->get()
+            ->sortBy(fn (ClassTeacher $row) => [(int) $row->schoolClass?->sequence, (string) $row->section?->name])
+            ->groupBy('staff_id')
+            ->map(fn (Collection $rows) => $rows->map(fn (ClassTeacher $row) => self::sectionLabel($row))->implode(', '));
 
         return $this->teachingStaff()->map(function (Staff $staff) use ($loads, $assigned, $classTeacherOf) {
             $assignments = $assigned->get($staff->id, collect())
@@ -562,7 +822,6 @@ class TimetableSetupService
 
             $limits = $this->limitsFor($staff);
             $periods = $assignments->sum('periods');
-            $ct = $classTeacherOf->get($staff->id);
 
             return [
                 'staff' => $staff,
@@ -570,7 +829,7 @@ class TimetableSetupService
                 'limits' => $limits,
                 'over' => $periods > $limits['max_per_week'],
                 'assignments' => $assignments->all(),
-                'class_teacher_of' => $ct ? $ct->schoolClass?->code.($ct->section ? ' / '.$ct->section->name : '') : null,
+                'class_teacher_of' => $classTeacherOf->get($staff->id),
             ];
         });
     }

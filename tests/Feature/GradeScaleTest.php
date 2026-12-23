@@ -11,14 +11,17 @@ use App\Models\SchoolClass;
 use App\Models\User;
 use App\Services\AcademicStructureService;
 use App\Services\GradeScaleService;
+use App\Services\PermissionService;
 use App\Support\Context\SchoolContext;
 use App\Support\Exams\GradeScaleTemplates;
 use App\Support\Lookups\LookupCatalogue;
 use Livewire\Livewire;
 
 /*
-| Grade scales (M11-05): versioned by date, applied by report card part and
-| class, started from templates that are data.
+| Grade scales (M11-05, simple-grades-plan.md): a name and a list of grades,
+| versioned by date, started from templates that are data. A subject picks
+| its scale; one scale grades the total. The old part + class matching stays
+| for a subject with no scale of its own.
 */
 
 beforeEach(function () {
@@ -53,9 +56,15 @@ it('ships only templates that would save', function () {
     }
 });
 
-it('puts the school’s own board’s templates first', function () {
-    expect(array_key_first(GradeScaleTemplates::ordered('ICSE')))->toBe('icse-supw')
-        ->and(array_key_first(GradeScaleTemplates::ordered('CBSE')))->toStartWith('cbse-');
+it('names no board and no report card part in a template', function () {
+    foreach (GradeScaleTemplates::all() as $key => $template) {
+        $words = $template['name'].' '.$template['note'];
+
+        expect($words)->not->toMatch('/CBSE|ICSE|scholastic/i', $key)
+            ->and($template)->not->toHaveKeys(['kind', 'boards']);
+    }
+
+    expect(array_key_first(GradeScaleTemplates::all()))->toBe('percentage-five');
 });
 
 it('turns a percentage into the band it reaches, without rounding it up', function () {
@@ -70,7 +79,7 @@ it('turns a percentage into the band it reaches, without rounding it up', functi
         ->and((float) $version->bandFor(95)->grade_point)->toBe(10.0);
 });
 
-it('applies a template where it is usually used', function () {
+it('still feeds the old matching from a template, for a subject with no scale of its own', function () {
     $scale = $this->scales->createFromTemplate('cbse-scholastic-8');
     $use = $scale->uses->sole();
 
@@ -100,8 +109,8 @@ it('picks the most particular scale for a subject, and a marks scale for marks s
     expect($this->scales->scaleFor($maths, $this->six))->toBeNull();
 });
 
-it('refuses bands that would leave marks without a grade', function (string $kind, array $rows, string $field) {
-    $scale = $this->scales->create('Test', $kind);
+it('refuses bands that would leave marks without a grade', function (array $rows, string $field) {
+    $scale = $this->scales->create('Test');
 
     try {
         $this->scales->saveBands($scale->versions->first(), $rows);
@@ -110,14 +119,14 @@ it('refuses bands that would leave marks without a grade', function (string $kin
         expect($e->field)->toBe($field);
     }
 })->with([
-    'no zero' => ['MARKS', [['grade' => 'A', 'min' => 50], ['grade' => 'B', 'min' => 10]], 'bands'],
-    'same start' => ['MARKS', [['grade' => 'A', 'min' => 0], ['grade' => 'B', 'min' => 0]], 'bands'],
-    'over 100' => ['MARKS', [['grade' => 'A', 'min' => 101], ['grade' => 'B', 'min' => 0]], 'bands.0.min'],
-    'no percent' => ['MARKS', [['grade' => 'A'], ['grade' => 'B', 'min' => 0]], 'bands.0.min'],
-    'twice' => ['MARKS', [['grade' => 'A', 'min' => 50], ['grade' => 'a', 'min' => 0]], 'bands.1.grade'],
-    'one grade' => ['DIRECT', [['grade' => 'A']], 'bands'],
-    'direct with percent' => ['DIRECT', [['grade' => 'A', 'min' => 50], ['grade' => 'B']], 'bands.0.min'],
-    'bad point' => ['DIRECT', [['grade' => 'A', 'point' => 'ten'], ['grade' => 'B']], 'bands.0.point'],
+    'no zero' => [[['grade' => 'A', 'min' => 50], ['grade' => 'B', 'min' => 10]], 'bands'],
+    'same start' => [[['grade' => 'A', 'min' => 0], ['grade' => 'B', 'min' => 0]], 'bands'],
+    'over 100' => [[['grade' => 'A', 'min' => 101], ['grade' => 'B', 'min' => 0]], 'bands.0.min'],
+    'first without a percent' => [[['grade' => 'A'], ['grade' => 'B', 'min' => 0]], 'bands.0.min'],
+    'last without a percent' => [[['grade' => 'A', 'min' => 50], ['grade' => 'B']], 'bands.1.min'],
+    'twice' => [[['grade' => 'A', 'min' => 50], ['grade' => 'a', 'min' => 0]], 'bands.1.grade'],
+    'one grade' => [[['grade' => 'A']], 'bands'],
+    'bad point' => [[['grade' => 'A', 'point' => 'ten'], ['grade' => 'B']], 'bands.0.point'],
 ]);
 
 it('grades an exam on the version in force on its first day, and keeps a used version as it was', function () {
@@ -154,58 +163,292 @@ it('will not delete a scale somebody has been graded on', function () {
     expect(fn () => $this->scales->delete($scale))->toThrow(DomainRefusal::class);
 });
 
-it('sets a scale up on screen', function () {
-    Livewire::actingAs($this->admin)
+it('adds grades one at a time from the form, starting a new list, as on the old ERP', function () {
+    $page = Livewire::actingAs($this->admin)
         ->test(GradeScales::class)
         ->assertSee('No scales yet')
-        ->call('startAdding')
-        ->assertSet('template', 'cbse-scholastic-8')
-        ->assertSee('not a verified rule')
+        ->assertSet('gradeForm.scale', 'new')
+        ->assertDontSee('How grades are given')
+        ->assertDontSee('Subject categories')
+        // A new list needs its name.
+        ->set('gradeForm.grade', 'A')
+        ->call('saveGrade')
+        ->assertHasErrors('gradeForm.name')
+        ->set('gradeForm.name', 'A – C')
+        ->set('gradeForm.min', '62')
+        ->assertSee('100')
+        ->set('gradeForm.point', '10')
+        ->set('gradeForm.remark', 'Outstanding')
+        ->call('saveGrade')
+        ->assertHasNoErrors()
+        ->assertDispatched('toast', variant: 'success');
+
+    $scale = GradeScale::sole();
+
+    $page->assertSet('gradeForm.scale', (string) $scale->id)
+        ->assertSet('gradeForm.grade', '')
+        ->assertSee('62 – 100')
+        // Not reaching 0 % yet is said, not refused.
+        ->assertSee('Marks below 62 % get no grade yet')
+        ->set('gradeForm.grade', 'C')
+        ->set('gradeForm.min', '0')
+        ->set('gradeForm.fail', true)
+        ->call('saveGrade')
+        ->assertHasNoErrors()
+        ->set('gradeForm.grade', 'B')
+        ->set('gradeForm.min', '32')
+        ->assertSee('below 62')
+        ->call('saveGrade')
+        ->assertHasNoErrors()
+        ->assertSee('32 – below 62')
+        ->assertDontSee('Marks below')
+        // A grade without a % in a list with them is refused on its box.
+        ->set('gradeForm.grade', 'D')
+        ->call('saveGrade')
+        ->assertHasErrors('gradeForm.min')
+        // The same grade twice too.
+        ->set('gradeForm.grade', 'a')
+        ->set('gradeForm.min', '50')
+        ->call('saveGrade')
+        ->assertHasErrors('gradeForm.grade');
+
+    $bands = $scale->fresh()->versions->first()->bands;
+
+    expect($bands->pluck('grade')->all())->toBe(['A', 'B', 'C'])
+        ->and((float) $bands[0]->grade_point)->toBe(10.0)
+        ->and($bands[0]->remark)->toBe('Outstanding')
+        ->and($bands[2]->is_fail)->toBeTrue()
+        ->and($scale->fresh()->kind)->toBe(GradeScale::BOTH);
+});
+
+it('changes and removes one grade, the removal asked first', function () {
+    $scale = $this->scales->createFromTemplate('percentage-five');
+    $version = $scale->versions->first();
+
+    $page = Livewire::actingAs($this->admin)
+        ->test(GradeScales::class)
+        ->call('editGrade', $version->id, 1)
+        ->assertSet('gradeForm.grade', 'B')
+        ->assertSet('gradeForm.min', '60')
+        ->assertSee('Change grade')
+        ->assertSee('below 80')
+        ->set('gradeForm.min', '65')
+        ->set('gradeForm.remark', 'Very good indeed')
+        ->call('saveGrade')
+        ->assertHasNoErrors()
+        ->assertSet('editIndex', null);
+
+    $b = $version->fresh('bands')->bands->firstWhere('grade', 'B');
+    expect((float) $b->min_percent)->toBe(65.0)->and($b->remark)->toBe('Very good indeed');
+
+    $page->call('confirmRemoveGrade', $version->id, 4)
+        ->assertSee('Remove grade E?')
+        ->call('cancelRemoveGrade');
+
+    expect($version->fresh('bands')->bands)->toHaveCount(5);
+
+    $page->call('confirmRemoveGrade', $version->id, 4)
+        ->call('removeGrade')
+        ->assertDispatched('toast', variant: 'success');
+
+    expect($version->fresh('bands')->bands->pluck('grade')->all())->toBe(['A', 'B', 'C', 'D']);
+});
+
+it('keeps only picked grades in a list with no percentages', function () {
+    Livewire::actingAs($this->admin)
+        ->test(GradeScales::class)
+        ->set('gradeForm.name', 'Activities')
+        ->set('gradeForm.grade', 'Good')
+        ->call('saveGrade')
+        ->assertHasNoErrors()
+        ->set('gradeForm.grade', 'Fair')
+        ->call('saveGrade')
+        ->assertHasNoErrors()
+        ->assertSee('Picked only')
+        ->call('settings', GradeScale::sole()->id)
+        ->assertSee('Not possible yet: every grade needs a %')
+        // Another list of the same name is refused.
+        ->set('gradeForm.scale', 'new')
+        ->set('gradeForm.name', 'Activities')
+        ->set('gradeForm.grade', 'X')
+        ->call('saveGrade')
+        ->assertHasErrors('gradeForm.name');
+
+    expect(GradeScale::sole()->kind)->toBe(GradeScale::DIRECT);
+});
+
+it('will not change a version somebody has been graded on', function () {
+    $scale = $this->scales->createFromTemplate('percentage-five');
+    $this->scales->lock($scale->versions->first());
+
+    Livewire::actingAs($this->admin)
+        ->test(GradeScales::class)
+        ->assertSee('so it is read-only')
+        ->set('gradeForm.scale', (string) $scale->id)
+        ->assertSee('so it cannot change')
+        ->set('gradeForm.grade', 'Z')
+        ->set('gradeForm.min', '5')
+        ->call('saveGrade')
+        ->assertHasErrors('gradeForm')
+        // A new version from a date is the way, from the list's settings.
+        ->call('settings', $scale->id)
+        ->set('newVersionFrom', '2026-10-01')
+        ->call('newVersion')
+        ->assertHasNoErrors()
+        ->assertSet('gradeForm.scale', (string) $scale->id)
+        ->call('saveGrade')
+        ->assertHasNoErrors();
+
+    $versions = $scale->fresh()->versions;
+
+    expect($versions)->toHaveCount(2)
+        ->and($versions->first()->bands->pluck('grade')->all())->toContain('Z')
+        ->and($versions->last()->bands->pluck('grade')->all())->not->toContain('Z');
+});
+
+it('starts a list from a ready one, in a drawer, and renames it in settings', function () {
+    Livewire::actingAs($this->admin)
+        ->test(GradeScales::class)
+        ->call('openTemplates')
+        ->assertSet('template', 'percentage-five')
+        ->assertSee('A ready list is only a start')
+        ->assertSee('A1 – E (8 grades)')
+        ->assertDontSee('CBSE')
+        ->set('template', 'cbse-scholastic-8')
         ->call('createFromTemplate')
         ->assertHasNoErrors()
-        ->assertSee('A1')
-        ->set('bands.0.min', '90')
-        ->set('reference', 'CBSE circular')
-        ->call('saveBands')
-        ->assertHasNoErrors()
-        ->set('bands.1.min', '90')
-        ->call('saveBands')
-        ->assertHasErrors('bands')
-        ->set('scaleForm.name', 'Scholastic')
-        ->set('scaleForm.classes', [(string) $this->one->id])
+        ->assertSet('showTemplates', false)
+        ->assertSee('91 – 100')
+        // Twice is refused in the drawer.
+        ->call('openTemplates')
+        ->set('template', 'cbse-scholastic-8')
+        ->call('createFromTemplate')
+        ->assertHasErrors('template')
+        ->call('closeTemplates')
+        ->call('settings', GradeScale::sole()->id)
+        ->set('scaleForm.name', 'Main grades')
         ->call('saveScale')
         ->assertHasNoErrors()
         ->set('newVersionFrom', '2026-04-01')
         ->call('newVersion')
         ->assertHasErrors('newVersion.effective_from');
 
-    $scale = GradeScale::sole();
-
-    expect($scale->name)->toBe('Scholastic')
-        ->and((float) $scale->versions->first()->bands->first()->min_percent)->toBe(90.0)
-        ->and($scale->versions->first()->reference)->toBe('CBSE circular')
-        ->and($scale->uses->pluck('school_class_id')->all())->toBe([$this->one->id]);
+    expect(GradeScale::sole()->name)->toBe('Main grades');
 });
 
-it('starts an empty scale and refuses a name twice', function () {
+it('uses one scale for the total, asked first, and never a scale without percentages', function () {
+    $five = $this->scales->createFromTemplate('percentage-five');
+    $eight = $this->scales->createFromTemplate('cbse-scholastic-8');
+    $picked = $this->scales->createFromTemplate('cbse-coscholastic-3');
+
+    $page = Livewire::actingAs($this->admin)
+        ->test(GradeScales::class)
+        ->assertSee('No scale is used for the total yet')
+        ->call('$set', 'confirmingTotal', $five->id)
+        ->assertSee('Use “A – E (5 grades)” for the total?')
+        ->call('useForTotal')
+        ->assertDispatched('toast', variant: 'success')
+        ->assertSet('confirmingTotal', null)
+        ->assertSee('Used for the total')
+        ->assertDontSee('No scale is used for the total yet');
+
+    expect($five->fresh()->for_total)->toBeTrue();
+
+    // Moving it says which scale it moves from.
+    $page->call('$set', 'confirmingTotal', $eight->id)
+        ->assertSee('instead of “A – E (5 grades)”')
+        ->call('useForTotal');
+
+    expect($eight->fresh()->for_total)->toBeTrue()
+        ->and($five->fresh()->for_total)->toBeFalse();
+
+    // A scale whose grades are only picked cannot grade a percentage.
+    $page->call('$set', 'confirmingTotal', $picked->id)
+        ->call('useForTotal')
+        ->assertDispatched('toast', variant: 'error');
+
+    // Nor one that does not reach 0 % yet.
+    $this->scales->removeGrade($five->versions->first(), 4);
+    $page->call('$set', 'confirmingTotal', $five->id)
+        ->call('useForTotal')
+        ->assertDispatched('toast', variant: 'error');
+
+    expect($this->scales->totalScale()?->id)->toBe($eight->id);
+
+    // ...and the total scale is not deleted from under the report cards.
+    $page->call('$set', 'confirmingDelete', $eight->id)
+        ->call('delete')
+        ->assertDispatched('toast', variant: 'error');
+
+    expect(GradeScale::find($eight->id))->not->toBeNull();
+});
+
+it('says how many subjects use each scale, and keeps a scale they use', function () {
+    $three = $this->scales->createFromTemplate('three-grades-62-32');
+    $art = $this->structure->saveSubject(['code' => 'ART', 'name' => 'Art']);
+    $music = $this->structure->saveSubject(['code' => 'MUS', 'name' => 'Music']);
+    $this->scales->setSubjectScale($art, $three->id);
+    $this->scales->setSubjectScale($music, $three->id);
+
     Livewire::actingAs($this->admin)
         ->test(GradeScales::class)
-        ->call('startAdding')
-        ->set('blank', ['name' => 'Activities', 'kind' => 'DIRECT'])
-        ->call('createBlank')
-        ->assertHasNoErrors()
-        ->assertSet('bands', [
-            ['grade' => '', 'min' => '', 'point' => '', 'remark' => '', 'fail' => false],
-            ['grade' => '', 'min' => '', 'point' => '', 'remark' => '', 'fail' => false],
-        ])
-        ->set('bands.0.grade', 'Good')
-        ->set('bands.1.grade', 'Fair')
-        ->call('saveBands')
-        ->assertHasNoErrors()
-        ->call('startAdding')
-        ->set('blank', ['name' => 'Activities', 'kind' => 'MARKS'])
-        ->call('createBlank')
-        ->assertHasErrors('blank.name');
+        ->assertSee('Used by 2 subjects')
+        ->call('settings', $three->id)
+        ->assertSee('Art, Music')
+        ->call('$set', 'confirmingDelete', $three->id)
+        ->call('delete')
+        ->assertDispatched('toast', variant: 'error');
+
+    expect(GradeScale::find($three->id))->not->toBeNull();
+
+    $this->scales->setSubjectScale($art, null);
+    $this->scales->setSubjectScale($music, null);
+
+    Livewire::actingAs($this->admin)
+        ->test(GradeScales::class)
+        ->assertSee('Used by no subject')
+        ->call('$set', 'confirmingDelete', $three->id)
+        ->call('delete')
+        ->assertDispatched('toast', variant: 'success');
+
+    expect(GradeScale::find($three->id))->toBeNull();
+});
+
+it('removes a version only after the confirm box', function () {
+    $scale = $this->scales->createFromTemplate('percentage-five');
+    $second = $this->scales->newVersion($scale, '2026-10-01');
+
+    $page = Livewire::actingAs($this->admin)
+        ->test(GradeScales::class)
+        ->call('pickVersion', $scale->id, $second->id)
+        ->assertSee('From 01/10/2026')
+        ->call('settings', $scale->id)
+        ->call('$set', 'confirmingVersion', $second->id)
+        ->assertSee('Remove this version?')
+        ->call('$set', 'confirmingVersion', null);
+
+    expect($scale->versions()->count())->toBe(2);
+
+    $page->call('$set', 'confirmingVersion', $second->id)
+        ->call('deleteVersion')
+        ->assertHasNoErrors();
+
+    expect($scale->versions()->count())->toBe(1);
+});
+
+it('shows the lists but no form to somebody who may only look', function () {
+    $this->scales->createFromTemplate('percentage-five');
+    $viewer = User::factory()->create(['role_id' => Role::firstOrCreate(['code' => 'grades_viewer'], ['name' => 'Grades viewer', 'scope' => 'staff'])->id]);
+    app(PermissionService::class)->setMany(Role::where('code', 'grades_viewer')->sole(), ['exams.grades'], true);
+
+    Livewire::actingAs($viewer)
+        ->test(GradeScales::class)
+        ->assertSee('A – E (5 grades)')
+        ->assertDontSee('Percent from')
+        ->assertDontSee('Start from a ready list')
+        ->call('editGrade', GradeScale::sole()->versions->first()->id, 0)
+        ->call('saveGrade')
+        ->assertDispatched('toast', variant: 'error');
 });
 
 it('keeps the page from somebody who may not set exams up', function () {
@@ -213,4 +456,23 @@ it('keeps the page from somebody who may not set exams up', function () {
 
     $this->actingAs($teacher)->get('/exams/grades')->assertForbidden();
     $this->actingAs($this->admin)->get('/exams/grades')->assertOk()->assertSee('Grade scales');
+});
+
+it('keeps percentages on a scale and lets it grade both ways', function () {
+    $scales = app(GradeScaleService::class);
+    $scale = $scales->create('Primary both');
+    $version = $scale->versions()->first();
+
+    $version = $scales->saveBands($version, [['grade' => 'A', 'min' => '60'], ['grade' => 'B', 'min' => '0']]);
+
+    expect($scale->fresh()->convertsMarks())->toBeTrue()
+        ->and($scale->fresh()->givesDirectly())->toBeTrue()
+        ->and($scale->fresh()->kindLabel())->toBe('From marks or picked')
+        ->and($version->bandFor(75)->grade)->toBe('A');
+
+    // Percentages taken off: the grades are only picked.
+    $scales->saveBands($version, [['grade' => 'A'], ['grade' => 'B']]);
+
+    expect($scale->fresh()->kind)->toBe(GradeScale::DIRECT)
+        ->and($scale->fresh()->kindLabel())->toBe('Picked only');
 });

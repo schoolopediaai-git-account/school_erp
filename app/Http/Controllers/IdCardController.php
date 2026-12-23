@@ -7,6 +7,7 @@ use App\Models\IdCardSetting;
 use App\Models\Staff;
 use App\Models\Student;
 use App\Services\IdCardService;
+use App\Support\Access\TeachingScope;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
@@ -27,11 +28,13 @@ class IdCardController extends Controller
         try {
             if ($request->filled('student')) {
                 $student = Student::query()->findOrFail($request->integer('student'));
+                app(TeachingScope::class)->authorizeStudent($request->user(), $student);
                 $set = $cards->student($student);
                 $name = 'id-card-'.$student->fullName();
             } else {
                 abort_unless($request->integer('class') > 0, 404);
-                $set = $cards->studentsOfClass($request->integer('class'), $request->integer('section') ?: null);
+                // A teacher prints only the sections they teach.
+                $set = $cards->studentsOfClass($request->integer('class'), $request->integer('section') ?: null, $request->user());
                 $name = 'id-cards-class-'.$request->integer('class');
             }
         } catch (DomainRefusal) {

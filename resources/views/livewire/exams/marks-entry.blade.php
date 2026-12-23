@@ -148,6 +148,7 @@
                                     <span class="flex items-start justify-between gap-3">
                                         <span class="min-w-0">
                                             <span class="block truncate font-medium text-ink">{{ $s['subject']->name }}</span>
+                                            <x-subject-tag :subject="$s['subject']" />
                                             <span class="block text-sm text-ink-muted">
                                                 {{ $s['section'] ? __('Section :s', ['s' => $s['section']->name]) : __('Whole class') }}
                                                 · {{ trans_choice('{1}1 student|[2,*]:count students', $s['students'], ['count' => $s['students']]) }}
@@ -179,12 +180,13 @@
     {{-- ========================================================== the grid --}}
     @else
         @php
-            $readOnly = (bool) $sheet['record']?->isSubmitted();
+            $submittedList = (bool) $sheet['record']?->isSubmitted();
+            // Without Edit the list is shown, never typed into (marks-grid.js honours readOnly).
+            $readOnly = $submittedList || Gate::denies('exam.marks.enter:edit');
             $graded = $sheet['graded'];
             $entry = $sheet['entry'];
             $carriedParts = $sheet['carried'];
-            // A graded subject has one box a row, keyed "grade".
-            $cols = $graded ? ['grade'] : $entry->pluck('id')->all();
+            $markCols = $graded ? [] : $entry->pluck('id')->all();
             $bandList = $sheet['bands']->map(fn ($b) => [
                 'grade' => $b->grade,
                 'min' => $b->min_percent === null ? null : (float) $b->min_percent,
@@ -192,9 +194,42 @@
                 'fail' => (bool) $b->is_fail,
             ])->values()->all();
             $showsGrade = $bandList !== [];
-            $values = $sheet['rows']->mapWithKeys(fn ($r) => [$r['student']->id => (object) $r['cells']])->all();
+            // Marks or grade (marks-or-grade-plan.md 2b): each student gets the
+            // marks boxes or a grade picked from the scale - never both. With no
+            // scale in force the list is marks only, as before.
+            $either = ($sheet['either'] ?? false) && ! $graded && $showsGrade;
+            // A Grade subject of one part: ONE box a student reads marks, a
+            // grade, a percentage or AB (simple-grades-plan.md rule 5). With
+            // several parts the part boxes take marks and the Grade box a
+            // grade or a percentage.
+            $single = $either && count($markCols) === 1;
+            $percent = (bool) ($sheet['percent'] ?? false);
+            $gradeList = collect($bandList)->pluck('grade')->join(', ');
+            // A graded subject has one box a row, keyed "grade"; a marks-or-grade
+            // list has its marks boxes and then the grade, last.
+            // A part brought in from earlier tests with its tests typed here
+            // (tests-typed-in-part-plan.md): a box per test, saved into that
+            // test, then the worked-out part. A test with more than one part
+            // for the subject has no single box - its total is only shown.
+            $typedTests = $sheet['tests'] ?? [];
+            $testBoxes = collect($typedTests)->flatten(1);
+            $testKeys = $testBoxes->whereNotNull('entry')->pluck('key')->all();
+            $shownKeys = $testBoxes->whereNull('entry')->pluck('key')->all();
+            $cols = [...($graded ? ['grade'] : ($either && ! $single ? [...$markCols, 'grade'] : $markCols)), ...$testKeys];
+            // A row graded directly shows its grade and empty marks boxes -
+            // or, with one box, the grade in it.
+            $values = $sheet['rows']->mapWithKeys(fn ($r) => [$r['student']->id => (object) (($either
+                ? ($single
+                    ? [$markCols[0] => (string) ($r['value'] ?? '')]
+                    : (($r['direct'] ?? false)
+                        ? array_merge($r['cells'], array_fill_keys($markCols, ''))
+                        : $r['cells'] + ['grade' => '']))
+                : $r['cells']) + array_intersect_key($r['tests'] ?? [], array_flip($testKeys)))])->all();
+            $shown = $shownKeys === [] ? [] : $sheet['rows']->mapWithKeys(fn ($r) => [$r['student']->id => (object) array_intersect_key($r['tests'] ?? [], array_flip($shownKeys))])->all();
             $carried = $sheet['rows']->mapWithKeys(fn ($r) => [$r['student']->id => (object) $r['carried']])->all();
-            $maxes = collect($cols)->mapWithKeys(fn ($id) => [$id => $sheet['max'][$id] ?? 0])->all();
+            // A test box is out of that test's own marks.
+            $testMax = $testBoxes->mapWithKeys(fn ($box) => [$box['key'] => $box['out_of']])->all();
+            $maxes = collect($cols)->mapWithKeys(fn ($id) => [$id => $testMax[$id] ?? $sheet['max'][$id] ?? 0])->all();
             $order = $sheet['rows']->map(fn ($r) => $r['student']->id)->values()->all();
             // A row's name, roll number, whether it missed the paper, and what
             // the search box matches - in the order the rows are drawn.
@@ -202,19 +237,27 @@
                 'id' => $r['student']->id,
                 'roll' => $r['enrollment']->roll_no ?? '·',
                 'name' => $r['student']->fullName(),
+                // The RTE badge beside the name (owner, 2026-10-15).
+                'rte' => $r['student']->isRte(),
                 'missed' => in_array($r['student']->id, $sheet['missed'], true),
                 'find' => mb_strtolower($r['student']->fullName().' '.$r['enrollment']->roll_no.' '.$r['student']->admission_no),
             ])->values()->all();
-            $columns = count($cols) + $carriedParts->count() + ($showsGrade && ! $graded ? 1 : 0);
+            $columns = ($graded ? 1 : count($markCols)) + $testBoxes->count() + $carriedParts->count() + ($showsGrade && ! $graded ? 1 : 0);
             $labels = $entry->concat($carriedParts)
                 ->mapWithKeys(fn ($part) => [$part->id => $part->title.' · '.__('out of :n', ['n' => $sheet['max'][$part->id]])])
+                ->union($testBoxes->mapWithKeys(fn ($box) => [$box['key'] => $box['exam']->name.' · '.__('out of :n', ['n' => $box['out_of']])]))
                 ->put('total', __('Total').' · '.__('out of :n', ['n' => $sheet['total']]))
+                // The one box of a Grade subject takes a grade too.
+                ->when($single, fn ($l) => $l->put($markCols[0], $entry->first()->title.' · '.__('out of :n, or a grade', ['n' => $sheet['max'][$markCols[0]]])))
                 ->all();
+            $partHint = fn ($part) => $part->best_of && count($typedTests[$part->id] ?? []) > 1
+                ? __('out of :n · best :b', ['n' => $sheet['max'][$part->id], 'b' => $part->best_of])
+                : __('out of :n · worked out', ['n' => $sheet['max'][$part->id]]);
         @endphp
 
         <section
             wire:key="sheet-{{ $examId }}-{{ $classId }}-{{ $sectionId }}-{{ $subjectId }}-{{ $readOnly ? 'locked' : 'open' }}"
-            x-data="marksGrid({
+            x-data="@if ($either)@include('livewire.exams.partials.marks-either-grid')(@endif marksGrid({
                 values: @js((object) $values),
                 carried: @js((object) $carried),
                 cols: @js($cols),
@@ -226,14 +269,28 @@
                 messages: @js([
                     'format' => __('Type marks like 32 or 32.5, or A for absent.'),
                     'tooMany' => __('This box is out of :max.'),
-                    'grade' => __('Type one of :grades, or AB for absent.', ['grades' => collect($bandList)->pluck('grade')->join(', ')]),
+                    'grade' => __('Type one of :grades, or AB for absent.', ['grades' => $gradeList]),
+                    // A Grade subject's box (typed-box.js), worded as MarkEntryService::readTyped().
+                    'typed' => [
+                        'either' => $percent
+                            ? __('Type marks, a grade (:grades) or a percentage (62%). AB for absent.', ['grades' => $gradeList])
+                            : __('Type marks or a grade (:grades). AB for absent.', ['grades' => $gradeList]),
+                        'noPercent' => __('This scale has no percentages. Type marks or a grade.'),
+                        'overHundred' => __('A percentage is at most 100%.'),
+                        'noGrade' => __('This percentage reaches no grade on this scale.'),
+                        'marksInParts' => __('Type the marks in each part’s box. This box takes a grade or a percentage.'),
+                        'tooMany' => __('This box is out of :max.'),
+                    ],
                 ]),
                 graded: @js($graded),
                 bands: @js($bandList),
                 outOf: @js($sheet['total']),
                 missed: @js(array_values(array_intersect($sheet['missed'], $order))),
                 sat: @js(array_values($sheet['sat'])),
-            })"
+                tests: @js($testKeys),
+                needs: @js(array_keys($typedTests)),
+                shown: @js((object) $shown),
+            })@if ($either), @js(['marks' => $markCols, 'single' => $single, 'converts' => $percent, 'fromMarks' => __('From marks: :grade'), 'fromPercent' => __(':percent% is :grade')]))@endif"
             data-leave-warning="{{ __('Some marks are not saved yet. Leave anyway?') }}"
             class="flex flex-col gap-5"
             aria-label="{{ __('Marks for :subject, :class', ['subject' => $subject->name, 'class' => $sheet['label']]) }}"
@@ -246,7 +303,7 @@
                 <div class="flex min-w-0 items-start gap-3">
                     <x-button variant="ghost" size="sm" x-on:click="leave(() => $wire.close())" aria-label="{{ __('Back to all subject lists') }}">‹ <span class="hidden sm:inline">{{ __('All lists') }}</span></x-button>
                     <div class="min-w-0">
-                        <h2 class="text-heading-lg leading-7 font-medium text-ink">{{ $subject->name }}</h2>
+                        <h2 class="text-heading-lg leading-7 font-medium text-ink">{{ $subject->name }} <x-subject-tag :subject="$subject" /></h2>
                         <p class="text-body text-ink-soft">{{ $sheet['label'] }} · {{ $exam->name }}</p>
                     </div>
                 </div>
@@ -284,12 +341,16 @@
                 @foreach ($carriedParts as $part)
                     <span class="border border-dashed border-line-strong px-2.5 py-1 text-sm text-ink-muted">
                         {{ $part->title }} <span class="t-num">{{ $sheet['max'][$part->id] }}</span>
-                        · {{ __('worked out from :tests', ['tests' => $sheet['sources'][$part->id] ?: __('earlier tests')]) }}
+                        · {{ isset($typedTests[$part->id])
+                            ? ($part->best_of
+                                ? __('best :b of :tests, typed here', ['b' => $part->best_of, 'tests' => $sheet['sources'][$part->id] ?: __('earlier tests')])
+                                : __('from :tests, typed here', ['tests' => $sheet['sources'][$part->id] ?: __('earlier tests')]))
+                            : __('worked out from :tests', ['tests' => $sheet['sources'][$part->id] ?: __('earlier tests')]) }}
                     </span>
                 @endforeach
             </div>
 
-            @if ($readOnly)
+            @if ($submittedList)
                 <div class="flex flex-wrap items-center justify-between gap-3 border-l-[3px] border-l-success bg-success-fill px-4 py-3">
                     <p class="text-body text-ink">
                         {{ __('Submitted by :name on :date. These marks are locked.', [
@@ -310,9 +371,19 @@
                         </div>
                     @endif
                 </div>
+            @elseif ($readOnly)
+                <p class="border-l-[3px] border-l-line-strong bg-surface-sunk px-4 py-3 text-body text-ink-soft">{{ __('You can see these marks but not change them.') }}</p>
             @else
                 <p class="text-sm text-ink-muted">
-                    @if ($graded)
+                    @if ($single)
+                        {{ $percent
+                            ? __('Type marks, a grade (:grade), or a percentage (62%). AB for absent.', ['grade' => $bandList[0]['grade'] ?? 'A'])
+                            : __('Type marks or a grade (:grade). AB for absent.', ['grade' => $bandList[0]['grade'] ?? 'A']) }}
+                    @elseif ($either)
+                        {{ $percent
+                            ? __('Type marks in the part boxes, or a grade (:grade) or a percentage (62%) in the Grade box. AB for absent. One clears the other.', ['grade' => $bandList[0]['grade'] ?? 'A'])
+                            : __('Type marks in the part boxes, or a grade (:grade) in the Grade box. AB for absent. One clears the other.', ['grade' => $bandList[0]['grade'] ?? 'A']) }}
+                    @elseif ($graded)
                         <span class="hidden sm:inline">{{ __('Type the grade and press Enter to go to the next student. Type AB for absent. You can paste a whole column from Excel.') }}</span>
                         <span class="sm:hidden">{{ __('Type each student’s grade, AB for absent. Every row saves by itself.') }}</span>
                     @else
@@ -337,14 +408,14 @@
                     @endif
                     <label class="flex cursor-pointer items-center gap-2 text-body text-ink-soft">
                         <input type="checkbox" x-model="onlyMissing" class="h-4 w-4 accent-copper" />
-                        {{ $graded ? __('Only students with no grade') : __('Only students with marks missing') }}
+                        {{ $graded ? __('Only students with no grade') : ($either ? __('Only students with nothing entered') : __('Only students with marks missing')) }}
                     </label>
                 </div>
 
                 {{-- The grid runs to the card's edges; phone rows are their own cards. --}}
-                <div class="overflow-x-auto md:-mx-6 md:border-t md:border-line">
+                <div class="u-sheet-wrap overflow-x-auto md:-mx-6">
                     {{-- The width is for columns; below 768px rows are cards and need none. --}}
-                    <table class="u-marks w-full border-collapse text-body md:min-w-[var(--grid-min)]" style="--grid-min: {{ 24 + $columns * 8 }}rem" data-stack data-pin="1">
+                    <table class="u-marks u-sheet w-full border-collapse text-body md:min-w-[var(--grid-min)]" style="--grid-min: {{ 24 + $columns * 8 }}rem" data-stack data-pin="1">
                         <thead>
                             <tr class="bg-surface-sunk text-left">
                                 <th class="t-overline px-4 py-3 align-bottom font-medium text-ink-muted md:pl-6">{{ __('Student') }}</th>
@@ -354,13 +425,19 @@
                                 @foreach ($entry as $part)
                                     <th id="mk-h{{ $part->id }}" class="px-3 py-3 align-bottom font-medium text-ink-muted">
                                         <span class="t-overline block">{{ $part->title }}</span>
-                                        <span class="t-num block text-sm">{{ __('out of :n', ['n' => $sheet['max'][$part->id]]) }}</span>
+                                        <span class="t-num block text-sm">{{ $single ? __('out of :n, or a grade', ['n' => $sheet['max'][$part->id]]) : __('out of :n', ['n' => $sheet['max'][$part->id]]) }}</span>
                                     </th>
                                 @endforeach
                                 @foreach ($carriedParts as $part)
+                                    @foreach ($typedTests[$part->id] ?? [] as $box)
+                                        <th id="mk-h{{ $box['key'] }}" class="px-3 py-3 align-bottom font-medium text-ink-muted">
+                                            <span class="t-overline block">{{ $box['exam']->name }}</span>
+                                            <span class="t-num block text-sm">{{ $box['entry'] === null ? __('out of :n · total', ['n' => $box['out_of']]) : __('out of :n', ['n' => $box['out_of']]) }}</span>
+                                        </th>
+                                    @endforeach
                                     <th class="px-3 py-3 align-bottom font-medium text-ink-muted">
                                         <span class="t-overline block">{{ $part->title }}</span>
-                                        <span class="t-num block text-sm">{{ __('out of :n · auto', ['n' => $sheet['max'][$part->id]]) }}</span>
+                                        <span class="t-num block text-sm whitespace-nowrap">{{ isset($typedTests[$part->id]) ? $partHint($part) : __('out of :n · auto', ['n' => $sheet['max'][$part->id]]) }}</span>
                                     </th>
                                 @endforeach
                                 @if ($graded)
@@ -372,8 +449,8 @@
                                     </th>
                                     @if ($showsGrade)
                                         <th class="px-3 py-3 align-bottom font-medium text-ink-muted md:pr-6">
-                                            <span class="t-overline block">{{ __('Grade') }}</span>
-                                            <span class="block text-sm">{{ __('from the total') }}</span>
+                                            <span @if ($either) id="mk-hge" @endif class="t-overline block">{{ __('Grade') }}</span>
+                                            <span class="block text-sm">{{ $single ? __('typed, or from the marks') : ($either ? ($percent ? __('from the total, or type one') : __('or type one instead of marks')) : __('from the total')) }}</span>
                                         </th>
                                     @endif
                                 @endif
@@ -398,7 +475,7 @@
                                     @foreach ($entry as $part)
                                         <td class="px-3 py-2">
                                             <span class="flex items-center gap-2">
-                                                <input type="text" inputmode="decimal" maxlength="6" x-model="fill[{{ $part->id }}]"
+                                                <input type="text" @unless ($single) inputmode="decimal" @endunless maxlength="{{ $single ? 10 : 6 }}" x-model="fill[{{ $part->id }}]"
                                                     x-on:keydown.enter.prevent="fillEmpty({{ $part->id }})"
                                                     aria-label="{{ __('Put this in every empty :part box', ['part' => $part->title]) }}"
                                                     class="u-input t-num w-16 py-1 text-center text-body" />
@@ -406,7 +483,26 @@
                                             </span>
                                         </td>
                                     @endforeach
-                                    <td colspan="{{ $carriedParts->count() + 1 + ($showsGrade && ! $graded ? 1 : 0) }}" class="px-3 py-2 text-sm text-ink-muted md:pr-6">{{ $graded ? __('Handy when most of the class has the same grade') : __('Handy for notebook or oral marks') }}</td>
+                                    @foreach ($carriedParts as $part)
+                                        @foreach ($typedTests[$part->id] ?? [] as $box)
+                                            <td class="px-3 py-2">
+                                                @if ($box['entry'] !== null)
+                                                    <span class="flex items-center gap-2">
+                                                        <input type="text" inputmode="decimal" maxlength="6" x-model="fill['{{ $box['key'] }}']"
+                                                            x-on:keydown.enter.prevent="fillEmpty('{{ $box['key'] }}')"
+                                                            aria-label="{{ __('Put this in every empty :part box', ['part' => $box['exam']->name]) }}"
+                                                            class="u-input t-num w-16 py-1 text-center text-body" />
+                                                        <button type="button" x-on:click="fillEmpty('{{ $box['key'] }}')" class="t-label text-copper-text hover:text-copper">{{ __('Fill') }}</button>
+                                                    </span>
+                                                @endif
+                                            </td>
+                                        @endforeach
+                                        {{-- The last part's own column joins the hint beside it. --}}
+                                        @unless ($loop->last)
+                                            <td></td>
+                                        @endunless
+                                    @endforeach
+                                    <td colspan="{{ ($carriedParts->isNotEmpty() ? 1 : 0) + 1 + ($showsGrade && ! $graded ? 1 : 0) }}" class="px-3 py-2 text-sm text-ink-muted md:pr-6">{{ $graded ? __('Handy when most of the class has the same grade') : __('Handy for notebook or oral marks') }}</td>
                                 </tr>
                             @endunless
                         </thead>
@@ -424,7 +520,7 @@
                                         <span class="m-who">
                                             <span class="m-roll t-num text-sm" x-text="s.roll"></span>
                                             <span>
-                                                <span :id="'mk-s' + s.id" class="m-name" x-text="s.name"></span>
+                                                <span class="flex min-w-0 items-center"><span :id="'mk-s' + s.id" class="m-name" x-text="s.name"></span><x-rte-badge :rte="true" class="ml-1 shrink-0" x-show="s.rte" x-cloak /></span>
                                                 <span x-show="s.missed" x-cloak class="t-overline mt-0.5 inline-block bg-warning-fill px-1.5 py-0.5 text-sm text-warning">{{ __('Absent in exam') }}</span>
                                                 <span class="block text-sm text-error" x-show="rowError(s.id)" x-text="rowError(s.id)" x-cloak role="alert"></span>
                                             </span>
@@ -446,7 +542,7 @@
 
                                     @foreach ($entry as $c => $part)
                                         <td data-label="{{ $labels[$part->id] }}">
-                                            <input inputmode="decimal" autocomplete="off" maxlength="6" :data-grid="r + '-{{ $c }}'"
+                                            <input @unless ($single) inputmode="decimal" @endunless autocomplete="off" maxlength="{{ $single ? 10 : 6 }}" :data-grid="r + '-{{ $c }}'"
                                                 x-model="values[s.id][{{ $part->id }}]" :class="cellClass(s.id, {{ $part->id }})"
                                                 :aria-labelledby="'mk-h{{ $part->id }} mk-s' + s.id"
                                                 class="u-input m-box t-num text-body-lg" @disabled($readOnly) />
@@ -454,7 +550,19 @@
                                     @endforeach
 
                                     @foreach ($carriedParts as $part)
-                                        <td class="t-num text-ink-soft" data-label="{{ $labels[$part->id] }}"><span x-text="carriedText(s.id, {{ $part->id }})"></span></td>
+                                        @foreach ($typedTests[$part->id] ?? [] as $box)
+                                            @if ($box['entry'] !== null)
+                                                <td data-label="{{ $labels[$box['key']] }}">
+                                                    <input inputmode="decimal" autocomplete="off" maxlength="6" :data-grid="r + '-{{ array_search($box['key'], $cols, true) }}'"
+                                                        x-model="values[s.id]['{{ $box['key'] }}']" :class="cellClass(s.id, '{{ $box['key'] }}')"
+                                                        :aria-labelledby="'mk-h{{ $box['key'] }} mk-s' + s.id"
+                                                        class="u-input m-box t-num text-body-lg" @disabled($readOnly) />
+                                                </td>
+                                            @else
+                                                <td class="t-num text-ink-soft" data-label="{{ $labels[$box['key']] }}"><span x-text="shownText(s.id, '{{ $box['key'] }}')"></span></td>
+                                            @endif
+                                        @endforeach
+                                        <td class="t-num {{ isset($typedTests[$part->id]) ? 'font-medium text-ink' : 'text-ink-soft' }}" data-label="{{ $labels[$part->id] }}"><span x-text="carriedText(s.id, {{ $part->id }})"></span></td>
                                     @endforeach
 
                                     @unless ($graded)
@@ -463,7 +571,22 @@
                                             <span class="block text-sm text-error" x-show="below(s.id)" x-cloak>{{ __('below pass') }}</span>
                                             <span class="block text-sm text-ink-muted" x-show="isAbsent(s.id)" x-cloak>{{ __('absent') }}</span>
                                         </td>
-                                        @if ($showsGrade)
+                                        @if ($single)
+                                            {{-- The grade typed in the box, or the one the marks reach. --}}
+                                            <td data-label="{{ __('Grade') }}">
+                                                <span class="text-lead font-medium" :class="below(s.id) ? 'text-error' : 'text-ink'" x-text="gradeText(s.id)"></span>
+                                                <span class="block text-sm text-ink-muted" x-show="eitherNote(s.id)" x-text="eitherNote(s.id)" x-cloak></span>
+                                            </td>
+                                        @elseif ($either)
+                                            {{-- Typed, as every box: a grade of the scale, a percentage, or AB. --}}
+                                            <td data-label="{{ __('Grade') }}">
+                                                <input autocomplete="off" maxlength="10" :data-grid="r + '-{{ count($markCols) }}'"
+                                                    x-model="values[s.id]['grade']" :class="cellClass(s.id, 'grade')"
+                                                    :aria-labelledby="'mk-hge mk-s' + s.id"
+                                                    class="u-input m-box text-body-lg font-medium" @disabled($readOnly) />
+                                                <span class="block px-2 text-sm text-ink-muted" x-show="eitherNote(s.id)" x-text="eitherNote(s.id)" x-cloak></span>
+                                            </td>
+                                        @elseif ($showsGrade)
                                             <td data-label="{{ __('Grade') }}">
                                                 <span class="text-lead font-medium text-ink" x-text="gradeText(s.id)"></span>
                                                 <span class="block text-sm text-ink-muted" x-text="remarkText(s.id)"></span>
@@ -536,7 +659,7 @@
                         @if ($next)
                             <x-button size="sm" variant="ghost"
                                 x-on:click="leave(() => $wire.open({{ $next['class']->id }}, {{ $next['section']?->id ?? 0 }}, {{ $next['subject']->id }}))">
-                                {{ __('Next: :subject · :class', ['subject' => $next['subject']->name, 'class' => $next['class']->code.($next['section'] ? ' '.$next['section']->name : '')]) }} ›
+                                {{ __('Next: :subject · :class', ['subject' => $next['subject']->fullLabel(), 'class' => $next['class']->code.($next['section'] ? ' '.$next['section']->name : '')]) }} ›
                             </x-button>
                         @endif
                     </div>

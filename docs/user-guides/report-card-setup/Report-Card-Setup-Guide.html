@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Report Card Setup Guide - Half Yearly 2026-27</title>
+<style>
+  @page { size: A4; margin: 14mm 13mm 16mm 13mm; }
+  :root { --copper: #a35f00; --ink: #1f1a14; --soft: #5a5248; --line: #d9cfc0; --tint: #f6efe3; --tip: #eef5ea; --tipline: #4f7a3a; --warn: #fbf1e1; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Arial, sans-serif; color: var(--ink); font-size: 10.6pt; line-height: 1.5; margin: 0; background: #fff; }
+  h1 { font-size: 24pt; margin: 0 0 4mm; line-height: 1.15; }
+  h2 { font-size: 16pt; margin: 0 0 3mm; padding-bottom: 1.5mm; border-bottom: 2px solid var(--copper); color: var(--ink); }
+  h3 { font-size: 12.5pt; margin: 6mm 0 2mm; color: var(--copper); }
+  h4 { font-size: 11pt; margin: 4mm 0 1.5mm; }
+  p { margin: 0 0 2.5mm; }
+  section.chapter { page-break-before: always; }
+  .cover { height: 250mm; display: flex; flex-direction: column; justify-content: center; }
+  .cover .kicker { font-family: Consolas, monospace; letter-spacing: .12em; text-transform: uppercase; color: var(--copper); font-size: 10pt; margin-bottom: 4mm; }
+  .cover .sub { font-size: 13pt; color: var(--soft); max-width: 150mm; }
+  .cover .meta { margin-top: 12mm; font-size: 10pt; color: var(--soft); border-top: 1px solid var(--line); padding-top: 4mm; }
+  ol.steps { padding-left: 6mm; margin: 2mm 0 3mm; }
+  ol.steps > li { margin-bottom: 1.6mm; }
+  ul { padding-left: 6mm; margin: 1mm 0 3mm; }
+  b, strong { font-weight: 650; }
+  .ui { font-weight: 650; }
+  table { border-collapse: collapse; width: 100%; margin: 2mm 0 4mm; font-size: 9.8pt; page-break-inside: avoid; }
+  th { background: var(--copper); color: #fff; text-align: left; padding: 1.6mm 2mm; font-weight: 600; }
+  td { border-bottom: 1px solid var(--line); padding: 1.5mm 2mm; vertical-align: top; }
+  tr:nth-child(even) td { background: #fbf8f3; }
+  figure { margin: 3mm 0 5mm; page-break-inside: avoid; }
+  figure img { width: 100%; border: 1px solid var(--line); display: block; }
+  figure.half img { width: 78%; margin: 0 auto; }
+  figcaption { font-size: 9pt; color: var(--soft); margin-top: 1.2mm; }
+  figcaption b { color: var(--ink); }
+  .tip, .note, .warn { border-left: 4px solid var(--tipline); background: var(--tip); padding: 2.5mm 3.5mm; margin: 3mm 0 4mm; page-break-inside: avoid; }
+  .tip::before { content: "Tip  "; font-weight: 700; color: var(--tipline); }
+  .note { border-left-color: var(--copper); background: var(--tint); }
+  .note::before { content: "Good to know  "; font-weight: 700; color: var(--copper); }
+  .warn { border-left-color: #b3261e; background: #fbeceb; }
+  .warn::before { content: "Careful  "; font-weight: 700; color: #b3261e; }
+  .path { font-family: Consolas, monospace; background: var(--tint); padding: 0 1.5mm; font-size: 9.8pt; }
+  .toc li { margin-bottom: 1mm; }
+  .check li { list-style: none; margin-bottom: 1.4mm; }
+  .check li::before { content: "\2610  "; font-size: 12pt; }
+  .keep { page-break-inside: avoid; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <div class="kicker">School ERP · User guide</div>
+  <h1>Report Card Setup Guide<br>Half Yearly 2026-27</h1>
+  <p class="sub">How to set up subjects, exams and marks in the ERP, class by class, so that every Half Yearly report card from Nursery to Class XII prints the right way.</p>
+  <div class="meta">
+    For: the exam in-charge and office staff who set up the ERP.<br>
+    Covers: Nursery, LKG, HKG · Classes I–II · III–V · VI–VIII · IX–X · XI–XII (Humanities, Bio, Maths, Commerce).<br>
+    The screenshots come from a practice school with made-up students. Your school's name and students will be different.
+  </div>
+</div>
+
+<section class="chapter">
+  <h2>Contents</h2>
+  <ol class="toc">
+    <li>What you will set up</li>
+    <li>Before you start: Lists and Grade scales</li>
+    <li>Subjects, class by class</li>
+    <li>Exams and their marks, class by class</li>
+    <li>Marks register: entering marks</li>
+    <li>Report rules</li>
+    <li>Printing the report card</li>
+    <li>Quick checklist</li>
+  </ol>
+
+  <h3>How to read this guide</h3>
+  <ul>
+    <li>Do the chapters <b>in order</b>. Each one needs the one before it.</li>
+    <li>Words in <b>bold</b> are the exact words you will see on the screen: a menu, a button or a box.</li>
+    <li>A path like <span class="path">Academics → Subjects</span> means: open <b>Academics</b> in the left menu, then click <b>Subjects</b>.</li>
+    <li>Most screens save as soon as you click <b>Save</b>. A green box at the bottom right says <b>Saved</b>.</li>
+  </ul>
+
+  <h2 style="margin-top:8mm">1. What you will set up</h2>
+  <p>Your school has 20 report cards for the Half Yearly. They come in 4 types. Each type has its own subjects, exams and marks.</p>
+  <table>
+    <tr><th style="width:12%">Card type</th><th style="width:24%">Classes</th><th>What the card shows</th></tr>
+    <tr><td><b>A</b></td><td>Nursery, LKG, HKG</td><td>Periodic Test I and Half Yearly side by side. English, Hindi, Mathematics (and EVS in HKG) each have a <b>Written</b> line and an <b>Oral</b> line. General Knowledge has marks. Totals, percentages and a grade. Co-scholastic: Value Education, Art &amp; Craft, Sports (grades A–C).</td></tr>
+    <tr><td><b>B</b></td><td>Classes I to VIII</td><td>Subject | Periodic Test I (30) | Half Yearly (70) | Marks Obtained (100) | Grade. Grand total and overall grade. Co-scholastic (A–C): Art &amp; Craft, Health and Physical Education, Value Education, GK.</td></tr>
+    <tr><td><b>C</b></td><td>Classes IX and X</td><td>Like card B, but no Computer Science. Co-scholastic grades are on a 5-point scale (A–E): Art &amp; Craft, Health and Physical Education. Grade E for marks means "Failed".</td></tr>
+    <tr><td><b>D</b></td><td>Classes XI and XII (Humanities, Bio, Maths, Commerce)</td><td>Unit Test I (out of 30, shown again out of 20), Half Yearly Theory and Practical, and Term I (out of 50). Total and percentage. No grade for marks. Co-scholastic: Work Education, Games, Health and Fitness, SEWA.</td></tr>
+  </table>
+
+  <h3>The order of work</h3>
+  <ol class="steps">
+    <li><b>Lists</b>: the names of the exam parts (Written, Oral, Periodic Test I and so on).</li>
+    <li><b>Grade scales</b>: the grades for marks and for co-scholastic subjects.</li>
+    <li><b>Subjects</b>: every subject, and the classes that study it.</li>
+    <li><b>Exams</b>: four exams, each in three steps: name, marks distribution, subjects.</li>
+    <li><b>Marks register</b>: the teachers or the office type the marks.</li>
+    <li><b>Report rules</b>, <b>Report layouts</b> and <b>Report cards</b>: how the card works out numbers, how it looks, and printing.</li>
+  </ol>
+</section>
+
+<!-- ============================================================ 2 -->
+<section class="chapter">
+  <h2>2. Before you start: Lists and Grade scales</h2>
+
+  <h3>2.1 Marks distribution types (Settings → Lists)</h3>
+  <p>Every exam is split into <b>parts</b>, for example Written 50 + Oral 20. Each part takes its name from a list called <b>Marks distribution types</b>. <b>The name you give here is the name printed on the report card</b>, so type it the way you want it on the card.</p>
+  <p>Each type also says how it is <b>Counted as</b>:</p>
+  <ul>
+    <li><b>Exam paper</b>: the main written paper. A class can have only one exam paper in an exam.</li>
+    <li><b>Practical</b>: a practical exam.</li>
+    <li><b>Class work</b>: marks given by the teacher, like an oral test.</li>
+    <li><b>From earlier tests</b>: marks are not typed. The ERP brings them in from an exam held before (for example, the Periodic Test I marks inside the Half Yearly).</li>
+  </ul>
+  <p>Make these types:</p>
+  <table>
+    <tr><th>Name</th><th>Counted as</th><th>Used in</th></tr>
+    <tr><td>Written</td><td>Exam paper</td><td>Nursery–HKG (both exams); Periodic Test I for Classes I–X</td></tr>
+    <tr><td>Oral</td><td>Class work</td><td>Nursery–HKG (both exams)</td></tr>
+    <tr><td>Half Yearly</td><td>Exam paper</td><td>Half Yearly paper of 70 marks, Classes I–X</td></tr>
+    <tr><td>Periodic Test I</td><td>From earlier tests</td><td>Half Yearly, Classes I–X: the 30 marks brought in from Periodic Test I</td></tr>
+    <tr><td>Unit Test I</td><td>Exam paper</td><td>Unit Test I, Classes XI–XII</td></tr>
+    <tr><td>From Unit Test I</td><td>From earlier tests</td><td>Term I (50), Classes XI–XII: 20 marks</td></tr>
+    <tr><td>From Half Yearly</td><td>From earlier tests</td><td>Term I (50), Classes XI–XII: 30 marks</td></tr>
+    <tr><td>Theory, Practical</td><td>Exam paper, Practical</td><td>Already in the list. Half Yearly, Classes XI–XII</td></tr>
+  </table>
+
+  <ol class="steps">
+    <li>Open <span class="path">Settings → Lists</span> (the page is called <b>Master lists</b>).</li>
+    <li>In the <b>List</b> box, choose <b>Exams · Marks distribution types</b>.</li>
+    <li>Click <b>Add value</b>. A form opens on the right.</li>
+    <li>Type the <b>Name</b>, for example <b>Oral</b>, and a short <b>Code</b> in capital letters with no spaces, for example <b>ORAL_MARKS</b>.</li>
+    <li>Under <b>Counted as</b>, pick the right choice from the table above.</li>
+    <li>Click <b>Add value</b>. The new type shows in the list.</li>
+    <li>Do the same for every type in the table.</li>
+  </ol>
+  <figure><img src="shots/02-lists-mark-types.png"><figcaption><b>Master lists</b> with the list <b>Exams · Marks distribution types</b> chosen. Each value shows what it is <b>Counted as</b>.</figcaption></figure>
+  <figure><img src="shots/02-lists-add-oral.png"><figcaption>The type <b>Oral</b>, <b>Counted as Class work</b>.</figcaption></figure>
+  <figure><img src="shots/02-lists-edit-pt-carried.png"><figcaption>The type <b>Periodic Test I</b> is <b>Counted as From earlier tests</b>. Its marks will be brought in from the Periodic Test I exam.</figcaption></figure>
+  <figure><img src="shots/02-lists-add-from-hy.png"><figcaption><b>From Half Yearly</b>, also <b>From earlier tests</b>. It is used only in Term I (50) for Classes XI–XII.</figcaption></figure>
+  <div class="tip">A type that is already used can be renamed later. The new name then shows everywhere, including on the card.</div>
+
+  <h3>2.2 Grade scales (Examination → Grade scales)</h3>
+  <p>A grade scale turns marks into grades, or lists the grades a teacher can give. Make four scales:</p>
+  <table>
+    <tr><th>Scale</th><th>Kind</th><th>Subject category</th><th>Classes</th><th>Grades</th></tr>
+    <tr><td>CBSE 8-point (Nursery to VIII)</td><td>Marks → grade</td><td>Scholastic</td><td>Nursery – VIII</td><td>A1 91+, A2 81+, B1 71+, B2 61+, C1 51+, C2 41+, D 33+, E below 33 "Needs improvement"</td></tr>
+    <tr><td>CBSE 8-point (IX and X)</td><td>Marks → grade</td><td>Scholastic</td><td>IX, X</td><td>The same, but E is "Failed"</td></tr>
+    <tr><td>Co-scholastic 3-point</td><td>Graded directly</td><td>Co-scholastic</td><td>Nursery – VIII, and XI, XII</td><td>A Outstanding, B Very Good, C Fair</td></tr>
+    <tr><td>Co-scholastic 5-point</td><td>Graded directly</td><td>Co-scholastic</td><td>IX, X</td><td>A Outstanding, B Very Good, C Good, D Satisfactory, E Scope for Improvement</td></tr>
+  </table>
+  <div class="note">Classes XI and XII also need a co-scholastic scale. Without one, the grades for Work Education, Games, Health and Fitness and SEWA cannot be typed. In this guide they use the <b>Co-scholastic 3-point</b> scale (A, B, C). If your school uses other grades for XI–XII, make a separate scale for those two classes.</div>
+  <ol class="steps">
+    <li>Open <span class="path">Examination → Grade scales</span> and click <b>Add scale</b>.</li>
+    <li>Under <b>Start from a template</b>, pick <b>CBSE · Scholastic · eight-point</b> (for the two marks scales), <b>CBSE · Co-scholastic · three-point</b> or <b>CBSE · Co-scholastic · five-point</b>. Click <b>Add from this template</b>.</li>
+    <li>The scale opens. Type its <b>Name</b>, for example <b>CBSE 8-point (IX and X)</b>.</li>
+    <li>Under <b>Subject categories</b>, tick <b>Scholastic</b> (marks scales) or <b>Co-scholastic</b> (grade scales). Under <b>Classes</b>, tick its classes. Click <b>Save scale</b>.</li>
+    <li>In the grades table, check each <b>Grade</b>, <b>From %</b> and <b>Remark</b>, and change them to match the table above (for example, the remark of E). Keep <b>Not passed</b> ticked on E for the marks scales. Click <b>Save grades</b>.</li>
+    <li>Click <b>Close</b>, and repeat for all four scales.</li>
+  </ol>
+  <figure><img src="shots/02-grades-add.png"><figcaption><b>Add a grade scale</b>: start from a template.</figcaption></figure>
+  <figure><img src="shots/02-grades-edit.png"><figcaption>The scale <b>CBSE 8-point (IX and X)</b>: its grades on the left; on the right its name, <b>Scholastic</b> and <b>Class IX</b>, <b>Class X</b> ticked. E has the remark "Failed".</figcaption></figure>
+  <figure><img src="shots/02-grades-list.png"><figcaption>The two CBSE 8-point scales. The box under each name shows where the scale is used.</figcaption></figure>
+  <figure><img src="shots/02-grades-co.png"><figcaption>The co-scholastic scales: 3-point and 5-point.</figcaption></figure>
+  <div class="tip">When two scales could fit a subject, the ERP uses the most exact one: the scale that names both the category and the class.</div>
+</section>
+
+<!-- ============================================================ 3 -->
+<section class="chapter">
+  <h2>3. Subjects, class by class</h2>
+  <p>Each subject is made <b>once</b>. Then you tick the classes that study it. The subject's name is printed on the card exactly as you type it.</p>
+
+  <h3>3.1 Which subject goes on which class</h3>
+  <table>
+    <tr><th>Subject</th><th>Classes</th><th>Subject category</th><th>Result as</th></tr>
+    <tr><td>English</td><td>Nursery – XII</td><td>Scholastic</td><td>Marks (Examined as: Theory and practical)</td></tr>
+    <tr><td>Hindi</td><td>Nursery – X</td><td>Scholastic</td><td>Marks</td></tr>
+    <tr><td>Mathematics</td><td>Nursery – X, and XI–XII (Maths stream)</td><td>Scholastic</td><td>Marks (Examined as: Theory and practical)</td></tr>
+    <tr><td>Environmental Studies (EVS)</td><td>HKG, I, II</td><td>Scholastic</td><td>Marks</td></tr>
+    <tr><td>General Knowledge</td><td>Nursery, LKG, HKG</td><td>Scholastic</td><td>Marks</td></tr>
+    <tr><td>Science, Social Science</td><td>III – X</td><td>Scholastic</td><td>Marks</td></tr>
+    <tr><td>Computer Science</td><td>I – VIII</td><td>Scholastic</td><td>Marks</td></tr>
+    <tr><td>Sanskrit</td><td>VI – VIII</td><td>Scholastic</td><td>Marks</td></tr>
+    <tr><td>Value Education</td><td>Nursery – VIII</td><td>Co-scholastic</td><td>Grade</td></tr>
+    <tr><td>Art &amp; Craft</td><td>Nursery – X</td><td>Co-scholastic</td><td>Grade</td></tr>
+    <tr><td>Sports</td><td>Nursery, LKG, HKG</td><td>Co-scholastic</td><td>Grade</td></tr>
+    <tr><td>Health and Physical Education</td><td>I – X</td><td>Co-scholastic</td><td>Grade</td></tr>
+    <tr><td>GK</td><td>I – VIII</td><td>Co-scholastic</td><td>Grade</td></tr>
+    <tr><td>Physical Education</td><td>XI, XII (everyone)</td><td>Scholastic</td><td>Marks (Theory and practical)</td></tr>
+    <tr><td>History, Political Science, Geography, Economics, Biology, Physics, Chemistry, Accountancy, Business Studies</td><td>XI, XII (chosen by stream)</td><td>Scholastic</td><td>Marks (Theory and practical), tick <b>Elective</b></td></tr>
+    <tr><td>Work Education, Games, Health and Fitness, SEWA</td><td>XI, XII</td><td>Co-scholastic</td><td>Grade</td></tr>
+  </table>
+
+  <div class="note"><b>English and Mathematics are one subject each</b>, used from Nursery to XII. Set their <b>Examined as</b> to <b>Theory and practical</b>. Then Classes XI–XII can have theory and practical marks. The lower classes are not affected: what each class is marked out of is set with each exam (Chapter 4), not here.</div>
+  <div class="note"><b>Why two GK subjects?</b> In Nursery–HKG, General Knowledge gets <b>marks</b> (20 and 50). In Classes I–VIII, GK gets only a <b>grade</b> (A/B/C). One subject can be either marks or a grade, not both. So make two subjects: <b>General Knowledge</b> (Marks) for pre-primary, and <b>GK</b> (Grade) for I–VIII.</div>
+
+  <h3>3.2 Add a subject that has marks</h3>
+  <p>Example: <b>Computer Science</b> for Classes I–VIII.</p>
+  <ol class="steps">
+    <li>Open <span class="path">Academics → Subjects</span>.</li>
+    <li>Click <b>Add subject</b>. A panel (drawer) opens from the right.</li>
+    <li>Under <b>The subject</b>: for <b>Whose subject</b> keep <b>Prescribed by CBSE</b>. Type the <b>Name</b> (Computer Science) and a <b>Code</b> (CS).</li>
+    <li>Under <b>How it is examined</b>: <b>Examined as</b> = <b>Theory only</b>, <b>Subject category</b> = <b>Scholastic</b>, <b>Result as</b> = <b>Marks</b>.</li>
+    <li>Under <b>Choices</b>, keep <b>Decides pass or fail</b> and <b>Active</b> ticked.</li>
+    <li>Click <b>Add subject</b> at the bottom.</li>
+  </ol>
+  <figure><img src="shots/03-subjects-list.png"><figcaption>The <b>Subjects</b> page. <b>Add subject</b> is at the top right.</figcaption></figure>
+  <figure><img src="shots/03-subject-add-cs.png"><figcaption>The <b>Add subject</b> drawer: <b>The subject</b> part, filled for Computer Science.</figcaption></figure>
+  <figure><img src="shots/03-subject-add-cs-2.png"><figcaption>Lower in the same drawer: <b>How it is examined</b> and <b>Choices</b>.</figcaption></figure>
+
+  <h3>3.3 Tick the classes that study it</h3>
+  <ol class="steps">
+    <li>In the subject's row, click the button in the <b>Classes</b> column (it shows how many classes the subject is on).</li>
+    <li>The panel <b>Classes that run</b> opens. Tick each class. Each tick saves by itself.</li>
+    <li>Close the panel with the cross at the top right.</li>
+  </ol>
+  <figure><img src="shots/03-subject-cs-classes.png"><figcaption>Computer Science ticked for Class I to Class VIII.</figcaption></figure>
+
+  <h3>3.4 Add a co-scholastic (grade) subject</h3>
+  <p>Example: <b>Value Education</b> for Nursery–VIII.</p>
+  <ol class="steps">
+    <li>Click <b>Add subject</b>. For <b>Whose subject</b> choose <b>School's own</b>.</li>
+    <li>Name: <b>Value Education</b>. Code: <b>VE</b>.</li>
+    <li><b>Subject category</b> = <b>Co-scholastic</b>. <b>Result as</b> changes to <b>Grade</b> by itself.</li>
+    <li>Under <b>Choices</b>, <b>untick Decides pass or fail</b>. A grade subject should never fail a student.</li>
+    <li>Click <b>Add subject</b>, then tick its classes as in 3.3.</li>
+  </ol>
+  <figure><img src="shots/03-subject-add-ve.png"><figcaption>Value Education: <b>School's own</b>.</figcaption></figure>
+  <figure><img src="shots/03-subject-add-ve-2.png"><figcaption><b>Subject category: Co-scholastic</b> and <b>Result as: Grade</b>. <b>Decides pass or fail</b> is not ticked.</figcaption></figure>
+
+  <h3>3.5 Add a theory and practical subject (Classes XI–XII)</h3>
+  <p>Example: <b>Physics</b>.</p>
+  <ol class="steps">
+    <li>Click <b>Add subject</b>. Name: <b>Physics</b>. Code: <b>PHY</b>.</li>
+    <li><b>Examined as</b> = <b>Theory and practical</b>. <b>Subject category</b> = <b>Scholastic</b>. <b>Result as</b> = <b>Marks</b>.</li>
+    <li>Under <b>Choices</b>, tick <b>Elective</b> (the student chooses it).</li>
+    <li>Click <b>Add subject</b> and tick <b>Class XI</b> and <b>Class XII</b>.</li>
+  </ol>
+  <figure><img src="shots/03-subject-add-physics-2.png"><figcaption>Physics: <b>Theory and practical</b>, <b>Scholastic</b>, <b>Marks</b>, and <b>Elective</b> ticked.</figcaption></figure>
+  <figure><img src="shots/03-subject-physics-classes.png"><figcaption>Physics is on Class XI and Class XII.</figcaption></figure>
+
+  <h3>3.6 Streams in XI–XII: Optional subjects</h3>
+  <p>In the ERP a subject belongs to a <b>class</b>, not to a stream. The streams are the <b>sections</b> of Class XI and XII: <b>Humanities</b>, <b>Bio</b>, <b>Maths</b> and <b>Commerce</b>. Each student then chooses their electives.</p>
+  <table>
+    <tr><th>Section</th><th>Class XI</th><th>Class XII</th></tr>
+    <tr><td>Humanities</td><td>History, Political Science, Geography</td><td>Political Science, Economics, Geography</td></tr>
+    <tr><td>Bio</td><td>Biology, Physics, Chemistry</td><td>Biology, Physics, Chemistry</td></tr>
+    <tr><td>Maths</td><td>Mathematics, Physics, Chemistry</td><td>Mathematics, Physics, Chemistry</td></tr>
+    <tr><td>Commerce</td><td>Economics, Accountancy, Business Studies</td><td>Economics, Accountancy, Business Studies</td></tr>
+  </table>
+  <p>English, Physical Education and the four co-scholastic subjects are for everyone, so they are <b>not</b> optional.</p>
+  <ol class="steps">
+    <li>Make sure Class XI and XII have the sections Humanities, Bio, Maths and Commerce (<span class="path">Academics → Sections</span>).</li>
+    <li>Open <span class="path">Academics → Optional subjects</span>. Pick <b>Class XI</b>.</li>
+    <li>Open the set-up (<b>Choices in this class</b>) and tick the ten elective subjects (Mathematics, History, Political Science, Geography, Economics, Biology, Physics, Chemistry, Accountancy, Business Studies). Leave the group empty.</li>
+    <li>Pick a <b>Section</b>, for example <b>Bio</b>. In <b>Who chose what</b>, click <b>Give the rest</b> beside each subject of that stream (Biology, Physics, Chemistry). Every student of the section who has not chosen yet gets it.</li>
+    <li>Change single students by ticking or unticking in their row.</li>
+    <li>Do the same for every section of Class XI, then for Class XII.</li>
+  </ol>
+  <figure><img src="shots/03-optional-setup-xi-2.png"><figcaption>The set-up for Class XI: the ten electives are ticked as <b>Chosen by the student</b>. English and Physical Education stay <b>Taken by everybody</b>.</figcaption></figure>
+  <figure><img src="shots/03-optional-who-chose-bio.png"><figcaption><b>Who chose what</b> for Class XI, section Bio: each student has Biology, Physics and Chemistry.</figcaption></figure>
+  <div class="tip">The marks register and the report card show a student only the subjects they chose.</div>
+</section>
+
+<!-- ============================================================ 4 -->
+<section class="chapter">
+  <h2>4. Exams and their marks, class by class</h2>
+  <p>You need four exams. Each exam is set up in <b>three steps</b>, shown at the top of the screen: <b>Exam name</b> (the name and the classes), <b>Exam setup</b> (the marks distribution of each class) and <b>Exam subjects</b> (which subjects, in which order).</p>
+  <table>
+    <tr><th>Exam</th><th>Classes</th><th>Marks distribution (Exam setup)</th></tr>
+    <tr><td rowspan="3"><b>Periodic Test I</b></td><td>Nursery, LKG, HKG</td><td>Written 20 + Oral 10 = 30. General Knowledge gets its own: Written 20 only.</td></tr>
+    <tr><td>I – X</td><td>Written 30 (the exam paper).</td></tr>
+    <tr><td colspan="2" style="color:var(--soft)">Make this exam first: the Half Yearly takes marks from it.</td></tr>
+    <tr><td><b>Unit Test I</b></td><td>XI, XII</td><td>Unit Test I 30.</td></tr>
+    <tr><td rowspan="3"><b>Half Yearly</b></td><td>Nursery, LKG, HKG</td><td>Written 50 + Oral 20 = 70. General Knowledge gets its own: Written 50 only.</td></tr>
+    <tr><td>I – X</td><td>Part 1: <b>Periodic Test I</b> 30, from earlier tests, taken from the exam Periodic Test I. Part 2: <b>Half Yearly</b> 70. Total 100.</td></tr>
+    <tr><td>XI, XII</td><td>Theory 80 + Practical 20. Geography, Physical Education, Biology, Physics and Chemistry get their own: Theory 70 + Practical 30.</td></tr>
+    <tr><td><b>Term I (50)</b></td><td>XI, XII</td><td><b>From Unit Test I</b> 20 + <b>From Half Yearly</b> 30, both from earlier tests. No marks are typed for this exam.</td></tr>
+  </table>
+  <div class="note">On the card for Classes I–X, the columns read <b>Periodic Test I (30)</b> and <b>Half Yearly (70)</b>. These are the names of the two parts, which is why the types in Chapter 2 have exactly these names.</div>
+
+  <h3>4.1 Step 1: Exam name</h3>
+  <ol class="steps">
+    <li>Open <span class="path">Examination → Exams</span> and click <b>Add exam</b>.</li>
+    <li>Type the <b>Name</b>, for example <b>Half Yearly</b>. The <b>Short code</b> is made for you.</li>
+    <li>Under <b>Classes that sit it</b>, tick the classes. <b>All</b> ticks every class.</li>
+    <li>Click <b>Save and continue</b>. You go to step 2.</li>
+  </ol>
+  <figure><img src="shots/04-exam-add-hy.png"><figcaption><b>Add an exam</b>: Half Yearly, for every class from Nursery to XII.</figcaption></figure>
+  <p>Make the four exams in this order: <b>Periodic Test I</b> (Nursery–X), <b>Unit Test I</b> (XI, XII), <b>Half Yearly</b> (Nursery–XII), <b>Term I (50)</b> (XI, XII).</p>
+
+  <h3>4.2 Step 2: Exam setup (Marks distribution)</h3>
+  <p>On this screen the form is on the left and the list of classes is on the right. You set several classes at once when they are marked the same way.</p>
+  <ol class="steps">
+    <li>At the top, pick the <b>Exam</b>.</li>
+    <li>Under <b>Classes</b>, tick the classes for this split. <b>Not set</b> ticks only the classes that have nothing yet.</li>
+    <li>For each part, pick the <b>Type</b> and type its <b>Marks</b>. Click <b>+ Add a part</b> for another row.</li>
+    <li>You may type the <b>Exam marks</b> (the total). The parts must add up to it.</li>
+    <li>Click <b>Save marks</b>. The classes show in the <b>Marks distribution list</b> on the right with <b>Set</b>.</li>
+  </ol>
+
+  <h4>Nursery, LKG, HKG: Written and Oral</h4>
+  <p>Periodic Test I: <b>Written 20</b> + <b>Oral 10</b>. Half Yearly: <b>Written 50</b> + <b>Oral 20</b>.</p>
+  <figure><img src="shots/04-dist-hy-preprimary.png"><figcaption>Half Yearly for Nursery: Written 50 + Oral 20 = 70.</figcaption></figure>
+  <figure><img src="shots/04-dist-pt-preprimary.png"><figcaption>Periodic Test I for Nursery: Written 20 + Oral 10 = 30.</figcaption></figure>
+
+  <h4>Classes I to X: Periodic Test I brought into the Half Yearly</h4>
+  <ol class="steps">
+    <li>For <b>Periodic Test I</b>, tick Class I to Class X and add one part: <b>Written</b>, 30.</li>
+    <li>For <b>Half Yearly</b>, tick Class I to Class X.</li>
+    <li>Part 1: pick the type <b>Periodic Test I</b> and type 30. Because this type is <b>From earlier tests</b>, a box <b>Take the marks from</b> appears. Tick the exam <b>Periodic Test I</b>.</li>
+    <li>Part 2: pick <b>Half Yearly</b> and type 70. The total is 100.</li>
+    <li>Click <b>Save marks</b>.</li>
+  </ol>
+  <figure><img src="shots/04-dist-pt-1to10.png"><figcaption>Periodic Test I for Classes I–X: one part, Written 30.</figcaption></figure>
+  <figure><img src="shots/04-dist-hy-1to10.png"><figcaption>Half Yearly for Class I: <b>Periodic Test I</b> 30 with <b>Take the marks from: Periodic Test I</b>, then <b>Half Yearly</b> 70.</figcaption></figure>
+  <div class="tip">The test marks are scaled for you. A student with 24 out of 30 in Periodic Test I gets 24 here. If the test had been out of 40, 32/40 would become 24/30.</div>
+
+  <h4>Classes XI and XII: Unit Test I and Half Yearly</h4>
+  <p>Unit Test I: one part, <b>Unit Test I</b> 30. Half Yearly: <b>Theory</b> 80 + <b>Practical</b> 20.</p>
+  <figure><img src="shots/04-dist-ut.png"><figcaption>Unit Test I for Class XI: Unit Test I 30.</figcaption></figure>
+  <figure><img src="shots/04-dist-hy-senior.png"><figcaption>Half Yearly for Class XI: Theory 80 + Practical 20.</figcaption></figure>
+
+  <h4>Classes XI and XII: Term I (50)</h4>
+  <ol class="steps">
+    <li>Pick the exam <b>Term I (50)</b> and tick Class XI and Class XII.</li>
+    <li>Part 1: pick <b>From Unit Test I</b>, 20 marks. Under <b>Take the marks from</b>, tick <b>Unit Test I</b>.</li>
+    <li>Part 2: pick <b>From Half Yearly</b>, 30 marks. Tick <b>Half Yearly</b>.</li>
+    <li>Click <b>Save marks</b>. Nobody types marks for this exam: the ERP works them out. For example, 12/30 in Unit Test I becomes 8/20, and 65/100 in the Half Yearly becomes 19.5/30.</li>
+  </ol>
+  <figure><img src="shots/04-dist-term1.png"><figcaption>Term I (50): From Unit Test I 20 + From Half Yearly 30, each taken from its own exam.</figcaption></figure>
+  <figure><img src="shots/04-dist-hy-list.png"><figcaption>The <b>Marks distribution list</b> of the Half Yearly: every class is <b>Set</b>.</figcaption></figure>
+  <div class="tip">To give other classes the same split, use <b>Copy</b> in the list. For example, copy Class I to Classes II–VIII.</div>
+
+  <h3>4.3 Step 3: Exam subjects</h3>
+  <ol class="steps">
+    <li>Open <b>Exam subjects</b> (the button at the top, or step 3 of the exam).</li>
+    <li>Pick the <b>Exam</b> and the <b>Class</b>.</li>
+    <li>Tick the subjects that are in this exam. Type the order numbers: the card prints the subjects in this order.</li>
+    <li>For Periodic Test I, Unit Test I and Term I (50), tick only the marks subjects. Co-scholastic grades are given with the <b>Half Yearly</b>, so tick them there.</li>
+  </ol>
+  <figure><img src="shots/04-papers-hy-nursery.png"><figcaption>Exam subjects: Half Yearly, Nursery.</figcaption></figure>
+
+  <h4>Give it its own: a subject with a different split</h4>
+  <p>Some subjects are marked differently from the rest of the class:</p>
+  <ul>
+    <li>Nursery–HKG: <b>General Knowledge</b> has only a written test: 20 in Periodic Test I and 50 in the Half Yearly (Oral 0).</li>
+    <li>XI–XII Half Yearly: <b>Geography, Physical Education, Biology, Physics, Chemistry</b> are Theory 70 + Practical 30.</li>
+  </ul>
+  <ol class="steps">
+    <li>On <b>Exam subjects</b>, in the subject's row, click <b>Give it its own ›</b>.</li>
+    <li>A panel shows each part: what <b>The class</b> has, and a box for this subject. Type the subject's own marks. Type 0 to leave a part out.</li>
+    <li>Click <b>Save</b>.</li>
+  </ol>
+  <figure><img src="shots/04-papers-geo-own.png"><figcaption>Geography in Class XI: Theory 70 + Practical 30, while the class has 80 + 20.</figcaption></figure>
+  <figure><img src="shots/04-papers-gk-own.png"><figcaption>General Knowledge in Nursery: Written 50, Oral 0. Once marks are entered, the split is locked, as the note at the top says.</figcaption></figure>
+  <figure><img src="shots/04-exams-list.png"><figcaption>Back on <b>Exams</b>: all four exams are ready.</figcaption></figure>
+</section>
+
+<!-- ============================================================ 5 -->
+<section class="chapter">
+  <h2>5. Marks register: entering marks</h2>
+  <p>The <b>Marks register</b> shows one section and one part of an exam, with every subject in columns. Each box saves by itself when you leave it.</p>
+  <ol class="steps">
+    <li>Open <span class="path">Examination → Marks register</span>.</li>
+    <li>Under <b>Select criteria</b>, pick the <b>Exam</b>, <b>Class</b>, <b>Section</b> and <b>Marks of</b> (the part, for example Written or Oral).</li>
+    <li>Type the marks. <b>Enter</b> goes down a subject; <b>Tab</b> goes across.</li>
+    <li>For an absent student, type <b>A</b>. The box then shows <b>AB</b>.</li>
+    <li>The count at the bottom, for example <b>37/42 boxes filled</b>, tells you what is left.</li>
+  </ol>
+  <div class="tip">Enter the marks in this order: first Periodic Test I (Nursery–X) and Unit Test I (XI–XII), then the Half Yearly. Term I (50) needs nothing.</div>
+
+  <h3>5.1 Nursery, LKG, HKG</h3>
+  <p>Written and Oral are two separate parts, so they are on two pages. Pick <b>Marks of: Written</b>, fill it, then pick <b>Oral</b>.</p>
+  <figure><img src="shots/05-reg-nur-pt-written.png"><figcaption>Periodic Test I, Nursery A, <b>Written</b> out of 20.</figcaption></figure>
+  <figure><img src="shots/05-reg-nur-hy-oral.png"><figcaption>Half Yearly, Nursery A, <b>Oral</b> out of 20. General Knowledge has no Oral box: its own split has Oral 0.</figcaption></figure>
+
+  <h3>5.2 Classes I to X</h3>
+  <ol class="steps">
+    <li>Periodic Test I: pick <b>Marks of: Written</b> (out of 30) and type the marks.</li>
+    <li>Half Yearly: pick <b>Marks of: Half Yearly</b> (out of 70) and type the paper marks. You do <b>not</b> type the 30 marks of Periodic Test I: they come in by themselves.</li>
+    <li>Co-scholastic grades (A, B, C) are typed on the same Half Yearly page, in the grade columns at the right.</li>
+  </ol>
+  <figure><img src="shots/05-reg-v-pt.png"><figcaption>Periodic Test I, Class V A. Kiara Jain was absent in Hindi: <b>A</b> was typed and the box shows <b>AB</b>.</figcaption></figure>
+  <figure><img src="shots/05-reg-v-hy-carried.png"><figcaption>Half Yearly, Class V A, <b>Marks of: Periodic Test I</b>. The boxes show the marks already typed in the Periodic Test I exam, and the bold column is the mark brought into the Half Yearly. You do not need to type anything on this page. Kiara Jain was absent in the Hindi test, so she gets 0 (the rule in Chapter 6).</figcaption></figure>
+  <figure><img src="shots/05-reg-v-hy-70.png"><figcaption>Half Yearly, Class V A, <b>Marks of: Half Yearly</b>, out of 70.</figcaption></figure>
+  <figure><img src="shots/05-reg-v-hy-grades.png"><figcaption>The same page scrolled right: the co-scholastic grades.</figcaption></figure>
+  <figure><img src="shots/05-reg-ix-hy.png"><figcaption>Half Yearly, Class IX A. Co-scholastic grades here are on the 5-point scale (A–E).</figcaption></figure>
+
+  <h3>5.3 Classes XI and XII</h3>
+  <ol class="steps">
+    <li>Unit Test I: <b>Marks of: Unit Test I</b>, out of 30.</li>
+    <li>Half Yearly: <b>Marks of: Theory</b>, then <b>Marks of: Practical</b>. A subject with its own split shows its own "out of" in the column heading (70 or 30).</li>
+    <li>A student has boxes only for the subjects they chose.</li>
+    <li>Co-scholastic grades (Work Education, Games, Health and Fitness, SEWA) are typed on the Half Yearly Theory page.</li>
+  </ol>
+  <figure><img src="shots/05-reg-xi-ut.png"><figcaption>Unit Test I, Class XI, section Bio.</figcaption></figure>
+  <figure><img src="shots/05-reg-xi-hy-theory.png"><figcaption>Half Yearly Theory, Class XI Bio. Biology, Physics and Chemistry are out of 70; English is out of 80.</figcaption></figure>
+  <figure><img src="shots/05-reg-xi-hy-practical.png"><figcaption>Half Yearly Practical, Class XI Bio.</figcaption></figure>
+  <figure><img src="shots/05-reg-xi-term1.png"><figcaption>Term I (50), Class XI Bio, <b>Marks of: From Unit Test I</b>. The boxes show the Unit Test I marks (out of 30); the bold column is the mark out of 20. There is nothing to type. The register shows two decimals (14.67); the report card shows one decimal (14.7) because of the rule in Chapter 6.</figcaption></figure>
+  <div class="tip">The class teacher's remark is typed on <span class="path">Exam reports → Report notes</span>. Attendance days for the card are on <span class="path">Examination → Exam attendance</span>.</div>
+</section>
+
+<!-- ============================================================ 6 -->
+<section class="chapter">
+  <h2>6. Report rules</h2>
+  <p>Report rules decide how the ERP works out numbers on every report. Set them once.</p>
+  <ol class="steps">
+    <li>Open <span class="path">Exam reports → Report rules</span>.</li>
+    <li>Set the three rules below.</li>
+    <li>Click <b>Save rules</b>.</li>
+  </ol>
+  <table>
+    <tr><th>Rule</th><th>Choose</th><th>Why</th></tr>
+    <tr><td><b>A mark worked out from tests</b></td><td><b>One decimal</b></td><td>XI–XII: 16/30 shown out of 20 is 10.7.</td></tr>
+    <tr><td><b>A test the student was absent for</b></td><td><b>Counted as 0</b></td><td>An absent (AB) Unit Test counts as 0 in Term I (50), as on your cards.</td></tr>
+    <tr><td><b>Round the percentage before grading</b></td><td><b>Yes</b></td><td>90.6 % is read as 91 and gets A1, as on your cards.</td></tr>
+  </table>
+  <figure><img src="shots/06-rules.png"><figcaption><b>Report rules</b> with the three choices made.</figcaption></figure>
+  <figure><img src="shots/06-rules-saved.png"><figcaption>After <b>Save rules</b>.</figcaption></figure>
+</section>
+
+<!-- ============================================================ 7 -->
+<section class="chapter">
+  <h2>7. Printing the report card</h2>
+
+  <h3>7.1 Report layouts: what the card looks like</h3>
+  <p>A <b>report layout</b> is your school's own card: you upload a picture or PDF of the blank card, then drag each value (name, marks table, total) to its place. Make one layout for each card type, A to D, and give it its classes.</p>
+  <ol class="steps">
+    <li>Open <span class="path">Exam reports → Report layouts</span>.</li>
+    <li>Click <b>New layout</b>, or click <b>Use this sample</b> under <b>Start from a sample</b>.</li>
+    <li>Tick the <b>Classes that print this card</b> (or pick <b>From class</b> and <b>To class</b>). Click <b>Save</b> (for a sample, <b>Install sample</b>).</li>
+    <li>A sample keeps its own name, for example "Classes IX – XII". To rename it, click <b>Details</b> on the layout, type the new <b>Name</b> (for example, Layout C - IX and X) and click <b>Save</b>.</li>
+    <li>The designer opens. Under <b>Pages</b>, upload your blank card (both pages, if page 2 has the grading table).</li>
+    <li>Drag values from the left onto the page. Move and resize them to fit the boxes of your card. Save.</li>
+    <li>Use <b>Test print</b> to check the boxes against a real student.</li>
+  </ol>
+  <figure><img src="shots/07-layouts-samples.png"><figcaption><b>Start from a sample</b>: ready-made layouts you can move to fit your card.</figcaption></figure>
+  <figure><img src="shots/07-layout-a-details.png"><figcaption>Installing the pre-primary sample for Nursery, LKG and HKG.</figcaption></figure>
+  <figure><img src="shots/07-layout-details-rename.png"><figcaption><b>Details</b> of a layout: its <b>Name</b>, paper, <b>Print the uploaded picture under the values (plain paper)</b> and its classes.</figcaption></figure>
+  <figure><img src="shots/07-layout-a-designer.png"><figcaption>The designer: values on the left, the card page on the right.</figcaption></figure>
+
+  <h4>Which values each layout needs</h4>
+  <table>
+    <tr><th style="width:18%">Layout</th><th>Values to place</th></tr>
+    <tr><td><b>A</b> Nursery–HKG</td><td>Student details (name, mother's and father's name, admission no, class and section, date of birth, photograph). A <b>Your own table</b> with the columns: Subject | Exam 1 Out of | Exam 1 Total | Exam 2 Out of | Exam 2 Total | All exams added Total | All exams added Grade. Turn on <b>Parts as rows</b> (so Written and Oral are separate lines) and set <b>Empty cell shows</b> to "-". Below it: exam total and out of for Exam 1 and Exam 2, exam percentage of each exam (Decimals "As entered", with the % sign), grand total, percentage. Co-scholastic grades (Exam 2), remark, result date.</td></tr>
+    <tr><td><b>B</b> I–VIII and <b>C</b> IX–X</td><td>The <b>Marks table</b> (Exam 1) with the columns Subject, Part 1, Part 2, Total, Grade. Grand total and overall grade. Co-scholastic grades (Exam 1), photograph, remark, result date. C is a separate layout because its card has the 5-point scale printed on it.</td></tr>
+    <tr><td><b>D</b> XI–XII</td><td>A <b>Your own table</b> with the columns: Subject | Exam 1 Total (UT /30) | Exam 3 Part 1 marks (/20) | Exam 2 Theory M.M | Exam 2 Theory | Exam 2 Practical M.M | Exam 2 Practical | Exam 2 Total (/100) | Exam 3 Part 2 marks (/30) | Exam 3 Total (/50). Use 1 decimal where marks are worked out. TOTAL = exam total of Exam 3 (1 decimal). PERCENTAGE = exam percentage of Exam 3 (0 decimals, % sign). Co-scholastic grades (Exam 2), remark, result date.</td></tr>
+  </table>
+  <figure><img src="shots/07-layouts-list.png"><figcaption>The four layouts, each with its classes.</figcaption></figure>
+
+  <h3>7.2 Report cards: printing</h3>
+  <p>The order of the exams matters. The layout's <b>Exam 1</b> values print the first exam you pick, <b>Exam 2</b> the second, and <b>Exam 3</b> the third.</p>
+  <table>
+    <tr><th>Layout</th><th>Exam 1</th><th>Exam 2</th><th>Exam 3</th></tr>
+    <tr><td>A (Nursery–HKG)</td><td>Periodic Test I</td><td>Half Yearly</td><td>None</td></tr>
+    <tr><td>B, C (I–X)</td><td>Half Yearly (Periodic Test I is already inside it)</td><td>None</td><td>None</td></tr>
+    <tr><td>D (XI–XII)</td><td>Unit Test I</td><td>Half Yearly</td><td>Term I (50)</td></tr>
+  </table>
+  <ol class="steps">
+    <li>Open <span class="path">Exam reports → Report cards</span>.</li>
+    <li>Under <b>Exams, in the layout's order</b>, pick <b>Exam 1</b>, then <b>Exam 2</b> and <b>Exam 3</b> if needed.</li>
+    <li>Pick the <b>Class</b> and <b>Section</b>.</li>
+    <li><b>Print on plain paper (with the layout picture)</b>: untick it for your printed card stationery (only the values print). Tick it for plain paper (the card picture prints under the values). Its starting value comes from the layout's Details.</li>
+    <li>Check the <b>Result date</b>. The boxes below tell you which layout the class prints from, and warn you if marks are missing.</li>
+    <li>Click <b>Print all cards</b>, or <b>Print</b> beside one student. The PDF opens in a new tab.</li>
+  </ol>
+  <figure><img src="shots/07-cards-preprimary.png"><figcaption>Nursery A: Exam 1 = Periodic Test I, Exam 2 = Half Yearly.</figcaption></figure>
+  <figure><img src="shots/07-cards-v.png"><figcaption>Class V A: only Exam 1 = Half Yearly.</figcaption></figure>
+  <figure><img src="shots/07-cards-xi.png"><figcaption>Class XI Bio: Unit Test I, Half Yearly, Term I (50). The note "no marks yet" for Term I (50) is expected: its marks are worked out, not typed.</figcaption></figure>
+  <div class="warn">Before printing the whole school, do a <b>Test print</b> of one class and hold it against your printed card to check that every value sits in its box.</div>
+</section>
+
+<!-- ============================================================ 8 -->
+<section class="chapter">
+  <h2>8. Quick checklist</h2>
+  <ul class="check">
+    <li>Lists: Written, Oral, Half Yearly, Unit Test I (Exam paper / Class work) and Periodic Test I, From Unit Test I, From Half Yearly (From earlier tests).</li>
+    <li>Grade scales: CBSE 8-point for Nursery–VIII and for IX–X; Co-scholastic 3-point (Nursery–VIII and XI–XII) and 5-point (IX–X).</li>
+    <li>Subjects made, with the right category and Result as, and their classes ticked. Grade subjects do not decide pass or fail.</li>
+    <li>English and Mathematics: Examined as Theory and practical.</li>
+    <li>Two GK subjects: General Knowledge (Marks, Nursery–HKG) and GK (Grade, I–VIII).</li>
+    <li>XI–XII: sections Humanities, Bio, Maths, Commerce; electives made optional; every student has their 3 electives.</li>
+    <li>Exams: Periodic Test I, Unit Test I, Half Yearly, Term I (50), each with its classes.</li>
+    <li>Marks distribution set for every class of every exam (the list shows Set everywhere).</li>
+    <li>Half Yearly I–X: part 1 Periodic Test I takes its marks from the exam Periodic Test I.</li>
+    <li>Term I (50): From Unit Test I and From Half Yearly each take marks from their exam.</li>
+    <li>Exam subjects ticked and in order. General Knowledge (pre-primary) and Geography, Physical Education, Biology, Physics, Chemistry (XI–XII) have their own split.</li>
+    <li>Marks entered: tests first, then the Half Yearly. Absent = A. Co-scholastic grades with the Half Yearly.</li>
+    <li>Report rules: One decimal · Counted as 0 · Round before grading = Yes.</li>
+    <li>Report notes (remarks) and Exam attendance filled.</li>
+    <li>Report layouts A–D made, with their classes and your card's pages.</li>
+    <li>Report cards: exams picked in the right order; a Test print checked before printing.</li>
+  </ul>
+</section>
+
+</body>
+</html>

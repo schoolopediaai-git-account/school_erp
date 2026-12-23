@@ -12,9 +12,9 @@
 
     Needs $readyLabel (that button's words) and an attendanceGrid() scope.
 --}}
-<div class="sticky bottom-0 z-20 -mx-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border border-line bg-surface-raised px-3 py-2 sm:mx-0 sm:px-5 sm:py-3" style="padding-bottom: max(0.5rem, env(safe-area-inset-bottom));">
+<div data-guide="save-bar" class="sticky bottom-0 z-20 -mx-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border border-line bg-surface-raised px-3 py-2 sm:mx-0 sm:px-5 sm:py-3" style="padding-bottom: max(0.5rem, env(safe-area-inset-bottom));">
     <p class="t-num flex items-center gap-3 text-sm">
-        <span class="text-success"><span class="font-medium" x-text="count('P') + count('L') + count('OD')">0</span> {{ __('in') }}</span>
+        <span class="text-success"><span class="font-medium" x-text="count('P') + count('L') + count('OD') + count('PL')">0</span> {{ __('in') }}</span>
         <span class="text-error"><span class="font-medium" x-text="count('A')">0</span> {{ __('absent') }}</span>
     </p>
 

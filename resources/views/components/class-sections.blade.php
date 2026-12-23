@@ -27,7 +27,7 @@
                     wire:click="toggleSection({{ $section->id }})"
                 />
                 <span @class(['text-ink-muted' => ! $section->is_active])>
-                    {{ __('Section') }} {{ $section->name }}
+                    {{ $section->name }}
                     @unless ($section->is_active)
                         <span class="t-overline ml-2 text-ink-muted">{{ __('Inactive') }}</span>
                     @endunless

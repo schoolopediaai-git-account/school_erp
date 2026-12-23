@@ -1,5 +1,8 @@
 <?php
 
+use App\Exceptions\DomainRefusal;
+use App\Livewire\Academics\ClassTeachers;
+use App\Livewire\Settings\SchoolProfile;
 use App\Livewire\Timetable\BellTimings;
 use App\Livewire\Timetable\RoomList;
 use App\Livewire\Timetable\TeacherLoads;
@@ -22,6 +25,7 @@ use Database\Seeders\AcademicStructureSeeder;
 use Database\Seeders\SchoolSeeder;
 use Database\Seeders\StaffSeeder;
 use Database\Seeders\TimetableSeeder;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Livewire;
 
 /*
@@ -178,6 +182,41 @@ it('makes a teacher class teacher of one section, and records what they teach', 
         ->and($load['limits']['unavailable'])->toBe(['1-1', '6-2']);
 });
 
+it('gives a teacher without limits of their own the school\'s, set on School details', function () {
+    $anita = teacher();
+    $ravi = teacher();
+    $this->setup->setLimits($ravi, ['max_per_day' => 6, 'max_per_week' => 30, 'max_in_a_row' => 3, 'unavailable' => ['1-1']]);
+
+    expect($this->setup->limitsFor($anita)['max_per_week'])->toBe(32);
+
+    $this->actingAs($this->user);
+    Livewire::test(SchoolProfile::class)
+        ->set('form.teacher_max_per_day', '6')
+        ->set('form.teacher_max_per_week', '28')
+        ->set('form.teacher_max_in_a_row', '3')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($this->setup->limitsFor($anita->fresh()))->toBe(['max_per_day' => 6, 'max_per_week' => 28, 'max_in_a_row' => 3, 'unavailable' => []])
+        ->and($this->setup->limitsFor($ravi->fresh())['max_per_week'])->toBe(30);
+
+    // Over every teacher's own, when asked - the periods never free stay.
+    Livewire::test(SchoolProfile::class)
+        ->set('form.teacher_max_per_week', '24')
+        ->set('limitsForEveryTeacher', true)
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertSet('limitsForEveryTeacher', false);
+
+    expect($this->setup->limitsFor($ravi->fresh()))->toBe(['max_per_day' => 6, 'max_per_week' => 24, 'max_in_a_row' => 3, 'unavailable' => ['1-1']]);
+
+    Livewire::test(SchoolProfile::class)
+        ->set('form.teacher_max_per_week', '4')
+        ->set('form.teacher_max_in_a_row', '9')
+        ->call('save')
+        ->assertHasErrors(['form.teacher_max_per_week', 'form.teacher_max_in_a_row']);
+});
+
 it('will not give periods to somebody who does not teach', function () {
     $clerk = teacher(['is_teaching' => false]);
 
@@ -229,17 +268,157 @@ it('sets up a class on screen: periods, a teacher, a class teacher and a room', 
         ->call('stepPeriods', $this->maths->id, 1)
         ->call('stepPeriods', $this->maths->id, 1)
         ->call('setRule', $this->maths->id, 'prefer', 'MORNING')
-        ->set('allTeachers', true)
-        ->assertSee('Anita Rao')
-        ->call('setTeacher', $this->sectionA->id, $this->maths->id, (string) $anita->id)
-        ->call('setClassTeacher', $this->sectionA->id, (string) $anita->id)
         ->call('setHomeRoom', $this->sectionA->id, (string) $room->id)
-        ->call('setClassTeacher', $this->sectionB->id, (string) $anita->id)
+        // Teachers are chosen right here, with a link to the full Class teachers page.
+        ->assertSee('Choose a teacher')
+        ->assertSeeHtml('wire:model.live="teacherOf.'.$this->maths->id.'"')
+        ->assertSeeHtml(e(route('academics.teachers', ['class' => $this->class->id, 'section' => $this->sectionA->id])));
+
+    Livewire::actingAs($this->user)
+        ->withQueryParams(['class' => $this->class->id, 'section' => $this->sectionA->id])
+        ->test(ClassTeachers::class)
+        ->set('teacherOf.'.$this->maths->id, (string) $anita->id)
+        ->set('classTeacher', (string) $anita->id)
+        // Class teachers saves on Save only (ClassTeachersTest).
+        ->call('save')
+        ->call('open', $this->class->id, $this->sectionB->id)
+        ->set('classTeacher', (string) $anita->id)
+        ->call('save')
         ->assertDispatched('toast', variant: 'error');
+
+    Livewire::actingAs($this->user)
+        ->withQueryParams(['class' => $this->class->id, 'section' => $this->sectionA->id])
+        ->test(TimetableSetup::class)
+        ->assertSee('Anita Rao');
 
     expect($this->setup->timetableSubjects($this->class)->first())->toMatchArray(['periods' => 2, 'prefer' => 'MORNING'])
         ->and(SubjectTeacher::sole()->staff_id)->toBe($anita->id)
         ->and($this->class->sections()->find($this->sectionA->id)->pivot->room_id)->toBe($room->id);
+});
+
+it('picks a subject teacher and a class teacher on the setup screen', function () {
+    $this->setup->saveSchedule(mainBell());
+    $this->setup->setLoad($this->class, $this->maths, ['periods_per_week' => 5]);
+    $anita = teacher(['first_name' => 'Anita', 'last_name' => 'Rao']);
+    $bala = teacher(['first_name' => 'Bala', 'last_name' => 'Iyer']);
+
+    // Section A: Anita teaches Maths and is its class teacher.
+    $page = Livewire::actingAs($this->user)
+        ->withQueryParams(['class' => $this->class->id, 'section' => $this->sectionA->id])
+        ->test(TimetableSetup::class)
+        ->set('teacherOf.'.$this->maths->id, (string) $anita->id)
+        ->assertDispatched('toast', message: 'Anita Rao teaches Mathematics.', variant: 'success')
+        ->set('classTeacher', (string) $anita->id)
+        ->assertDispatched('toast', variant: 'success')
+        ->assertSet('askClassTeacher', null);
+
+    expect(SubjectTeacher::sole()->staff_id)->toBe($anita->id)
+        ->and($this->setup->classPlan($this->class)['sections']->firstWhere('key', $this->sectionA->id)['class_teacher']?->id)->toBe($anita->id);
+
+    // Section B at the school's limit of one: the service's refusal, as an error.
+    $page->set('sectionKey', $this->sectionB->id)
+        ->set('classTeacher', (string) $anita->id)
+        ->assertDispatched('toast', variant: 'error')
+        ->assertSet('askClassTeacher', null);
+
+    expect($this->setup->classPlan($this->class)['sections']->firstWhere('key', $this->sectionB->id)['class_teacher'])->toBeNull();
+
+    // With room for two, it asks first; Cancel leaves the section as it was, Assign gives it.
+    app(SchoolContext::class)->school()->update(['class_teacher_limit' => 2]);
+    app(SchoolContext::class)->forget();
+
+    $page->set('classTeacher', (string) $anita->id)
+        ->assertSet('askClassTeacher', $anita->id)
+        ->assertSee('Class teacher of one more section?')
+        ->call('cancelClassTeacher')
+        ->assertSet('askClassTeacher', null)
+        ->set('classTeacher', (string) $anita->id)
+        ->call('confirmClassTeacher')
+        ->assertDispatched('toast', variant: 'success');
+
+    expect($this->setup->classPlan($this->class)['sections']->firstWhere('key', $this->sectionB->id)['class_teacher']?->id)->toBe($anita->id);
+
+    // Clearing a subject teacher says so.
+    $page->set('sectionKey', $this->sectionA->id)
+        ->set('teacherOf.'.$this->maths->id, '')
+        ->assertDispatched('toast', message: 'Mathematics has no teacher now.', variant: 'success');
+
+    expect(SubjectTeacher::query()->where('section_id', $this->sectionA->id)->exists())->toBeFalse();
+});
+
+it('only lets somebody who may edit Class teachers pick teachers here', function () {
+    $this->setup->saveSchedule(mainBell());
+    $this->setup->setLoad($this->class, $this->maths, ['periods_per_week' => 5]);
+    $anita = teacher(['first_name' => 'Anita', 'last_name' => 'Rao']);
+
+    Gate::define('academics.teachers:edit', fn () => false);
+
+    Livewire::actingAs($this->user)
+        ->withQueryParams(['class' => $this->class->id, 'section' => $this->sectionA->id])
+        ->test(TimetableSetup::class)
+        ->assertDontSeeHtml('wire:model.live="teacherOf.')
+        ->assertSee('Not chosen yet')
+        ->set('teacherOf.'.$this->maths->id, (string) $anita->id)
+        ->assertDispatched('toast', variant: 'error');
+
+    expect(SubjectTeacher::count())->toBe(0);
+});
+
+it('fills a class\'s periods evenly from its week, keeping each subject\'s options', function () {
+    // 45 periods a week (8 a day, 5 on Saturday).
+    $this->setup->saveSchedule(mainBell());
+    $english = $this->structure->saveSubject(['code' => 'ENG', 'name' => 'English', 'type' => 'THEORY']);
+    $science = $this->structure->saveSubject(['code' => 'SCI', 'name' => 'Science', 'type' => 'THEORY']);
+    $hindi = $this->structure->saveSubject(['code' => 'HIN', 'name' => 'Hindi', 'type' => 'THEORY']);
+    foreach ([$english, $science, $hindi] as $subject) {
+        $this->structure->assignSubject($this->class, $subject);
+    }
+    $this->setup->setLoad($this->class, $this->maths, ['periods_per_week' => 2, 'double_periods' => 1, 'max_per_day' => 2, 'prefer' => 'MORNING']);
+
+    $order = $this->setup->timetableSubjects($this->class)->map(fn ($r) => $r['subject']->id)->all();
+
+    expect($this->setup->fillLoads($this->class))->toBe(4);
+
+    // 45 / 4 = 11, and the first subject in order takes the one left over.
+    $after = $this->setup->timetableSubjects($this->class)->keyBy(fn ($r) => $r['subject']->id);
+    expect(collect($order)->map(fn ($id) => $after[$id]['periods'])->all())->toBe([12, 11, 11, 11])
+        ->and($after->sum('periods'))->toBe(45)
+        ->and($after[$this->maths->id])->toMatchArray(['double' => 1, 'max_per_day' => 2, 'prefer' => 'MORNING']);
+});
+
+it('caps a filled subject at 20 periods', function () {
+    $this->setup->saveSchedule(mainBell());
+
+    // One subject, a 45-period week: 20, the most one subject may have.
+    expect($this->setup->fillLoads($this->class))->toBe(1)
+        ->and($this->setup->timetableSubjects($this->class)->first()['periods'])->toBe(20);
+});
+
+it('refuses to fill periods without a bell timing', function () {
+    expect(fn () => $this->setup->fillLoads($this->class))
+        ->toThrow(DomainRefusal::class, 'Set the bell timing first');
+
+    // On screen: the refusal as an error toast, nothing saved.
+    Livewire::actingAs($this->user)
+        ->withQueryParams(['class' => $this->class->id])
+        ->test(TimetableSetup::class)
+        ->call('fillLoads')
+        ->assertDispatched('toast', variant: 'error');
+
+    expect($this->setup->timetableSubjects($this->class)->first()['periods'])->toBe(0);
+});
+
+it('fills periods from the setup screen', function () {
+    $this->setup->saveSchedule(mainBell());
+
+    Livewire::actingAs($this->user)
+        ->withQueryParams(['class' => $this->class->id])
+        ->test(TimetableSetup::class)
+        ->assertSee('Fill periods for me')
+        ->call('fillLoads')
+        ->assertDispatched('toast', variant: 'success');
+
+    expect($this->setup->timetableSubjects($this->class)->first()['periods'])->toBe(20);
 });
 
 it('opens a teacher, blocks their first period on Monday and saves', function () {
@@ -318,4 +497,127 @@ it('seeds a whole school that is ready for a timetable', function () {
         ->and($loads->first(fn ($r) => $r['staff']->designation_code === 'VICE_PRINCIPAL')['limits']['unavailable'])->toContain('1-1', '6-2')
         ->and(BellSlot::count())->toBeGreaterThan(0)
         ->and(Room::all()->filter->isClassroom()->count())->toBe(SchoolClass::query()->withCount('sections')->get()->sum('sections_count'));
+});
+
+it('narrows the class list to the classes still to do, and says so', function () {
+    $this->setup->saveSchedule(mainBell());
+    // Class VI is done; Class VII has nothing set.
+    $anita = teacher(['first_name' => 'Anita', 'last_name' => 'Rao']);
+    $bala = teacher(['first_name' => 'Bala', 'last_name' => 'Iyer']);
+    $this->setup->setLoad($this->class, $this->maths, ['periods_per_week' => 5]);
+    $this->setup->setSubjectTeacher($this->class, $this->sectionA, $this->maths, $anita);
+    $this->setup->setSubjectTeacher($this->class, $this->sectionB, $this->maths, $anita);
+    $this->setup->setClassTeacher($this->class, $this->sectionA, $anita);
+    $this->setup->setClassTeacher($this->class, $this->sectionB, $bala);
+    $seven = SchoolClass::create(['code' => 'VII', 'name' => 'Class VII', 'sequence' => 70]);
+    $this->structure->assignSubject($seven, $this->maths);
+
+    // Two chips only: All and To do.
+    Livewire::actingAs($this->user)->test(TimetableSetup::class)
+        ->assertSeeHtml(e(route('timetable.setup', ['status' => 'todo'])))
+        ->assertDontSeeHtml(e(route('timetable.setup', ['status' => 'ready'])))
+        ->assertViewHas('counts', fn ($counts) => $counts === ['ready' => 1, 'todo' => 1])
+        ->assertViewHas('rail', fn ($rail) => $rail->count() === 2);
+
+    // "To do" opens on Class VII, and the rail holds only it.
+    Livewire::actingAs($this->user)->withQueryParams(['status' => 'todo'])->test(TimetableSetup::class)
+        ->assertSet('classId', $seven->id)
+        ->assertViewHas('rail', fn ($rail) => $rail->pluck('class.id')->all() === [$seven->id])
+        ->assertSee('Only classes still to do')
+        ->call('$set', 'status', '')
+        ->assertViewHas('rail', fn ($rail) => $rail->count() === 2)
+        ->assertDontSee('Only classes still to do');
+
+    // Old links (incomplete / over / empty) mean "To do" now.
+    foreach (['incomplete', 'over', 'empty'] as $old) {
+        Livewire::actingAs($this->user)->withQueryParams(['status' => $old])->test(TimetableSetup::class)
+            ->assertSet('status', 'todo');
+    }
+
+    // The open class stays in the rail even when it is done - marked "(open)".
+    Livewire::actingAs($this->user)->withQueryParams(['status' => 'todo', 'class' => $this->class->id])->test(TimetableSetup::class)
+        ->assertViewHas('rail', fn ($rail) => $rail->pluck('class.id')->sort()->values()->all() === collect([$this->class->id, $seven->id])->sort()->values()->all())
+        ->assertSee('(open)');
+});
+
+it('links the teacher figures to the list they count', function () {
+    $this->setup->saveSchedule(mainBell());
+    $anita = teacher(['first_name' => 'Anita', 'last_name' => 'Rao']);
+    $bala = teacher(['first_name' => 'Bala', 'last_name' => 'Iyer']);
+    $this->setup->setLoad($this->class, $this->maths, ['periods_per_week' => 6]);
+    $this->setup->setSubjectTeacher($this->class, $this->sectionA, $this->maths, $anita);
+    $this->setup->setLimits($anita, ['max_per_day' => 6, 'max_per_week' => 4, 'max_in_a_row' => 4]);
+
+    Livewire::actingAs($this->user)->test(TeacherLoads::class)
+        ->assertSeeHtml(e(route('staff.index', ['teaching' => 'yes'])))
+        ->assertSeeHtml('href="'.route('timetable.setup').'"')
+        ->assertSeeHtml(e(route('timetable.teachers', ['show' => 'over'])))
+        ->assertSeeHtml(e(route('timetable.teachers', ['show' => 'idle'])));
+
+    // The filter rides in the URL and reaches the list's own buttons.
+    Livewire::actingAs($this->user)->withQueryParams(['show' => 'over'])->test(TeacherLoads::class)
+        ->assertSet('show', 'over')
+        ->assertSeeHtml("\$wire.entangle('show')");
+
+    Livewire::actingAs($this->user)->withQueryParams(['show' => 'nonsense'])->test(TeacherLoads::class)
+        ->assertSet('show', 'all');
+
+    // The staff list, filtered to teachers, lists them both.
+    $this->actingAs($this->user)->get(route('staff.index', ['teaching' => 'yes']))
+        ->assertOk()->assertSee('Anita')->assertSee('Bala');
+});
+
+it('puts each subject’s periods and teacher on one row, the rest under More options', function () {
+    $this->setup->saveSchedule(mainBell());
+    $this->setup->setLoad($this->class, $this->maths, ['periods_per_week' => 5]);
+
+    Livewire::actingAs($this->user)->withQueryParams(['class' => $this->class->id])->test(TimetableSetup::class)
+        ->assertSee('Periods a week')
+        ->assertSeeHtml('wire:model.live="teacherOf.'.$this->maths->id.'"')
+        ->assertSee('This class has')
+        ->assertDontSee('Time of day')
+        ->assertDontSeeHtml('name="room-kind-'.$this->maths->id.'"')
+        ->assertDontSee('Double periods')
+        ->assertSee('Still needed for Class VI')
+        ->set('advanced', true)
+        ->assertSeeHtml('name="room-kind-'.$this->maths->id.'"')
+        ->assertSee('Time of day')->assertSee('Double periods')->assertSee('Most in one day');
+});
+
+it('copies another class\'s periods, only for the subjects both have', function () {
+    $this->setup->saveSchedule(mainBell());
+    $english = $this->structure->saveSubject(['code' => 'ENG', 'name' => 'English', 'type' => 'THEORY']);
+    $this->structure->assignSubject($this->class, $english);
+    $this->setup->setLoad($this->class, $this->maths, ['periods_per_week' => 6, 'double_periods' => 1, 'max_per_day' => 2, 'prefer' => 'MORNING']);
+    $this->setup->setLoad($this->class, $english, ['periods_per_week' => 5]);
+
+    $seven = SchoolClass::create(['code' => 'VII', 'name' => 'Class VII', 'sequence' => 70]);
+    $this->structure->assignSubject($seven, $this->maths);
+
+    Livewire::actingAs($this->user)->withQueryParams(['class' => $seven->id])->test(TimetableSetup::class)
+        ->assertSee('Quick start')->assertSee('Fill periods for me')
+        ->call('copyFrom', $this->class->id)
+        ->assertDispatched('toast', variant: 'success');
+
+    expect($this->setup->timetableSubjects($seven)->all())->toHaveCount(1)
+        ->and($this->setup->timetableSubjects($seven)->first())->toMatchArray(['periods' => 6, 'double' => 1, 'max_per_day' => 2, 'prefer' => 'MORNING']);
+});
+
+it('moves to the next class that still needs something', function () {
+    $this->setup->saveSchedule(mainBell());
+    $anita = teacher(['first_name' => 'Anita', 'last_name' => 'Rao']);
+    $bala = teacher(['first_name' => 'Bala', 'last_name' => 'Iyer']);
+    $this->setup->setLoad($this->class, $this->maths, ['periods_per_week' => 5]);
+    $this->setup->setSubjectTeacher($this->class, $this->sectionA, $this->maths, $anita);
+    $this->setup->setSubjectTeacher($this->class, $this->sectionB, $this->maths, $anita);
+    $this->setup->setClassTeacher($this->class, $this->sectionA, $anita);
+    $this->setup->setClassTeacher($this->class, $this->sectionB, $bala);
+
+    $seven = SchoolClass::create(['code' => 'VII', 'name' => 'Class VII', 'sequence' => 70]);
+    $this->structure->assignSubject($seven, $this->maths);
+
+    Livewire::actingAs($this->user)->withQueryParams(['class' => $this->class->id])->test(TimetableSetup::class)
+        ->assertSee('Class VI is done.')
+        ->call('nextClass')
+        ->assertSet('classId', $seven->id);
 });

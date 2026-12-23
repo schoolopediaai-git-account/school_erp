@@ -13,7 +13,7 @@ it('shows the lists master at every width', function () {
         foreach ([[360, 900, 'phone'], [768, 1000, 'tablet'], [1280, 1000, 'desktop']] as [$w, $h, $name]) {
             loggedIn($browser->resizeViewport($w, $h))
                 ->visit('/settings/lists')
-                ->waitForText('The controlled lists the forms offer')
+                ->waitForText('The choices the forms offer')
                 ->waitFor('tbody tr')
                 ->pause(500)
                 ->screenshot("lists-{$name}");

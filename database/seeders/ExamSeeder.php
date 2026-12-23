@@ -246,7 +246,10 @@ class ExamSeeder extends Seeder
         $classes = $exam->classes()->whereIn('school_classes.id', $classIds)->get();
 
         try {
-            $marks->save($exam, $classIds, $marks->patternRows($exam, $pattern, $classes), $pattern);
+            $rows = $marks->patternRows($exam, $pattern, $classes);
+            // 33% of the total to pass, as a number - the usual board line.
+            $total = array_sum(array_map(fn ($row) => (int) $row['marks'], $rows));
+            $marks->save($exam, $classIds, $rows, $pattern, (string) (int) ceil($total * 33 / 100));
         } catch (Throwable $e) {
             $this->command?->warn("  {$exam->name}: {$pattern} not applied — {$e->getMessage()}");
         }

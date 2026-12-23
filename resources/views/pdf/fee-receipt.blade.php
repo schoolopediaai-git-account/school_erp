@@ -14,43 +14,48 @@
     <meta charset="utf-8">
     <title>{{ __('Receipt :no', ['no' => $receipt->receipt_no]) }}</title>
     <style>
-        @page { margin: 10mm 10mm; }
+        /* Nothing on the receipt is smaller than 15px (owner, 2026-11-05). */
+        @page { margin: 8mm 10mm; }
         * { box-sizing: border-box; }
-        body { font-family: 'DejaVu Sans', sans-serif; font-size: 9px; color: #1f2328; }
+        body { font-family: 'Noto Sans', 'DejaVu Sans', sans-serif; font-size: 15px; line-height: 1.15; color: #1f2328; }
         table { width: 100%; border-collapse: collapse; }
 
-        .copy { padding-bottom: 6mm; }
-        .copy + .copy { border-top: 1px dashed #9aa0a6; padding-top: 6mm; }
+        /* One copy to each half of the page, the cut line between them. A long
+           receipt keeps its copy whole and takes a page each. */
+        .copy { min-height: 136mm; page-break-inside: avoid; }
+        .copy + .copy { border-top: 1px dashed #9aa0a6; margin-top: 2mm; padding-top: 3mm; }
 
         .school { text-align: center; }
-        .school .name { font-size: 15px; font-weight: bold; letter-spacing: .02em; }
-        .school .line { font-size: 8px; color: #5f6770; margin-top: 1px; }
+        .school .name { font-size: 20px; font-weight: bold; }
+        .school .line { color: #4a5159; }
 
-        .band { margin-top: 6px; padding: 4px 0; border-top: 1px solid #1f2328; border-bottom: 1px solid #1f2328; text-align: center; font-size: 10px; font-weight: bold; text-transform: uppercase; letter-spacing: .10em; }
-        .band .for { float: right; font-weight: normal; font-size: 8px; letter-spacing: .04em; text-transform: none; color: #5f6770; }
+        .band { margin-top: 3px; border-top: 1px solid #1f2328; border-bottom: 1px solid #1f2328; }
+        .band td { padding: 2px 0; }
+        .band .title { width: 50%; text-align: center; font-size: 16px; font-weight: bold; text-transform: uppercase; }
+        .band .for { width: 25%; text-align: right; color: #4a5159; }
 
-        .meta { margin-top: 8px; }
-        .meta td { padding: 2px 0; vertical-align: top; }
-        .meta .k { width: 20%; font-size: 7.5px; color: #5f6770; text-transform: uppercase; letter-spacing: .05em; }
-        .meta .v { width: 30%; font-weight: bold; }
+        .meta { margin-top: 3px; }
+        .meta td { padding: 1px 0; vertical-align: top; }
+        .meta .k { width: 18%; color: #4a5159; }
+        .meta .v { width: 32%; font-weight: bold; }
 
-        .grid { margin-top: 8px; }
-        .grid th, .grid td { border: 1px solid #b9bdc3; padding: 4px 5px; }
-        .grid th { background: #f1ede8; font-size: 7.5px; text-transform: uppercase; letter-spacing: .04em; text-align: left; }
-        .grid .n { text-align: right; }
+        .grid { margin-top: 3px; }
+        .grid th, .grid td { border: 1px solid #b9bdc3; padding: 2px 6px; }
+        .grid th { background: #f1ede8; text-align: left; }
+        .grid .n { text-align: right; white-space: nowrap; }
         .grid tfoot td { background: #faf8f5; font-weight: bold; }
 
-        .words { margin-top: 6px; font-size: 8.5px; }
-        .words .k { font-size: 7.5px; color: #5f6770; text-transform: uppercase; letter-spacing: .05em; }
+        .words { margin-top: 3px; }
+        .words .k { color: #4a5159; }
 
-        .cancelled { margin-top: 8px; padding: 4px 6px; border: 1px solid #b3261e; color: #b3261e; font-weight: bold; text-align: center; letter-spacing: .08em; text-transform: uppercase; }
+        .cancelled { margin-top: 3px; padding: 2px 6px; border: 1px solid #b3261e; color: #b3261e; font-weight: bold; text-align: center; }
 
-        .sign { margin-top: 14mm; }
-        .sign td { width: 50%; font-size: 8px; color: #5f6770; padding-top: 3px; }
+        .sign { margin-top: 9mm; }
+        .sign td { width: 50%; padding-top: 2px; color: #4a5159; }
         .sign .r { text-align: right; }
-        .sign .rule { border-top: 1px solid #1f2328; width: 45%; }
+        .sign .rule { border-top: 1px solid #1f2328; width: 50%; }
 
-        .foot { margin-top: 5px; font-size: 7px; color: #8b9096; }
+        .foot { margin-top: 2px; color: #4a5159; }
     </style>
 </head>
 <body>
@@ -61,17 +66,27 @@
 
 @foreach ([__('School copy'), __('Parent copy')] as $copy)
     <div class="copy">
-        <div class="school">
-            <div class="name">{{ $school?->name }}</div>
-            @foreach ($letterhead as $line)
-                <div class="line">{{ $line }}</div>
-            @endforeach
-        </div>
+        {{-- The school's print header image when it has one (and the company has no letterhead of its own), else the header made from the details. --}}
+        @if (! empty($letterheadImage))
+            @include('pdf.partials.header-image', ['image' => $letterheadImage, 'width' => 190, 'max' => 22, 'fit' => true, 'alt' => $letterheadName ?? $school?->name])
+        @else
+            <div class="school">
+                {{-- The student's company's own letterhead when it has one, else the school's (multi-company plan §5.2). --}}
+                @if (! empty($letterheadLogo))<img src="{{ $letterheadLogo }}" alt="" style="float: left; max-height: 44px; max-width: 60px;">@endif
+                <div class="name">{{ $letterheadName ?? $school?->name }}</div>
+                @foreach ($letterhead as $line)
+                    <div class="line">{{ $line }}</div>
+                @endforeach
+            </div>
+        @endif
 
-        <div class="band">
-            {{ __('Fee receipt') }}
-            <span class="for">{{ $copy }}</span>
-        </div>
+        <table class="band">
+            <tr>
+                <td style="width:25%"></td>
+                <td class="title">{{ __('Fee receipt') }}</td>
+                <td class="for">{{ $copy }}</td>
+            </tr>
+        </table>
 
         <table class="meta">
             <tr>
@@ -86,31 +101,40 @@
                 <td class="k">{{ __('Admission no.') }}</td>
                 <td class="v">{{ $receipt->student?->admission_no }}</td>
             </tr>
+            {{-- The father under the student, else the mother, labelled as the
+                 Relationship list names them (Student::printedParent). --}}
+            @php $parent = $receipt->student?->printedParent() ?? ['label' => '', 'name' => '—']; @endphp
+            <tr>
+                <td class="k">{{ $parent['label'] }}</td>
+                <td class="v">{{ $parent['name'] }}</td>
+                <td class="k">{{ __('Session') }}</td>
+                <td class="v">{{ $receipt->academicSession?->name }}</td>
+            </tr>
             <tr>
                 <td class="k">{{ __('Mode') }}</td>
-                <td class="v">
+                <td class="v" colspan="3">
                     {{ $receipt->mode?->name }}
                     @if ($receipt->instrument_no)
                         — {{ $receipt->instrument_no }}
                     @endif
-                    @if ($receipt->bank_name)
-                        ({{ $receipt->bank_name }})
+                    @if ($receipt->bank)
+                        ({{ $receipt->bank->name }})
                     @endif
                 </td>
-                <td class="k">{{ __('Session') }}</td>
-                <td class="v">{{ $receipt->academicSession?->name }}</td>
             </tr>
+            {{-- The school's account it was paid into is kept on the receipt
+                 for Accounts, but never printed (owner, 2026-11-17). --}}
         </table>
 
         <table class="grid">
             <thead>
                 <tr>
-                    <th style="width:6%">#</th>
+                    <th style="width:5%">#</th>
                     <th>{{ __('Particulars') }}</th>
-                    <th style="width:16%">{{ __('Due date') }}</th>
-                    <th class="n" style="width:16%">{{ __('Fee') }}</th>
-                    <th class="n" style="width:14%">{{ __('Fine') }}</th>
-                    <th class="n" style="width:16%">{{ __('Amount') }}</th>
+                    <th style="width:17%">{{ __('Due date') }}</th>
+                    <th class="n" style="width:15%">{{ __('Fee') }}</th>
+                    <th class="n" style="width:13%">{{ __('Fine') }}</th>
+                    <th class="n" style="width:15%">{{ __('Amount') }}</th>
                 </tr>
             </thead>
             <tbody>
@@ -119,7 +143,11 @@
                         <td>{{ $loop->iteration }}</td>
                         <td>
                             {{ $line->head_name }}
-                            @if ($line->instalment_seq)
+                            {{-- A month of a quarter paid month by month is named by its
+                                 month; a fee charged once by its plan ("One time"). --}}
+                            @if ($line->demand?->isSplitPart() || $line->demand?->isOneTimeFee())
+                                — {{ $line->demand->instalmentLabel() }}
+                            @elseif ($line->instalment_seq)
                                 — {{ __('instalment :n', ['n' => $line->instalment_seq]) }}
                             @endif
                         </td>
@@ -157,9 +185,14 @@
             {{ \App\Support\Fees\Money::words((float) $receipt->total_amount) }}
         </div>
 
-        @if ($receipt->remark)
-            <div class="words"><span class="k">{{ __('Remark') }}</span> {{ $receipt->remark }}</div>
+        {{-- What was taken off these fees before they were paid: a rule's
+             concession by name, one given at the counter with its reason. --}}
+        @if (($concession['total'] ?? 0) > 0)
+            <div class="words"><span class="k">{{ __('Concession on these fees') }}</span> {{ implode('; ', $concession['parts']) }}</div>
         @endif
+
+        {{-- No remark, part-paid balance or next instalment on the print
+             (owner, 2026-11-21). --}}
 
         @if ($receipt->isCancelled())
             <div class="cancelled">
@@ -171,10 +204,10 @@
             <tr>
                 <td>
                     <div class="rule"></div>
-                    {{ __('Received by') }}{{ $receipt->collectedBy ? ' — '.$receipt->collectedBy->name : '' }}
+                    {{ __('Received by') }}
                 </td>
                 <td class="r">
-                    <div class="rule" style="margin-left:55%"></div>
+                    <div class="rule" style="margin-left:50%"></div>
                     {{ __('Authorised signatory') }}
                 </td>
             </tr>

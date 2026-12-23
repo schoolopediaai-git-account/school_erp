@@ -31,9 +31,26 @@ final class IdCardLayout
     /** The detail that prints under the name, not as a line. */
     public const SUBTITLE = [IdCardSetting::STUDENT => 'class', IdCardSetting::STAFF => 'designation'];
 
-    public const STUDENT_FIELDS = ['class', 'roll', 'admission_no', 'dob', 'blood_group', 'father', 'mother', 'phone', 'address', 'house'];
+    /**
+     * The barcode is an element like a detail: switched on and moved up or
+     * down the same way. It is a Code 128 of the admission number (students)
+     * or the employee code (staff) - the library card (LIBRARY_PLAN.md §6) -
+     * and takes the room of BARCODE_LINES lines, so it stays tall enough
+     * for a hand scanner.
+     */
+    public const BARCODE = 'barcode';
 
-    public const STAFF_FIELDS = ['designation', 'department', 'employee_code', 'dob', 'blood_group', 'phone', 'emergency', 'joined_on', 'address'];
+    public const BARCODE_LINES = 2;
+
+    /** mm across the card the barcode may use - the card less its 3 mm margins. */
+    public const BARCODE_MAX_MM = 48;
+
+    /** mm a bar module is printed at, at most: wider reads no better and needs more room. */
+    public const BARCODE_MODULE_MM = 0.33;
+
+    public const STUDENT_FIELDS = ['class', 'roll', 'admission_no', 'dob', 'blood_group', 'father', 'mother', 'phone', 'address', 'house', self::BARCODE];
+
+    public const STAFF_FIELDS = ['designation', 'department', 'employee_code', 'dob', 'blood_group', 'phone', 'emergency', 'joined_on', 'address', self::BARCODE];
 
     public const DEFAULT_ACCENT = '#8a4b1f';
 
@@ -103,10 +120,26 @@ final class IdCardLayout
         return self::SUBTITLE[$type === IdCardSetting::STAFF ? IdCardSetting::STAFF : IdCardSetting::STUDENT];
     }
 
-    /** How many of these fields print as lines under the name. @param list<string> $fields */
+    /** The lines a field takes: none for the one under the name, two for the barcode. */
+    public static function weight(string $type, string $field): int
+    {
+        return match (true) {
+            $field === self::subtitle($type) => 0,
+            $field === self::BARCODE => self::BARCODE_LINES,
+            default => 1,
+        };
+    }
+
+    /** How many lines these fields take under the name. @param list<string> $fields */
     public static function lineCount(string $type, array $fields): int
     {
-        return count(array_diff($fields, [self::subtitle($type)]));
+        return array_sum(array_map(fn (string $f) => self::weight($type, $f), $fields));
+    }
+
+    /** The barcode's height on the card, mm: the room of its lines at the chosen size. */
+    public static function barcodeHeight(float $size): float
+    {
+        return round(self::BARCODE_LINES * self::lineHeight($size), 2);
     }
 
     /** @return list<string> */
@@ -129,6 +162,7 @@ final class IdCardLayout
                 'emergency' => __('Emergency'),
                 'joined_on' => __('Joined'),
                 'address' => __('Address'),
+                self::BARCODE => __('Barcode (library card)'),
             ]
             : [
                 'class' => __('Class'),
@@ -141,6 +175,7 @@ final class IdCardLayout
                 'phone' => __('Phone'),
                 'address' => __('Address'),
                 'house' => __('House'),
+                self::BARCODE => __('Barcode (library card)'),
             ];
     }
 
@@ -151,9 +186,10 @@ final class IdCardLayout
             'accent' => self::DEFAULT_ACCENT,
             'detail_size' => self::sizeKey(self::DEFAULT_DETAIL_SIZE),
             'name_size' => self::sizeKey(self::DEFAULT_NAME_SIZE),
+            // The barcode (two lines) is on for a new design: it is the library card.
             'fields' => $type === IdCardSetting::STAFF
-                ? ['designation', 'department', 'employee_code', 'blood_group', 'phone']
-                : ['class', 'roll', 'admission_no', 'dob', 'blood_group', 'father', 'phone'],
+                ? ['designation', 'department', 'employee_code', 'blood_group', 'phone', self::BARCODE]
+                : ['class', 'roll', 'admission_no', 'blood_group', 'phone', self::BARCODE],
             // Empty: the student card says the session; the staff card says nothing.
             'validity' => '',
             'signatory' => __('Principal'),
@@ -182,11 +218,18 @@ final class IdCardLayout
         $nameSize = $size($s['name_size'] ?? null, self::NAME_SIZES, self::DEFAULT_NAME_SIZE);
 
         // As many lines as fit at the chosen size, plus the one under the name.
-        $subtitle = self::subtitle($type);
         $room = self::linesAt($detailSize);
         $lines = 0;
-        $fields = array_values(array_filter($fields, function (string $f) use ($subtitle, $room, &$lines) {
-            return $f === $subtitle || ++$lines <= $room;
+        $fields = array_values(array_filter($fields, function (string $f) use ($type, $room, &$lines) {
+            $weight = self::weight($type, $f);
+
+            if ($lines + $weight > $room) {
+                return false;
+            }
+
+            $lines += $weight;
+
+            return true;
         }));
 
         return [

@@ -1,6 +1,6 @@
 # Deploying to the live server
 
-Target: **<https://insidedigit.com/school-erp>** on StackCP shared hosting.
+Target: **<https://schoolopedia.ai.in/school-erp>** on StackCP shared hosting.
 
 The environment file for it is `.env.production` in the project root. It is
 git-ignored — it carries a real `APP_KEY` and the database password, and neither
@@ -30,7 +30,7 @@ Do **not** upload: `.env` (the dev one), `.env.dusk.local`, `node_modules/`,
 
 ## 2. Where the web root points
 
-This host does not give `https://insidedigit.com/school-erp` a document root of
+This host does not give `https://schoolopedia.ai.in/school-erp` a document root of
 its own, so the project sits in that folder exactly as it is:
 
 ```
@@ -126,6 +126,21 @@ this host; 0775 if the web user differs from the FTP user).
   for the queue*. The same schedule throws away built report files after a
   week, and at 02:00 rebuilds the exam summary figures (`rpt_exam_results`)
   from the stored results.
+- **The queue also runs without cron or SSH (web runner).** Nothing to set up.
+  `App\Support\Queue\WebQueueRunner` runs `queue:work` inside a web request,
+  for a few seconds, on the `imports`, `reports` and `default` queues, and
+  stops as soon as they are empty. A cache lock (`web-queue-runner`) keeps it
+  to one request at a time. It is started in two places:
+  1. `DrainQueueAfterResponse` (web middleware) - after **any** page has been
+     sent, for up to 20 s. Only on PHP-FPM or LiteSpeed, where
+     `fastcgi_finish_request` / `litespeed_finish_request` closes the
+     connection first, so the visitor never waits for it. On Apache mod_php
+     or `php artisan serve` it does nothing.
+  2. Students → Import polls every 3 s while an import is running and works
+     the queue for 8 s itself - so it also runs locally under `artisan serve`.
+  An import reads 100 rows (or 15 s) per job run and queues the rest, so each
+  run fits inside the host's 30-second limit. Cron is optional: where it
+  exists, the schedule above drains the same queues too.
 - **No backup job.** ADR-014 asks for a nightly dump plus binlog; StackCP's own
   backup is not that, and RPO ≤ 15 min is not met by it.
 
@@ -144,3 +159,80 @@ old file.
 what the host gave. If that is a typo in the hosting setup, fix it there and in
 `APP_URL` together — a wrong `APP_URL` breaks password-reset links, signed URLs
 and anything else built with `url()`.
+
+---
+
+## 6. One-click sign-in from the Owner Portal
+
+The Owner Portal can open this school already signed in (its **Open** button
+posts a signed, single-use token to `POST /sso/owner`). It is **off** until
+the school's `.env` has the portal's public key for this school:
+
+1. In the Owner Portal, open this school and copy its **public key** (base64).
+2. Put it in this server's `.env`:
+   ```
+   OWNER_SSO_PUBLIC_KEY=<the base64 key>
+   ```
+3. If the config is cached (it is on the live server — see section 3), run
+   `php artisan config:clear && php artisan config:cache`. Without a shell,
+   deleting `bootstrap/cache/config.php` over FTP clears the cache too (the
+   site then reads `.env` directly).
+
+Run `php artisan migrate --force` once as well: the update adds the
+`owner_sso_tokens` table, which remembers each used token so it can never sign
+in twice.
+
+Empty, missing or not a valid key means one-click sign-in is off and
+`/sso/owner` answers 404. The key is only the **public** half — the portal
+keeps the secret one — so it is safe in `.env`, but after **Change key** in the
+portal the new public key has to be put here again, or every Open is refused.
+
+The token signs in as the login whose email the portal holds for this school.
+That login must exist here, not be blocked, and be allowed on the website; the
+licence is checked exactly as on a normal sign-in. A refused Open always shows
+the same sentence ("This one-click sign-in did not work…"); the real reason —
+bad signature, wrong address, expired, already used, unknown email — is written
+to `storage/logs/laravel.log` as a warning beginning *Owner Portal sign-in
+refused*. Most often it is a clock more than 30 seconds out, or the school
+address saved in the portal not matching `APP_URL` here.
+
+---
+
+## 7. Step-by-step progress on the import pages (streaming)
+
+Since 2026-11-12 a slow import action (first: Student fees → Import old fee
+payments, Fee setup → Import fee chart) shows its real steps and counts on the
+busy cover *while it runs*. There is no queue, cron or WebSocket behind it: the
+action sends small JSON messages down its own `/livewire/update` response with
+Livewire's `stream()` (`App\Support\Progress\ProgressStream`), and the browser
+reads them as they arrive.
+
+**Nothing to configure.** For the response that streams (and only that one) the
+app itself:
+
+- turns PHP's `zlib.output_compression` off and closes PHP's output buffers
+  (`output_buffering` in php.ini) once the headers are out;
+- sends `Content-Encoding: none` and `Cache-Control: no-transform`, so Apache's
+  mod_deflate and compressing proxies pass it through, and `X-Accel-Buffering: no`
+  (Livewire's own) for nginx in front;
+- under mod_php also sets Apache's `no-gzip` for the request.
+
+Verified locally under Apache 2.4 + mod_php with `output_buffering=4096`,
+`zlib.output_compression=On` and `SetOutputFilter DEFLATE` (the worst a host can
+set): four messages one second apart arrived one second apart, uncompressed.
+With Livewire's `stream()` alone, the same probe arrived all at once at the end,
+gzipped.
+
+**Do not** add `text/event-stream` to the `AddOutputFilterByType DEFLATE` line
+in the root `.htaccess`.
+
+**What the app cannot switch off from PHP:** a FastCGI layer that collects the
+whole response first (mod_fcgid's `FcgidOutputBufferSize`, 64 KB by default;
+LiteSpeed's response buffering; some proxies). There the messages still arrive,
+just all together at the end - the cover then shows its plain spinner and line
+for the whole run, exactly as before. Nothing breaks.
+
+**How to check on live** (read-only): open an import page, F12 → Network, press
+Check with a real file, click the `update` request. Its `Content-Type` is
+`text/event-stream`, and the cover shows "Step 1 of 4…" moving during the run.
+If the cover stays on the plain spinner until the end, the host is buffering.

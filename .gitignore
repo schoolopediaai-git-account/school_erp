@@ -40,3 +40,6 @@ Thumbs.db
 # Deployment scratch - archives, upload staging, host-specific scripts. Built
 # from the tree, never the source of it.
 /deploy/
+
+# A Chrome profile used for checking the live site - cookies and sessions, never source.
+/livecheck/

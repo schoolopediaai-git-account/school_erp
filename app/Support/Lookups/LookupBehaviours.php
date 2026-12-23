@@ -37,7 +37,7 @@ class LookupBehaviours
             'board' => [
                 'label' => __('Works as'),
                 'helper' => __('Which board’s mark patterns and board-only list values the school gets'),
-                'options' => ['CBSE' => 'CBSE', 'ICSE' => 'ICSE / CISCE', 'STATE' => __('State board'), 'OTHER' => __('Other')],
+                'options' => ['CBSE' => 'CBSE', 'ICSE' => 'ICSE', 'STATE' => __('State board'), 'OTHER' => __('Other')],
                 'sync' => [School::class, 'board_id', 'board_code'],
             ],
             'admission_type' => [
@@ -49,7 +49,8 @@ class LookupBehaviours
             'student_status' => [
                 'label' => __('Works as'),
                 'helper' => __('Only active students are on registers, rolls and marks lists'),
-                'options' => ['ACTIVE' => __('Active'), 'INACTIVE' => __('Inactive'), 'TRANSFERRED' => __('Transferred')],
+                // LWTC: left without a TC - off every list, on Fees -> LWTC students (LwtcService).
+                'options' => ['ACTIVE' => __('Active'), 'INACTIVE' => __('Inactive'), 'TRANSFERRED' => __('Transferred'), 'LWTC' => __('Left without TC (LWTC)')],
                 'sync' => [Student::class, 'status_id', 'status'],
             ],
             'student_document_type' => [
@@ -81,6 +82,24 @@ class LookupBehaviours
                 'helper' => __('Unit and periodic tests are what a term exam can carry marks from'),
                 'options' => Exam::kindLabels(),
                 'sync' => [Exam::class, 'kind_id', 'kind'],
+            ],
+            // A part of a marks distribution. Only one part of a class can be
+            // the exam paper - the one the date sheet dates. A change applies
+            // the next time a class's split is saved, so no class is left
+            // with two exam papers behind anybody's back.
+            'mark_part' => [
+                'label' => __('Counted as'),
+                'helper' => __('The exam paper is the part the date sheet dates - one a class. Class work and practicals are marked by the teacher through the term.'),
+                'options' => [
+                    'WRITTEN' => __('Exam paper'),
+                    'PRACTICAL' => __('Practical'),
+                    'INTERNAL' => __('Class work'),
+                    // Marks brought in from tests already held (a periodic
+                    // test inside the Half Yearly, a term total made of a
+                    // unit test and an exam) - owner, 2026-11-10.
+                    'CARRIED' => __('From earlier tests'),
+                ],
+                'sync' => null,
             ],
             'room_kind' => [
                 'label' => __('Looks like'),
@@ -120,8 +139,40 @@ class LookupBehaviours
                     FeeHead::FOR_EVERYONE => __('Every student'),
                     FeeHead::FOR_NEW_ADMISSIONS => __('New admissions only — admitted this session'),
                     FeeHead::FOR_CONTINUING => __('Continuing students only — on the roll before this session'),
+                    FeeHead::FOR_CHOSEN => __('Assign to students — picked by hand, never by class'),
                 ],
                 'sync' => [FeeHead::class, 'applies_to_id', 'applies_to'],
+            ],
+            // A reason that works as Other asks for a note (front-desk-module.md §4.3).
+            'enquiry_reject_reason' => [
+                'label' => __('Works as'),
+                'helper' => __('Other asks the person to write why'),
+                'options' => ['REASON' => __('A reason, nothing more to write'), 'OTHER' => __('Other, a note must be written')],
+                'sync' => null,
+            ],
+            // A decline reason that works as Other asks the desk for a note
+            // the parent reads (appointments-plan.md §5.2).
+            'appointment_decline_reason' => [
+                'label' => __('Works as'),
+                'helper' => __('Other asks the person to write why'),
+                'options' => ['REASON' => __('A reason, nothing more to write'), 'OTHER' => __('Other, a note must be written')],
+                'sync' => null,
+            ],
+            // An admission visitor can be made an enquiry in one click (§5.1).
+            'visit_purpose' => [
+                'label' => __('Works as'),
+                'helper' => __('An admission visit offers Make an enquiry'),
+                'options' => ['ADMISSION' => __('Admission'), 'VISIT' => __('Any other visit')],
+                'sync' => null,
+            ],
+            // Who the visitor is (gate visitor, owner 2026-11-11): a parent
+            // is asked for the class, the section and the child - on the
+            // Visitor book page and on the gate app alike.
+            'visitor_type' => [
+                'label' => __('Works as'),
+                'helper' => __('A parent is asked for the class, the section and the child'),
+                'options' => ['PARENT' => __('Parent - asks for the child'), 'OTHER' => __('Anyone else')],
+                'sync' => null,
             ],
             'subject_result' => [
                 'label' => __('Works as'),
@@ -130,6 +181,7 @@ class LookupBehaviours
                     'MARKS' => __('Marks — entered and reported as marks'),
                     'GRADE' => __('Grade — a grade is given, no marks'),
                     'MARKS_TO_GRADE' => __('Marks → grade — marks entered, grade on the report card'),
+                    'MARKS_OR_GRADE' => __('Marks or grade — either for each student, shown as entered'),
                 ],
                 'sync' => [Subject::class, 'result_id', 'result_as'],
             ],

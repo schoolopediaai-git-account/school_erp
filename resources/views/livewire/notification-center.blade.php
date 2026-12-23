@@ -130,7 +130,7 @@
     @empty
         {{-- Empty states say what happens next. --}}
         <x-card :title="$show === 'unread' ? __('You are all caught up') : __('No notifications yet')" tone="raised" accent="copper" :lift="false">
-            <p class="-mt-2 max-w-prose text-body leading-6 text-ink-soft">
+            <p class="-mt-2 text-body leading-6 text-ink-soft">
                 {{ $show === 'unread'
                     ? __('Nothing is waiting to be read. Everything you have read is under All.')
                     : __('When a notice goes up, a leave is decided or somebody gives you a task, it appears here and in the bell.') }}

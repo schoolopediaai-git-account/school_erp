@@ -1,0 +1,24 @@
+{
+    "name": "insidedigit/erp-licence",
+    "description": "The School ERP's licence core: installation key, access sign-in, signed licence files and their enforcement on every request.",
+    "type": "library",
+    "version": "1.0.0",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.2",
+        "illuminate/support": "^12.0",
+        "paragonie/sodium_compat": "^2.1"
+    },
+    "autoload": {
+        "psr-4": {
+            "Insidedigit\\ErpLicence\\": "src/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Insidedigit\\ErpLicence\\LicenceServiceProvider"
+            ]
+        }
+    }
+}

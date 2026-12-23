@@ -66,7 +66,9 @@ disagree with the applications behind it.
 slip: who, which kind, the dates, a reason.
 
 - **Only the days the school was open are counted.** A Sunday or a declared
-  holiday inside the dates is not leave — a Friday-to-Monday leave over a
+  holiday for staff (a holiday for *Students and staff* or *Staff only*)
+  inside the dates is not leave; a students-only holiday such as a PTM day is
+  a working day for staff and counts — a Friday-to-Monday leave over a
   Sunday costs three days, not four.
 - **A half day is one day only**, and only for a kind that allows it.
 - Two leaves cannot cover the same day for one person, whether the other is

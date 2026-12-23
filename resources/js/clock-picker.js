@@ -1,3 +1,5 @@
+import { word } from './words';
+
 // A clock face for picking a time: the hour on the dial, then the minute,
 // AM or PM, and Set. It opens on the time already in the box, or on the
 // current time when the box is empty - most staff are marked as they come
@@ -24,6 +26,14 @@ export default function clockPicker({ value, onPick }) {
         get display() {
             const v = value();
             return v || '';
+        },
+
+        // The box's own words: "10:00 AM", the way a school reads a clock.
+        get display12() {
+            const v = value();
+            if (!v || !/^\d{1,2}:\d{2}/.test(v)) return '';
+            const [h, m] = v.split(':').map(Number);
+            return pad(h % 12 === 0 ? 12 : h % 12) + ':' + pad(m) + ' ' + (h >= 12 ? word('PM') : word('AM'));
         },
 
         get hour12() {

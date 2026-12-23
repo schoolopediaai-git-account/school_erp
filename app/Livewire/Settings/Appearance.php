@@ -11,10 +11,10 @@ use Livewire\Component;
 
 /**
  * Project settings → Theme & fonts: the colour theme and every kind of text's
- * size - for the person signed in, and nobody else.
+ * size and bold - for the person signed in, and nobody else.
  *
  * Nothing waits for Save to be seen: the page paints the choice onto <html>
- * as it is made (data-brand, --fs-*), so the whole app changes as it is
+ * as it is made (data-brand, --fs-*, --fw-*), so the whole app changes as it is
  * chosen, sidebar included. Leaving without saving puts the saved look back.
  *
  * Someone allowed `settings.appearance.everyone` also gets "For everyone":
@@ -33,6 +33,9 @@ class Appearance extends Component
     /** @var array<string, int|string> role => px */
     public array $sizes = [];
 
+    /** @var array<string, bool|int|string> role => bold or not */
+    public array $weights = [];
+
     /** The light or dark "For everyone" applies. */
     public string $everyoneMode = AppearanceService::DEFAULT_MODE;
 
@@ -47,7 +50,7 @@ class Appearance extends Component
         $this->resetErrorBag();
 
         try {
-            $saved = $look->save(auth()->user(), $this->brand, $this->sizes);
+            $saved = $look->save(auth()->user(), $this->brand, $this->sizes, $this->weights);
         } catch (DomainRefusal $e) {
             $this->refused($e);
 
@@ -67,7 +70,7 @@ class Appearance extends Component
         $this->resetErrorBag();
 
         try {
-            $reached = $look->applyToEveryone(auth()->user(), $this->brand, $this->sizes, $this->everyoneMode);
+            $reached = $look->applyToEveryone(auth()->user(), $this->brand, $this->sizes, $this->everyoneMode, $this->weights);
         } catch (DomainRefusal $e) {
             $this->refused($e);
 
@@ -81,10 +84,11 @@ class Appearance extends Component
         $this->toast(trans_choice('Applied to :count person.|Applied to :count people.', $reached, ['count' => $reached]));
     }
 
-    /** The sizes the app was built with. Not saved until Save. */
+    /** The sizes and weights the app was built with. Not saved until Save. */
     public function defaults(): void
     {
         $this->sizes = array_map(fn (array $role) => $role['default'], AppearanceService::sizes());
+        $this->weights = array_map(fn () => false, AppearanceService::sizes());
         $this->resetErrorBag();
     }
 

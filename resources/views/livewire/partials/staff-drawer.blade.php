@@ -72,6 +72,9 @@
         @if ($person->left_on)
             <x-drawer.item :label="__('Left on')" :value="$person->left_on->format('d/m/Y')" mono />
         @endif
+        @if ($person->leaving_reason)
+            <x-drawer.item :label="__('Reason for leaving')" :value="$person->leaving_reason" />
+        @endif
     </x-drawer.section>
 
     @if ($person->is_teaching)
@@ -137,10 +140,24 @@
     </x-drawer.section>
 
     {{-- Remove sits at the far end, red, and named - see the student panel. --}}
+    {{-- No footer at all for someone who can neither edit nor remove. --}}
+    @if (Gate::any(['staff.view:edit', 'staff.view:delete']))
     <x-slot:footer>
-        <x-button :href="route('staff.edit', $person)" wire:navigate>{{ __('Edit record') }}</x-button>
-        <div class="ml-auto">
-            <x-button variant="ghost-danger" size="sm" wire:click="confirmDelete({{ $person->id }})"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" class="h-3.5 w-3.5" aria-hidden="true"><path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.7 9h6.6l.7-9"/></svg> {{ __('Remove staff member') }}</x-button>
+        @can('staff.view:edit')
+            <x-button :href="route('staff.edit', $person)" wire:navigate>{{ __('Edit record') }}</x-button>
+            @if (in_array($person->status, ['ACTIVE', 'ON_LEAVE'], true))
+                <x-button variant="ghost" wire:click="askLeft({{ $person->id }})">{{ __('Staff left') }}</x-button>
+            @endif
+        @endcan
+        @php($removalBlock = Gate::allows('staff.view:delete') ? (app(\App\Services\StaffService::class)->removalBlocks([$person->id])[$person->id] ?? null) : null)
+        <div @class(['ml-auto', 'hidden' => Gate::denies('staff.view:delete')])>
+            {{-- A class or subject teacher of this session stays until Timetable setup lets them go. --}}
+            @if ($removalBlock)
+                <p class="max-w-xs text-right text-sm text-ink-muted">{{ __('Cannot be removed: :why.', ['why' => $removalBlock]) }}</p>
+            @else
+                <x-button variant="ghost-danger" wire:click="confirmDelete({{ $person->id }})"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" class="h-3.5 w-3.5" aria-hidden="true"><path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.7 9h6.6l.7-9"/></svg> {{ __('Remove staff member') }}</x-button>
+            @endif
         </div>
     </x-slot:footer>
+    @endif
 </x-drawer>

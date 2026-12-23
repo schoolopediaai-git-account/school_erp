@@ -13,8 +13,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /**
  * One movement of money against a student (M08-03, ADR-009).
  *
- * **Positive means the student owes more.** charge, fine, refund and
- * carry_forward are positive; payment, concession and waiver are negative;
+ * **Positive means the student owes more.** charge, fine and refund are
+ * positive; payment, concession, waiver and rte_transfer are negative;
+ * carry_forward is negative on the line it closes (FeeLedgerService::
+ * carryOut - the new session's line is an ordinary charge);
  * adjustment is either. A balance is a SUM of these, never a subtraction
  * chain - which is the only reason the collect screen, the day-book, the
  * defaulter list and the parent portal can be made to agree.
@@ -51,21 +53,53 @@ class FeeLedgerEntry extends Model
     /** Money handed back; the student owes it again. */
     public const REFUND = 'refund';
 
-    /** Closes a balance here so it can be re-raised in the next session. */
+    /**
+     * Closes a balance here, negative, so it is owed in a later session
+     * instead - on a Previous year pending fees line (PreviousYearDuesService).
+     * `reference_type` previous_year_due names that line's row.
+     */
     public const CARRY_FORWARD = 'carry_forward';
 
     /** The negation of another entry. */
     public const REVERSAL = 'reversal';
 
+    /**
+     * An RTE student's covered fee, moved off the parent's dues onto the
+     * government's RTE claim (design §5.10). Reduces what the parent owes,
+     * like a concession - but nothing was given up: the government owes it.
+     * Posted only by FeeLedgerService::rteTransfer().
+     */
+    public const RTE_TRANSFER = 'rte_transfer';
+
+    /**
+     * `reference_type` of the concession posted when the government's
+     * per-child rate is below an RTE student's covered fee: the school's loss,
+     * never the parent's (design §5.10). Told apart from a concession given by
+     * a rule, so the rule's refresh never unwinds it.
+     */
+    public const REF_RTE_SHORTFALL = 'rte_shortfall';
+
+    /** `reference_type` of an rte_transfer entry. */
+    public const REF_RTE = 'rte';
+
+    /**
+     * `reference_type` of a concession typed at the counter for one student -
+     * a rupee figure or a percentage, with a reason (FeeCounterConcessionService).
+     * Not a rule's, so a concession rule's refresh never unwinds it; it
+     * reduces what is owed like any concession.
+     */
+    public const REF_COUNTER_CONCESSION = 'counter_concession';
+
     /** Types that may only ever be positive - they increase what is owed. */
     public const OWES_MORE = [self::CHARGE, self::FINE, self::REFUND];
 
     /** Types that may only ever be negative. */
-    public const OWES_LESS = [self::CONCESSION, self::PAYMENT, self::WAIVER];
+    public const OWES_LESS = [self::CONCESSION, self::PAYMENT, self::WAIVER, self::RTE_TRANSFER];
 
     public const TYPES = [
         self::CHARGE, self::CONCESSION, self::FINE, self::PAYMENT, self::WAIVER,
         self::ADJUSTMENT, self::REFUND, self::CARRY_FORWARD, self::REVERSAL,
+        self::RTE_TRANSFER,
     ];
 
     public const UPDATED_AT = null;
@@ -81,8 +115,13 @@ class FeeLedgerEntry extends Model
         ];
     }
 
+    /** A deleted entry and its reversal are on no statement (FeeEntryRemovalService). */
+    public const NOT_REMOVED = 'not_removed';
+
     protected static function booted(): void
     {
+        static::addGlobalScope(self::NOT_REMOVED, fn (Builder $query) => $query->whereNull($query->getModel()->qualifyColumn('removed_at')));
+
         static::updating(function (FeeLedgerEntry $entry) {
             throw new LedgerIsAppendOnly(
                 "A fee ledger entry cannot be changed. Post a reversal of entry #{$entry->id} instead.",

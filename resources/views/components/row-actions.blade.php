@@ -3,31 +3,52 @@
      | One entry per action, in the order they should read. Each is
      |   label    what the item says
      |   click    a wire:click expression, or
-     |   href     a link (wire:navigate unless navigate => false)
+     |   href     a link (wire:navigate unless navigate => false; target
+     |            => '_blank' opens it in a new tab)
      |   danger   deletes or removes - shown last in the error colour
-     |   confirm  a wire:confirm question, for a click
+     |   confirm  a wire:confirm question, for a click (asked in the app's
+     |            own box; red with a Remove button when danger is set)
      |   active   this row is the one being edited right now
+     |   can      the ability it needs (`students.view:edit`) - left out,
+     |            not greyed, for somebody without it (Settings -> Permissions)
+     |   dusk     a dusk hook for the item, for the browser tests
      | A false/null entry is skipped, so a condition can sit inline.
+     | Nothing left to offer, nothing is drawn.
      */
     'actions' => [],
     'label' => null,
+    // A menu even for one item, so every row of a list carries the same
+    // Actions trigger (Fee setup -> Who pays what). Off by default.
+    'menu' => false,
+    // The trigger is a square "⋯" button (label = what a screen reader
+    // hears), for lists that look like a file explorer (Manage E-library).
+    'dots' => false,
 ])
 
 @php
     // Removing comes last, after a rule.
-    $actions = collect($actions)->filter()->sortBy(fn ($a) => ! empty($a['danger']))->values();
+    $actions = collect($actions)
+        ->filter()
+        ->filter(fn ($a) => empty($a['can']) || \Illuminate\Support\Facades\Gate::allows($a['can']))
+        ->sortBy(fn ($a) => ! empty($a['danger']))
+        ->values();
     $label ??= __('Actions');
     $active = $actions->contains(fn ($a) => ! empty($a['active']));
     $wire = fn (array $a) => new \Illuminate\View\ComponentAttributeBag(array_filter([
         'href' => $a['href'] ?? null,
         'wire:navigate' => isset($a['href']) && ($a['navigate'] ?? true) ? true : null,
+        'target' => $a['target'] ?? null,
+        'rel' => isset($a['target']) ? 'noopener' : null,
         'wire:click' => $a['click'] ?? null,
         'wire:confirm' => $a['confirm'] ?? null,
+        'data-confirm-danger' => isset($a['confirm']) && ! empty($a['danger']) ? true : null,
+        'data-confirm-label' => isset($a['confirm']) && ! empty($a['danger']) ? $a['label'] : null,
+        'dusk' => $a['dusk'] ?? null,
     ], fn ($v) => $v !== null));
 @endphp
 
 {{-- One action is just its button; a menu of one is a click wasted. --}}
-@if ($actions->count() === 1)
+@if ($actions->count() === 1 && ! $menu)
     @php
         $only = $actions->first();
         $attributes = $attributes->merge($wire($only)->getAttributes());
@@ -39,7 +60,7 @@
         :active="isset($only['active']) ? (bool) $only['active'] : null"
         {{ $attributes->except('href') }}
     >{{ $only['label'] }}</x-button>
-@elseif ($actions->count() > 1)
+@elseif ($actions->count() > 1 || ($menu && $actions->isNotEmpty()))
     <div
         x-data="rowActions"
         class="relative inline-flex"
@@ -56,16 +77,28 @@
             @keydown.arrow-down.prevent="show()"
             aria-haspopup="menu"
             :aria-expanded="open"
-            @class([
-                'u-btn t-label inline-flex h-9 items-center justify-center gap-2 border px-3',
-                'u-btn-brand border-copper bg-copper text-ink-invert hover:border-copper-deep hover:bg-copper-deep' => $active,
-                'u-btn-light border-line-strong bg-transparent text-ink hover:border-copper hover:bg-surface-tint hover:text-copper-text' => ! $active,
-            ])
+            @if ($dots)
+                aria-label="{{ $label }}"
+                class="inline-flex size-9 shrink-0 items-center justify-center text-ink-muted transition-colors duration-150 hover:bg-surface-tint hover:text-copper-text focus-visible:bg-surface-tint"
+                :class="open && 'bg-surface-tint text-copper-text'"
+            @else
+                @class([
+                    'u-btn t-label inline-flex h-9 items-center justify-center gap-2 border px-3',
+                    'u-btn-brand border-copper bg-copper text-ink-invert hover:border-copper-deep hover:bg-copper-deep' => $active,
+                    'u-btn-light border-line-strong bg-transparent text-ink hover:border-copper hover:bg-surface-tint hover:text-copper-text' => ! $active,
+                ])
+            @endif
         >
-            {{ $label }}
-            <svg viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.5" class="h-2 w-3 shrink-0 transition-transform duration-150" :class="open && 'rotate-180'" aria-hidden="true">
-                <path d="M1 1.5 6 6.5l5-5" />
-            </svg>
+            @if ($dots)
+                <svg viewBox="0 0 20 20" fill="currentColor" class="size-5" aria-hidden="true">
+                    <circle cx="4" cy="10" r="1.75" /><circle cx="10" cy="10" r="1.75" /><circle cx="16" cy="10" r="1.75" />
+                </svg>
+            @else
+                {{ $label }}
+                <svg viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.5" class="h-2 w-3 shrink-0 transition-transform duration-150" :class="open && 'rotate-180'" aria-hidden="true">
+                    <path d="M1 1.5 6 6.5l5-5" />
+                </svg>
+            @endif
         </button>
 
         {{-- On <body>: the table's scroll wrapper would clip it anywhere else. --}}

@@ -14,15 +14,17 @@
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
 
+    {{-- What a picture that cannot load shows instead (resources/js/image-fallback.js). --}}
+    <meta name="image-placeholder" content="{{ asset('images/placeholder-image.svg') }}">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @livewireStyles
 
     {{-- Livewire builds both of its own URLs from a route's raw URI with the
          base path stripped off (FrontendAssets::js, HandleRequests::getUpdateUri
          both ask the URL generator for absolute:false). At the domain root that
-         is fine. Served from a subfolder - insidedigit.com/school-erp - the
+         is fine. Served from a subfolder - schoolopedia.ai.in/school-erp - the
          browser resolves "/livewire/..." against the domain root instead, gets
          a 404, and nothing on the page works: no Livewire, no Alpine, and every
          x-cloak element stays hidden. That is what took the sidebar off the live
@@ -50,13 +52,15 @@
 
 <body
     class="min-h-dvh"
+    data-session-check="{{ route('session.check') }}"
+    data-login-url="{{ route('login') }}"
     @if ($textEdit)
         data-text-edit
         data-text-edit-url="{{ url('settings/content/__what__') }}"
         data-text-edit-labels="{{ json_encode([
             'heading' => __('Reword this'),
             'save' => __('Save'),
-            'cancel' => __('Never mind'),
+            'cancel' => __('Cancel'),
             'undo' => __('Use the original'),
             'refused' => __('Only the super admin may change the wording.'),
             'failed' => __('That could not be saved.'),
@@ -142,7 +146,7 @@
              of sight - a bookmark, a link from elsewhere - it is brought to the
              middle, so the menu always shows where you are. --}}
         <nav
-            class="flex-1 overflow-y-auto px-3 py-4"
+            class="flex-1 overflow-y-auto px-3 py-4 capitalize"
             aria-label="{{ __('Main') }}"
             {{-- A frame later: the aside is still x-cloak (display none) while
                  this runs, and a hidden box ignores scrollTop. --}}
@@ -156,7 +160,7 @@
                     }
                 }
             })"
-            x-on:scroll.debounce.100ms="try { sessionStorage.setItem('sidebar-scroll', $el.scrollTop) } catch (e) {}"
+            x-on:scroll.debounce.100ms="(() => { try { sessionStorage.setItem('sidebar-scroll', $el.scrollTop) } catch (e) {} })()"
         >
             @php
                 /*
@@ -164,25 +168,102 @@
                  | Settings -> Permissions offers exactly the same list and
                  | a second copy would drift. Every entry names its ability.
                  */
-                $sections = \App\Support\Navigation\Menu::sections();
+                // In the school's own order within each group (Settings -> Menu order).
+                $sections = \App\Support\Navigation\MenuOrder::apply(\App\Support\Navigation\Menu::sections());
 
                 // An entry shows only to those its ability allows - the same
                 // Gate the entry's route checks, so nobody is shown a door
                 // they cannot open (Settings -> Permissions decides it).
+                // A page marked 'sidebar' => false is reached from another page;
+                // one marked 'unless' => X (or [X, Y]) hides from whoever holds one.
+                // A dropdown keeps only the pages under it this person may open
+                // (a page names its own ability, else the dropdown's), and shows
+                // while one is left - the Accounts dropdowns gather pages of
+                // several abilities.
+                $allowed = fn (?string $ability) => $ability === null
+                    || ! \Illuminate\Support\Facades\Gate::has($ability)
+                    || \Illuminate\Support\Facades\Gate::allows($ability);
+                // System shows to super admin and whoever holds one of its own
+                // pages - not for Bank accounts alone, which is under Accounts.
+                if (! \App\Support\Access\Abilities::seesSystem(auth()->user())) {
+                    unset($sections[__('System')]);
+                }
+
                 $sections = collect($sections)
-                    ->map(fn (array $items) => array_values(array_filter($items, fn (array $item) => ! isset($item['ability'])
-                        || ! \Illuminate\Support\Facades\Gate::has($item['ability'])
-                        || \Illuminate\Support\Facades\Gate::allows($item['ability']))))
+                    ->map(fn (array $items) => array_values(array_filter(array_map(function (array $item) use ($allowed) {
+                        if (! ($item['sidebar'] ?? true)
+                            || (isset($item['unless']) && \Illuminate\Support\Facades\Gate::any((array) $item['unless']))) {
+                            return null;
+                        }
+
+                        if (empty($item['children'])) {
+                            return $allowed($item['ability'] ?? null) ? $item : null;
+                        }
+
+                        // A kid may be a dropdown of its own (Exam reports ->
+                        // Consolidated): kept while one of its pages is allowed,
+                        // and it opens the first of those on the collapsed rail.
+                        $item['children'] = array_values(array_filter(array_map(function (array $kid) use ($allowed, $item) {
+                            if (empty($kid['children'])) {
+                                return $allowed($kid['ability'] ?? $item['ability'] ?? null) ? $kid : null;
+                            }
+
+                            $kid['children'] = array_values(array_filter($kid['children'],
+                                fn (array $grand) => $allowed($grand['ability'] ?? $kid['ability'] ?? $item['ability'] ?? null)));
+
+                            return $kid['children'] ? [...$kid, 'route' => $kid['children'][0]['route']] : null;
+                        }, $item['children'])));
+
+                        return $item['children'] ? $item : null;
+                    }, $items))))
                     ->filter()
                     ->all();
+
+                // Which page of a dropdown is being shown. Pages can share a
+                // route and differ by the address (?kind=income, ?report=cash):
+                // the one whose 'params' all match wins, else the one with none
+                // - unless a page in another dropdown matched (Petty cash under
+                // Expenses, Cash closing under Accounts reports: one route).
+                $paramsMatch = fn (array $kid) => request()->routeIs($kid['route'])
+                    && ($kid['params'] ?? []) !== []
+                    && collect($kid['params'])->every(fn ($value, $key) => (string) request()->query($key) === (string) $value);
+                $anyParamsMatch = collect($sections)->flatten(1)->pluck('children')->filter()->flatten(1)->contains($paramsMatch);
+                $currentKid = function (array $kids) use ($paramsMatch, $anyParamsMatch, &$currentKid): ?int {
+                    $plain = null;
+
+                    foreach ($kids as $i => $kid) {
+                        // A dropdown inside: current when one of its pages is.
+                        if (! empty($kid['children'])) {
+                            if ($currentKid($kid['children']) !== null) {
+                                return $i;
+                            }
+
+                            continue;
+                        }
+
+                        if ($paramsMatch($kid)) {
+                            return $i;
+                        }
+
+                        if (($kid['params'] ?? []) === [] && request()->routeIs($kid['route'])) {
+                            $plain ??= $i;
+                        }
+                    }
+
+                    return $anyParamsMatch ? null : $plain;
+                };
 
                 // Whether an entry is the screen being shown. An entry can list
                 // the routes it covers ('active'); otherwise its own route, and
                 // for an `.index` entry its create and edit screens as well
                 // (students.index -> students.*). The breadcrumb asks the same.
-                $isCurrent = function (array $item): bool {
+                $isCurrent = function (array $item) use ($currentKid): bool {
                     if (! $item['route']) {
                         return false;
+                    }
+
+                    if (! empty($item['children']) && ! isset($item['active'])) {
+                        return $currentKid($item['children']) !== null;
                     }
 
                     $patterns = $item['active'] ?? array_filter([
@@ -196,15 +277,116 @@
                 };
             @endphp
 
+            @php
+                // Only the group holding the page being shown starts open
+                // (owner, 2026-10-09); opening another closes it. The rail
+                // shows every icon - it has no headings to fold under.
+                $openGroup = collect($sections)->search(fn (array $items) => collect($items)->contains(
+                    fn (array $item) => $isCurrent($item)));
+            @endphp
+
+            <div x-data="{ group: @js($openGroup === false ? null : $openGroup) }">
             @foreach ($sections as $heading => $items)
-                <p class="t-overline px-3 pt-6 pb-3 text-ink-muted first:pt-0" x-show="! collapsed">{{ $heading }}</p>
+                @php $groupOpen = $heading === $openGroup; @endphp
+                {{-- Dark brown and bold, so a group reads apart from its
+                     entries at a glance. --}}
+                <button type="button"
+                    x-show="! collapsed"
+                    x-on:click="group = group === @js($heading) ? null : @js($heading)"
+                    :aria-expanded="(group === @js($heading)).toString()"
+                    @class([
+                        't-overline flex w-full items-center gap-2 px-3 py-2 text-left font-semibold text-copper-text transition-colors hover:text-copper',
+                        'mt-4' => ! $loop->first,
+                    ])>
+                    <span class="flex-1">{{ $heading }}</span>
+                    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75"
+                        class="h-4 w-4 shrink-0 transition-transform duration-200" :class="group === @js($heading) && 'rotate-180'" aria-hidden="true">
+                        <path d="M5 8l5 5 5-5" />
+                    </svg>
+                </button>
                 {{-- The rail keeps a rule where the heading was, so the groups
                      stay legible without their words. --}}
-                <div class="mx-3 mt-6 mb-3 border-t border-line first:mt-0" x-show="collapsed" x-cloak></div>
-                <ul class="flex flex-col">
+                <div @class(['mx-3 mb-3 border-t border-line', 'mt-6' => ! $loop->first]) x-show="collapsed" x-cloak></div>
+                <ul class="flex flex-col pt-1" x-show="collapsed || group === @js($heading)" @unless ($groupOpen) x-cloak @endunless>
                     @foreach ($items as $item)
                         <li>
-                            @if ($item['ready'])
+                            @if (! empty($item['children']))
+                                {{-- A dropdown (Exam reports): its pages under it,
+                                     open while one of them is shown. On the rail,
+                                     the icon goes straight to the first page. --}}
+                                @php
+                                    $kids = $item['children'];
+                                    $here = $isCurrent($item);
+                                    $kidAt = $currentKid($kids);
+                                @endphp
+                                <div x-data="{ open: @js($here) }">
+                                    <button type="button"
+                                        x-on:click="collapsed ? Livewire.navigate(@js(route($kids[0]['route'], $kids[0]['params'] ?? []))) : (open = ! open)"
+                                        :aria-expanded="(open && ! collapsed).toString()"
+                                        :title="collapsed ? @js($item['label']) : false"
+                                        :class="collapsed ? 'justify-center px-0' : 'gap-3 px-3'"
+                                        @class([
+                                            'u-sheen flex w-full items-center border-l-[3px] py-2.5 text-left t-nav capitalize transition-colors duration-200',
+                                            'border-l-amber bg-copper font-medium text-ink-invert hover:bg-copper-deep' => $here,
+                                            'u-sheen-light border-l-transparent text-ink-soft hover:bg-surface-tint hover:text-ink' => ! $here,
+                                        ])>
+                                        <x-nav-icon :name="$item['icon']" />
+                                        <span x-show="! collapsed" class="flex-1">{{ $item['label'] }}</span>
+                                        <svg x-show="! collapsed" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75"
+                                            class="h-4 w-4 shrink-0 transition-transform duration-200" :class="open && 'rotate-180'" aria-hidden="true">
+                                            <path d="M5 8l5 5 5-5" />
+                                        </svg>
+                                    </button>
+                                    <ul x-show="open && ! collapsed" x-cloak class="ml-8 flex flex-col border-l border-line py-1">
+                                        @foreach ($kids as $kid)
+                                            @php $kidHere = $kidAt === $loop->index; @endphp
+                                            @if (! empty($kid['children']))
+                                                {{-- A dropdown inside the dropdown (Exam reports ->
+                                                     Consolidated), open while one of its pages is shown. --}}
+                                                @php $grandAt = $currentKid($kid['children']); @endphp
+                                                <li x-data="{ open: @js($kidHere) }">
+                                                    <button type="button" x-on:click="open = ! open" :aria-expanded="open.toString()"
+                                                        @class([
+                                                            'flex w-full items-center gap-2 border-l-[3px] -ml-px py-2 pr-3 pl-4 text-left text-sm capitalize transition-colors duration-200',
+                                                            'border-l-transparent font-medium text-copper-text hover:bg-surface-tint' => $kidHere,
+                                                            'border-l-transparent text-ink-soft hover:bg-surface-tint hover:text-ink' => ! $kidHere,
+                                                        ])>
+                                                        <span class="flex-1">{{ $kid['label'] }}</span>
+                                                        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75"
+                                                            class="h-4 w-4 shrink-0 transition-transform duration-200" :class="open && 'rotate-180'" aria-hidden="true">
+                                                            <path d="M5 8l5 5 5-5" />
+                                                        </svg>
+                                                    </button>
+                                                    <ul x-show="open" x-cloak class="ml-4 flex flex-col border-l border-line py-1">
+                                                        @foreach ($kid['children'] as $grand)
+                                                            @php $grandHere = $grandAt === $loop->index; @endphp
+                                                            <li>
+                                                                <a href="{{ route($grand['route'], $grand['params'] ?? []) }}" wire:navigate
+                                                                    @if ($grandHere) aria-current="page" @endif
+                                                                    @class([
+                                                                        'block border-l-[3px] -ml-px py-2 pr-3 pl-4 text-sm transition-colors duration-200',
+                                                                        'border-l-copper bg-surface-tint font-medium text-copper-text' => $grandHere,
+                                                                        'border-l-transparent text-ink-soft hover:bg-surface-tint hover:text-ink' => ! $grandHere,
+                                                                    ])>{{ $grand['label'] }}</a>
+                                                            </li>
+                                                        @endforeach
+                                                    </ul>
+                                                </li>
+                                                @continue
+                                            @endif
+                                            <li>
+                                                <a href="{{ route($kid['route'], $kid['params'] ?? []) }}" wire:navigate
+                                                    @if ($kidHere) aria-current="page" @endif
+                                                    @class([
+                                                        'block border-l-[3px] -ml-px py-2 pr-3 pl-4 text-sm transition-colors duration-200',
+                                                        'border-l-copper bg-surface-tint font-medium text-copper-text' => $kidHere,
+                                                        'border-l-transparent text-ink-soft hover:bg-surface-tint hover:text-ink' => ! $kidHere,
+                                                    ])>{{ $kid['label'] }}</a>
+                                            </li>
+                                        @endforeach
+                                    </ul>
+                                </div>
+                            @elseif ($item['ready'])
                                 <a
                                     href="{{ route($item['route']) }}"
                                     wire:navigate
@@ -225,6 +407,16 @@
                                 >
                                     <x-nav-icon :name="$item['icon']" />
                                     <span x-show="! collapsed">{{ $item['label'] }}</span>
+                                    {{-- Games / Quiz: still a link, with a "Coming soon"
+                                         badge while the person has nothing to open
+                                         (smart-class-elibrary-plan.md 11.0). --}}
+                                    @if (isset($item['coming_soon']) && app(\App\Support\SmartClass\SmartClassModules::class)->isComingSoon(auth()->user(), $item['coming_soon']))
+                                        <span x-show="! collapsed" data-coming-soon="{{ $item['coming_soon'] }}" @class([
+                                            't-overline ml-auto shrink-0 px-1 text-xs leading-5 tracking-normal whitespace-nowrap',
+                                            'bg-amber-fill text-copper-text' => ! $isCurrent($item),
+                                            'border border-ink-invert text-ink-invert' => $isCurrent($item),
+                                        ])>{{ __('Coming soon') }}</span>
+                                    @endif
                                 </a>
                             @else
                                 <span
@@ -241,6 +433,7 @@
                     @endforeach
                 </ul>
             @endforeach
+            </div>
         </nav>
 
     </aside>
@@ -288,12 +481,55 @@
                 {{-- Session picker. Switching moves this user's view only. --}}
                 @livewire('session-switcher')
                 <span class="t-overline hidden text-ink-muted lg:inline">{{ now()->format('d M Y') }}</span>
-                {{-- The words on the screen, for the super admin only. --}}
-                @livewire('text-edit-toggle')
-                {{-- This person's light or dark. --}}
-                @livewire('theme-toggle')
-                {{-- What has happened that this person should know about. --}}
-                @livewire('notification-bell')
+                {{-- From lg up these sit in the bar; below lg the bar keeps only the
+                     session and the account, and they are rows of the account menu
+                     (owner, 2026-10-05) - the chatbot then floats bottom right. --}}
+                <div class="hidden items-center gap-3 lg:flex">
+                    {{-- The words on the screen, for the super admin only. --}}
+                    @livewire('text-edit-toggle', key('text-edit-bar'))
+                    {{-- This person's light or dark. --}}
+                    @livewire('theme-toggle', key('theme-bar'))
+                    {{-- The school assistant's button: livewire:chatbot.chat-drawer
+                         teleports it here, so its logic stays in the component. --}}
+                    <div id="topbar-chatbot" class="contents"></div>
+                    {{-- What has happened that this person should know about. --}}
+                    @livewire('notification-bell')
+                </div>
+                {{-- Staff chat (staff-chat-plan.md 2 item 2): at every width, for
+                     staff with chat.use. The count is unread messages in chats
+                     that are not muted; the bell's check and the Chat page's
+                     poll keep it current (a `chat-unread` event). --}}
+                @can('chat.use')
+                    @php
+                        try {
+                            $chatUnread = app(\App\Services\Chat\ChatFeed::class)->badgeCount((int) auth()->id());
+                        } catch (\Throwable $e) {
+                            // The chat database out of reach must not take every page down with it.
+                            report($e);
+                            $chatUnread = 0;
+                        }
+                    @endphp
+                    <a
+                        href="{{ route('chat.index') }}"
+                        wire:navigate
+                        x-data="{ count: {{ $chatUnread }} }"
+                        x-on:chat-unread.window="count = $event.detail.count"
+                        class="relative grid h-9 w-9 shrink-0 place-items-center border border-transparent bg-surface-sunk text-ink-muted transition-colors hover:text-ink"
+                        x-bind:aria-label="count ? @js(__('Chat')).concat(' — ', count, ' ', @js(__('unread'))) : @js(__('Chat'))"
+                        aria-label="{{ __('Chat') }}"
+                        title="{{ __('Chat') }}"
+                        data-topbar-chat
+                    >
+                        <x-nav-icon name="chat" class="h-5 w-5" />
+                        <span
+                            x-cloak
+                            x-show="count > 0"
+                            x-text="count > 9 ? '9+' : count"
+                            class="t-num absolute -top-2 -right-2 grid h-5 min-w-5 place-items-center rounded-full bg-success px-1 text-sm leading-none font-medium text-ink-invert"
+                            data-topbar-chat-count
+                        ></span>
+                    </a>
+                @endcan
                 {{-- Account menu. Sign out is a rare, destructive-feeling action,
                      so it sits one deliberate click away under the person it acts
                      on, rather than as a permanent button in the nav.
@@ -307,15 +543,31 @@
                     @click.outside="account = false"
                     @keydown.escape.window="account = false"
                 >
+                    {{-- Their own photograph when they have one (My profile), the
+                         first letter of their name otherwise - and again if the
+                         photograph's file cannot be loaded. --}}
+                    @php
+                        $accountPhoto = auth()->user() ? app(\App\Services\AccountProfileService::class)->photoUrl(auth()->user()) : null;
+                        $accountInitial = str(auth()->user()?->name ?? '?')->substr(0, 1)->upper();
+                    @endphp
                     <button
                         type="button"
                         @click="account = ! account"
-                        class="t-label grid h-9 w-9 place-items-center border border-transparent bg-surface-sunk text-ink-muted transition-colors hover:text-ink"
+                        class="t-label grid h-9 w-9 place-items-center overflow-hidden border border-transparent bg-surface-sunk text-ink-muted transition-colors hover:text-ink"
+                        style="border-radius: var(--radius-avatar);"
                         :class="account ? 'border-line-strong text-ink' : ''"
                         :aria-expanded="account.toString()"
                         aria-haspopup="menu"
                         aria-label="{{ __('Account') }}"
-                    >{{ str(auth()->user()?->name ?? '?')->substr(0, 1)->upper() }}</button>
+                        data-account-avatar
+                    >
+                        @if ($accountPhoto)
+                            <img src="{{ $accountPhoto }}" alt="" class="h-full w-full object-cover" data-person-photo onerror="this.hidden = true; this.nextElementSibling.hidden = false">
+                            <span hidden>{{ $accountInitial }}</span>
+                        @else
+                            {{ $accountInitial }}
+                        @endif
+                    </button>
 
                     <div
                         x-cloak
@@ -331,6 +583,19 @@
                             <p class="truncate text-sm text-ink-muted">{{ auth()->user()?->email }}</p>
                         </div>
 
+                        {{-- Their own name, mobile, photo and password (My profile). --}}
+                        <a
+                            href="{{ route('profile') }}"
+                            wire:navigate
+                            @click="account = false"
+                            class="flex items-center justify-between gap-3 border-b border-line px-4 py-3 text-body text-ink transition-colors hover:bg-surface-tint"
+                            role="menuitem"
+                            data-account-profile
+                        >
+                            {{ __('My profile') }}
+                        </a>
+
+                        @php $unreadNotices = auth()->user()?->unreadNotifications()->count() ?? 0; @endphp
                         <a
                             href="{{ route('notifications.index') }}"
                             wire:navigate
@@ -339,8 +604,20 @@
                             role="menuitem"
                         >
                             {{ __('Notifications') }}
-                            <x-nav-icon name="bell" class="h-4 w-4 text-ink-muted" />
+                            <span class="flex items-center gap-2">
+                                {{-- Below lg the bell is not in the bar: the count shows here. --}}
+                                @if ($unreadNotices)
+                                    <span class="t-num grid h-5 min-w-5 place-items-center bg-copper px-1 text-sm leading-none font-medium text-ink-invert lg:hidden">{{ $unreadNotices > 9 ? '9+' : $unreadNotices }}</span>
+                                @endif
+                                <x-nav-icon name="bell" class="h-4 w-4 text-ink-muted" />
+                            </span>
                         </a>
+
+                        {{-- Below lg: the bar's other buttons, as rows here. --}}
+                        <div class="lg:hidden">
+                            @livewire('theme-toggle', ['menu' => true], key('theme-menu'))
+                            @livewire('text-edit-toggle', ['menu' => true], key('text-edit-menu'))
+                        </div>
 
                         <form method="POST" action="{{ route('logout') }}" class="p-2">
                             @csrf
@@ -354,9 +631,45 @@
         {{-- Full width at every size, like the header and sidebar around it.
              No max-width cap: on a wide monitor a centred 1280px column left
              bands of empty paper either side of the tables. --}}
+        {{-- The licence is ending (insidedigit/erp-licence, from warn_from): told to
+             whoever looks after the school's details, on every page, so it
+             is not news on the day everything stops. Not printed. --}}
+        @php $licence = app(\Insidedigit\ErpLicence\License::class); @endphp
+        @if ($licence->current()->isWarning() && \Illuminate\Support\Facades\Gate::allows('settings.school'))
+            @php $licenceEnds = $licence->current(); @endphp
+            <div class="border-b border-line bg-warning-fill px-(--gutter) py-2.5 text-sm leading-6 text-warning print:hidden" role="status" data-licence-banner>
+                <span class="t-label mr-2">{{ __('Licence') }}</span>
+                {{ trans_choice('{0}Your licence ends on :date — today is the last day. :contact.|{1}Your licence ends on :date — 1 day left. :contact.|[2,*]Your licence ends on :date — :count days left. :contact.', $licenceEnds->daysLeft() ?? 0, [
+                    'date' => $licenceEnds->validUntil?->format('j M Y'),
+                    'count' => $licenceEnds->daysLeft(),
+                    'contact' => $licence->contactLine(),
+                ]) }}
+                @can('settings.licence')
+                    <a href="{{ route('settings.licence') }}" wire:navigate class="ml-1 underline">{{ __('Details') }}</a>
+                @endcan
+            </div>
+        @endif
+
         <main class="px-(--gutter) py-12" data-print-full>
             <div class="w-full">
-                {{ $slot }}
+                {{-- Accounts (multi-company plan §6): the open company's chip on
+                     every Accounts page, and a refusal in place of the page for
+                     somebody who may open none of the companies. --}}
+                @if (request()->routeIs('accounts.*') && ! request()->routeIs('accounts.companies'))
+                    @if (\App\Support\Accounts\CompanyAccess::refused())
+                        <div class="flex flex-col gap-6" role="alert" dusk="company-refused">
+                            <x-page-header :title="__('No accounts company for you')" />
+                            <p class="max-w-2xl border-l-[3px] border-l-error bg-surface-sunk px-4 py-3 text-body leading-6 text-ink-soft">
+                                {{ \App\Support\Accounts\CompanyAccess::message() }}
+                            </p>
+                        </div>
+                    @else
+                        @livewire('accounts.company-switcher', key('company-switcher'))
+                        {{ $slot }}
+                    @endif
+                @else
+                    {{ $slot }}
+                @endif
             </div>
         </main>
     </div>
@@ -366,11 +679,27 @@
      dispatch a `toast` event or flash session('status'); neither has to build
      its own banner, and none can forget to. --}}
 <x-toast />
+{{-- Every wire:confirm and "leave without saving?" asks here, never the browser's own box. --}}
+<x-confirm-dialog />
+
+{{-- The school assistant: the round Help button and its chat, on every page.
+     It draws nothing for somebody who may not use it (ChatbotService::canUse). --}}
+@auth
+    <livewire:chatbot.chat-drawer />
+@endauth
+
+{{-- "+ Add to …" under a list dropdown opens this, on any page; only for
+     somebody who may add to the school's lists. --}}
+@can('settings.lists:add')
+    <livewire:settings.quick-lookup />
+@endcan
 
 {{-- The filename is not fixed: Livewire registers livewire.js while
      app.debug is on and livewire.min.js when it is off (FrontendAssets::boot).
      Hardcoding the minified name 404s on a development machine and works in
      production, which is the worst way round to find out. --}}
+{{-- Words our scripts say on their own (resources/js/words.js). --}}
+<x-script-words />
 @livewireScripts(['url' => url(config('app.debug') ? 'livewire/livewire.js' : 'livewire/livewire.min.js')])
 
 @if ($textEdit)

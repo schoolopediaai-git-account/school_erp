@@ -3,7 +3,7 @@
         {{-- Inside Notifications: the page has the heading, this keeps the one
              line that says what the tab is, and the way to the writing screen. --}}
         <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <p class="max-w-2xl text-body leading-6 text-ink-soft">{{ __('What the school has put up for you — pinned first — and what is coming up. Tap a notice to read all of it.') }}</p>
+            <p class="text-body leading-6 text-ink-soft">{{ __('What the school has put up for you — pinned first — and what is coming up. Tap a notice to read all of it.') }}</p>
             @can('notices.manage')
                 <x-button variant="ghost" size="sm" :href="route('communication.notices')" wire:navigate class="shrink-0">{{ __('Manage the notice board') }}</x-button>
             @endcan
@@ -32,7 +32,7 @@
         <article class="u-lift flex flex-col gap-3 border border-line border-t-[3px] border-t-copper bg-surface-raised p-4 sm:p-6" aria-label="{{ __('The notice you opened') }}">
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <h2 class="t-title text-xl">{{ $opened->title }}</h2>
-                <span class="t-label border border-line px-2 py-1 text-ink-soft">{{ $opened->audienceLabel() }}</span>
+                <span class="t-label border border-line px-2 py-1 text-ink-soft">{{ $opened->audienceLabel($nameStudents) }}</span>
             </div>
             @if ($opened->whenLabel())
                 <p class="t-num text-body text-copper-text">{{ $opened->whenLabel() }}</p>
@@ -40,6 +40,7 @@
             @if ($opened->body)
                 <p class="text-body leading-7 whitespace-pre-line text-ink">{{ $opened->body }}</p>
             @endif
+            @include('livewire.communication.partials.notice-material', ['notice' => $opened, 'url' => $fileUrls[$opened->id] ?? null])
             <p class="text-sm text-ink-muted">
                 {{ __('Put up by :who on :when', ['who' => $opened->publishedBy?->name ?? __('the office'), 'when' => $opened->published_at?->format('d/m/Y') ?? '—']) }}
                 · <span class="text-warning">{{ __('no longer on the board') }}</span>
@@ -78,6 +79,9 @@
                                 $notice->whenLabel(),
                                 $notice->publishedBy?->name,
                                 $notice->published_at?->translatedFormat('j M'),
+                                // Said before it is opened: "there is a file to read".
+                                $notice->attachmentLabel(),
+                                $notice->link_url ? __('Link') : null,
                             ])->filter()->implode(' · ') }}
                         </span>
                     </button>
@@ -86,11 +90,12 @@
                         <div class="flex flex-col gap-3 border-t border-line-soft px-4 py-4 sm:px-5">
                             @if ($notice->body)
                                 <p class="text-body leading-7 whitespace-pre-line text-ink">{{ $notice->body }}</p>
-                            @else
+                            @elseif (! $notice->hasAttachment() && ! $notice->link_url)
                                 <p class="text-body text-ink-muted">{{ __('Nothing more than the title.') }}</p>
                             @endif
+                            @include('livewire.communication.partials.notice-material', ['notice' => $notice, 'url' => $fileUrls[$notice->id] ?? null])
                             <p class="text-sm text-ink-muted">
-                                {{ __('For: :who', ['who' => $notice->audienceLabel()]) }}
+                                {{ __('For: :who', ['who' => $notice->audienceLabel($nameStudents)]) }}
                                 @if ($notice->expires_on)
                                     · {{ __('up until :date', ['date' => $notice->expires_on->format('d/m/Y')]) }}
                                 @endif
@@ -119,7 +124,7 @@
                             <span class="flex min-w-0 flex-col">
                                 <span class="text-body font-medium text-ink group-hover:text-copper-text">{{ $event->title }}</span>
                                 <span class="text-sm text-ink-muted">
-                                    {{ collect([$event->event_time, $event->venue])->filter()->implode(' · ') ?: $event->audienceLabel() }}
+                                    {{ collect([$event->event_time, $event->venue])->filter()->implode(' · ') ?: $event->audienceLabel($nameStudents) }}
                                 </span>
                             </span>
                         </button>

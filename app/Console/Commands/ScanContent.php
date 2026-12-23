@@ -2,24 +2,28 @@
 
 namespace App\Console\Commands;
 
-use App\Models\UiText;
+use App\Support\Content\UiTextStore;
 use Illuminate\Console\Command;
 use Illuminate\Support\Str;
 use SplFileInfo;
 use Symfony\Component\Finder\Finder;
 
 /**
- * Collect every word the application says into `ui_texts` (M22-08).
+ * Collect every word the application says, page by page (M22-08).
+ *
+ * Writes `resources/content/pages.json` (page => the keys said on it) and adds
+ * every new key to the school's JSON file (storage/app/content/en.json) with
+ * the code's own words as its value.
  *
  * The strings are already all written `__('…')` - 4,500 of them, from the
  * sign-in page to the last column heading - so this reads them out of the
  * source rather than asking anybody to type them again. It is safe to run
- * after every change: a string already in the table keeps whatever the school
- * reworded it to, and only where it was seen is refreshed.
+ * after every change: a key already in the file keeps whatever the school
+ * changed it to.
  *
- * `--prune` removes rows for strings the code no longer says **and** nobody
- * has reworded. A rewording is never deleted by a scan; a string that came
- * back would come back with the school's words still on it.
+ * `--prune` removes keys the code no longer says **and** nobody has changed.
+ * A rewording is never deleted by a scan; a string that came back would come
+ * back with the school's words still on it.
  */
 class ScanContent extends Command
 {
@@ -37,6 +41,11 @@ class ScanContent extends Command
         'app/Models' => 'php',
         'app/Console' => 'php',
         'app/Exceptions' => 'php',
+        'app/Notifications' => 'php',
+        'app/Jobs' => 'php',
+        'app/Rules' => 'php',
+        'app/Listeners' => 'php',
+        'app/Events' => 'php',
     ];
 
     public function handle(): int
@@ -54,7 +63,7 @@ class ScanContent extends Command
                 $screen = $this->screenOf($file);
 
                 foreach ($this->stringsIn($file->getContents()) as $string) {
-                    $found[$string] ??= ['screens' => [], 'kind' => $this->kindOf($string)];
+                    $found[$string] ??= ['screens' => []];
                     $found[$string]['screens'][$screen] = true;
                 }
             }
@@ -66,58 +75,42 @@ class ScanContent extends Command
             return self::FAILURE;
         }
 
-        $seen = [];
-        $added = 0;
-        $updated = 0;
-
-        $existing = UiText::all()->keyBy('key_hash');
+        // page => its keys, sorted, so a diff of the file reads as a change list.
+        $pages = [];
 
         foreach ($found as $source => $about) {
-            $hash = UiText::hash($source);
-            $seen[] = $hash;
-            $screens = array_values(array_slice(array_keys($about['screens']), 0, 12));
-
-            $row = $existing->get($hash);
-
-            $attributes = [
-                'source' => $source,
-                'seen_on' => $screens,
-                'kind' => $about['kind'],
-                'has_placeholders' => (bool) preg_match('/:[a-zA-Z_]+/', $source),
-            ];
-
-            if ($row === null) {
-                UiText::withoutEvents(fn () => UiText::create($attributes + ['key_hash' => $hash]));
-                $added++;
-
-                continue;
-            }
-
-            if ($row->seen_on !== $screens || $row->kind !== $attributes['kind']) {
-                // Quietly: where a string is used is the scanner's note, not a
-                // change anybody made, and the activity log is for people.
-                UiText::withoutEvents(fn () => $row->update($attributes));
-                $updated++;
+            foreach (array_keys($about['screens']) as $screen) {
+                $pages[$screen][] = $source;
             }
         }
 
+        ksort($pages, SORT_NATURAL | SORT_FLAG_CASE);
+
+        foreach ($pages as &$keys) {
+            sort($keys, SORT_NATURAL | SORT_FLAG_CASE);
+        }
+        unset($keys);
+
+        $store = app(UiTextStore::class);
+        $path = $store->pagesFile();
+
+        if (! is_dir(dirname($path))) {
+            mkdir(dirname($path), 0775, true);
+        }
+
+        file_put_contents($path, json_encode($pages, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES).PHP_EOL);
+
+        $result = $store->sync((bool) $this->option('prune'));
+        $all = $store->all();
+        $changed = count(array_filter($all, fn ($value, $key) => $value !== $key, ARRAY_FILTER_USE_BOTH));
+
         $this->components->twoColumnDetail('Strings the application says', (string) count($found));
-        $this->components->twoColumnDetail('New', (string) $added);
-        $this->components->twoColumnDetail('Re-filed', (string) $updated);
-        $this->components->twoColumnDetail('Reworded by the school', (string) UiText::changed()->count());
+        $this->components->twoColumnDetail('Pages', (string) count($pages));
+        $this->components->twoColumnDetail('New keys added to the JSON file', (string) $result['added']);
+        $this->components->twoColumnDetail('Changed by the school', (string) $changed);
 
         if ($this->option('prune')) {
-            $gone = UiText::whereNotIn('key_hash', $seen)->whereNull('value')->count();
-
-            UiText::withoutEvents(fn () => UiText::whereNotIn('key_hash', $seen)->whereNull('value')->delete());
-
-            $this->components->twoColumnDetail('Forgotten (no longer said, never reworded)', (string) $gone);
-
-            $kept = UiText::whereNotIn('key_hash', $seen)->count();
-
-            if ($kept > 0) {
-                $this->components->warn($kept.' reworded string(s) the code no longer says were kept.');
-            }
+            $this->components->twoColumnDetail('Forgotten (no longer said, never changed)', (string) $result['pruned']);
         }
 
         return self::SUCCESS;
@@ -160,7 +153,87 @@ class ScanContent extends Command
             $out[] = $string;
         }
 
-        return array_values(array_unique($out));
+        return array_values(array_unique([...$out, ...$this->wordsConstants($code)]));
+    }
+
+    /**
+     * The sentences inside every constant marked `#[Words]`.
+     *
+     * Those labels are shown through `__($label)`, which this scanner cannot
+     * follow, so the mark is how they reach the list. Codes are skipped: a
+     * string must have a capital letter or a space, and a dotted key with no
+     * space (`fees.collect`) or a snake_case name is never a sentence.
+     *
+     * @return list<string>
+     */
+    private function wordsConstants(string $code): array
+    {
+        if (! str_contains($code, '#[Words]')) {
+            return [];
+        }
+
+        $out = [];
+
+        preg_match_all('/#\[Words\]\s*(?:(?:public|private|protected|final)\s+)*const\s+(?:\w+\s+)?\w+\s*=\s*/', $code, $marks, PREG_OFFSET_CAPTURE);
+
+        foreach ($marks[0] as [$mark, $offset]) {
+            $at = $offset + strlen($mark);
+            // A list, or one string on its own (`const HEADING = 'Why not imported';`).
+            $body = ($code[$at] ?? '') === '['
+                ? $this->bracketBody($code, $at)
+                : (string) strstr(substr($code, $at), ';', true);
+            // A comment inside the list is the developer talking, not the screen.
+            $body = (string) preg_replace(['~/\*.*?\*/~s', '~^\s*//.*$~m'], '', $body);
+
+            preg_match_all('/\'((?:[^\'\\\\]|\\\\.)*)\'|"((?:[^"\\\\]|\\\\.)*)"/s', $body, $strings, PREG_SET_ORDER);
+
+            foreach ($strings as $match) {
+                $string = ($match[1] ?? '') !== ''
+                    ? str_replace(["\\'", '\\\\'], ["'", '\\'], $match[1])
+                    : str_replace(['\\"', '\\\\'], ['"', '\\'], $match[2] ?? '');
+                $string = trim($string);
+
+                $sentence = $string !== ''
+                    && preg_match('/[A-Za-z]/', $string)
+                    && (str_contains($string, ' ') || preg_match('/[A-Z]/', $string))
+                    && (str_contains($string, ' ') || ! preg_match('/[._\/:]/', $string));
+
+                if ($sentence) {
+                    $out[] = $string;
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /** What sits between the "[" at $open and the "]" that closes it. */
+    private function bracketBody(string $code, int $open): string
+    {
+        $depth = 0;
+        $length = strlen($code);
+
+        for ($i = $open; $i < $length; $i++) {
+            $char = $code[$i];
+
+            if ($char === "'" || $char === '"') {
+                for ($i++; $i < $length && $code[$i] !== $char; $i++) {
+                    if ($code[$i] === '\\') {
+                        $i++;
+                    }
+                }
+
+                continue;
+            }
+
+            if ($char === '[') {
+                $depth++;
+            } elseif ($char === ']' && --$depth === 0) {
+                return substr($code, $open + 1, $i - $open - 1);
+            }
+        }
+
+        return '';
     }
 
     /** "Fees · Fee setup" - how the list is read. */
@@ -168,6 +241,17 @@ class ScanContent extends Command
     {
         $path = str_replace('\\', '/', $file->getPathname());
         $path = Str::after($path, str_replace('\\', '/', base_path()).'/');
+
+        // Strings that moved out of a view but are still said on its screen.
+        // The sign-in words live in one class so the app shows them too; the
+        // school still finds them under the sign-in page.
+        $exact = [
+            'app/Support/Auth/SignInScreen.php' => 'Sign in · Login',
+        ];
+
+        if (isset($exact[$path])) {
+            return $exact[$path];
+        }
 
         $known = [
             'resources/views/livewire/' => '',
@@ -188,18 +272,8 @@ class ScanContent extends Command
             }
         }
 
-        return Str::headline(Str::before(Str::after($path, 'app/'), '.php'));
-    }
-
-    /** A rough shape, so the list can be read: a button, a label, a sentence. */
-    private function kindOf(string $string): string
-    {
-        return match (true) {
-            str_ends_with($string, '?') => 'question',
-            mb_strlen($string) > 90 => 'paragraph',
-            str_ends_with($string, '.') => 'sentence',
-            mb_strlen($string) <= 24 => 'label',
-            default => 'text',
-        };
+        return collect(explode('/', Str::before(Str::after($path, 'app/'), '.php')))
+            ->map(fn (string $part) => Str::headline($part))
+            ->implode(' · ');
     }
 }

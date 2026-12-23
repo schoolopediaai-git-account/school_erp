@@ -8,6 +8,7 @@ use App\Models\ReportFile;
 use App\Models\User;
 use App\Support\Context\SchoolContext;
 use App\Support\Files\UploadHandler;
+use App\Support\Queue\WebQueueRunner;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -54,16 +55,26 @@ class ReportFileService
         ]);
 
         if ($kind === ReportFile::REPORT_CARDS) {
-            BuildReportCards::dispatch($file->id)->onQueue(self::QUEUE);
+            BuildReportCards::dispatch($file->id)->onQueue(self::QUEUE)->onConnection(WebQueueRunner::connection());
         }
 
         return $file;
     }
 
-    /** @return Collection<int, ReportFile> the school's recent files of a kind */
-    public function recent(string $kind, int $limit = 6): Collection
+    /**
+     * The school's recent files of a kind, made in one session: the one
+     * picked in the top bar unless another is named.
+     *
+     * @return Collection<int, ReportFile>
+     */
+    public function recent(string $kind, int $limit = 6, ?int $sessionId = null): Collection
     {
-        return ReportFile::query()->where('kind', $kind)->recent()->limit($limit)->get();
+        return ReportFile::query()
+            ->where('kind', $kind)
+            ->where('academic_session_id', $sessionId ?? $this->context->sessionId())
+            ->recent()
+            ->limit($limit)
+            ->get();
     }
 
     public function starting(ReportFile $file): void

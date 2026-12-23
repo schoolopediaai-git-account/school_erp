@@ -82,10 +82,12 @@ class Timetable extends Model
 
     public function statusLabel(): string
     {
-        return match ($this->status) {
-            self::DRAFT => __('Draft'),
-            self::PUBLISHED => __('Running'),
-            default => __('Replaced'),
+        // The Make the timetable page's words (owner, 2026-10-27).
+        return match (true) {
+            $this->status === self::DRAFT => __('New, not in use'),
+            $this->status === self::PUBLISHED && (bool) $this->effective_from?->isFuture() => __('Waiting to start'),
+            $this->status === self::PUBLISHED => __('In use'),
+            default => __('Old'),
         };
     }
 }

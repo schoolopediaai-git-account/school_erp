@@ -232,16 +232,54 @@ it('works the fine out on the unpaid fee, never on the fine itself', function ()
 
 // ------------------------------------------------------------ allocation
 
-it('clears the oldest instalment first, and the fine before the fee', function () {
+it('clears the oldest instalment first, and the fee before the fine', function () {
     billedStudent();
     $this->sums->refresh($this->student, '2026-05-07');   // Q1 fine 500
 
+    // A part payment goes to the fee; the late fee is not touched (owner, 2026-11-17).
     $plan = $this->sums->allocate($this->student, 5000, '2026-05-07');
 
     expect($plan['allocations'])->toHaveCount(1);
-    expect($plan['allocations'][0]['fine'])->toBe(500.0);
-    expect($plan['allocations'][0]['principal'])->toBe(4500.0);
+    expect($plan['allocations'][0]['fine'])->toBe(0.0);
+    expect($plan['allocations'][0]['principal'])->toBe(5000.0);
     expect($plan['unallocated'])->toBe(0.0);
+
+    // The whole of it: the fee, then the fine.
+    $full = $this->sums->allocate($this->student, 11874, '2026-05-07');
+
+    expect($full['allocations'][0]['principal'])->toBe(11374.0)
+        ->and($full['allocations'][0]['fine'])->toBe(500.0);
+});
+
+it('never part pays a late fee: short of a whole line, the rest goes to the next line\'s fee', function () {
+    billedStudent();
+    $this->sums->refresh($this->student, '2026-05-07');   // Q1: 11,374 + 500 fine
+
+    $plan = $this->sums->allocate($this->student, 11500, '2026-05-07');
+
+    expect($plan['allocations'][0]['principal'])->toBe(11374.0)
+        ->and($plan['allocations'][0]['fine'])->toBe(0.0)
+        ->and($plan['allocations'][1]['amount'])->toBe(126.0)
+        ->and($plan['allocations'][1]['fine'])->toBe(0.0);
+});
+
+it('keeps the late fee owed after a part payment, until it is paid or waived', function () {
+    billedStudent();
+
+    $this->counter->collect($this->student, 5000, ['on' => '2026-05-07']);
+
+    $line = fn (string $on) => collect($this->sums->quote($this->student, $on)['lines'])->first();
+
+    // ₹5,000 all fee: ₹6,374 of fee and the ₹500 fine still owed.
+    expect($line('2026-05-07')['fine_paid'])->toBe(0.0)
+        ->and($line('2026-05-07')['fine_owing'])->toBe(500.0)
+        ->and($line('2026-05-07')['balance'])->toBe(6874.0);
+
+    // The rest, fine and all: the fine is now paid.
+    $receipt = $this->counter->collect($this->student, 6874, ['on' => '2026-05-07']);
+
+    expect((float) $receipt->fine_amount)->toBe(500.0)
+        ->and($this->sums->finePaidSoFar(\App\Models\FeeDemand::query()->where('student_id', $this->student->id)->orderBy('due_date')->first()))->toBe(500.0);
 });
 
 it('spills over into the next instalment when the first is cleared', function () {

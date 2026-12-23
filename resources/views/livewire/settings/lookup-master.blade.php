@@ -1,12 +1,12 @@
 <div class="flex flex-col gap-10">
     <x-page-header
         :title="__('Master lists')"
-        :subtitle="__('The controlled lists the forms offer — designations, departments, employment types and the rest. One table behind all of them, so a value you add here is available everywhere at once.')"
+        :subtitle="__('The choices the forms offer, like designations and departments. A value added here shows on every form.')"
     >
         <x-slot:actions>
-            @unless ($showForm)
+            @if (! $showForm && Gate::allows('settings.lists:add'))
                 <x-button wire:click="startAdding">{{ __('Add value') }}</x-button>
-            @endunless
+            @endif
         </x-slot:actions>
     </x-page-header>
 
@@ -47,10 +47,10 @@
                             ['list' => __($label), 'count' => $values->count()],
                         ) }}
                         {{ match ($type) {
-                            'subject_kind' => __('Each category prints as its own section of the report card — Scholastic, Co-scholastic, Life skills — with the subjects in it that are shown on the report card. Renaming a category renames that section everywhere.'),
-                            'subject_source', 'subject_exam_type', 'subject_result' => __('The choices on the subject form. Rename them to your school’s words or add your own — each says how it works, so marks, grades and the transfer certificate keep behaving.'),
+                            'subject_kind' => __('Each category is its own section of the report card. Renaming it renames that section everywhere.'),
+                            'subject_source', 'subject_exam_type', 'subject_result' => __('The choices on the subject form. Rename them or add your own, and pick how each one works.'),
                             default => $behaviour
-                                ? __('Records point at these, so renaming a value updates every record that holds it. Each value says how it works, so a value you add behaves like the built-in one it names.')
+                                ? __('Renaming a value changes it on every record that uses it. A new value works like the built-in one you pick for it.')
                                 : __('Records point at these, so renaming a value updates every record that holds it.'),
                         } }}
                     </p>
@@ -122,12 +122,12 @@
                                              in admin screens. --}}
                                         <x-row-actions :actions="[
                                             (! $value->isNational() || $editableBuiltIns)
-                                                ? ['label' => __('Edit'), 'click' => 'edit('.$value->id.')', 'active' => $editing === $value->id]
+                                                ? ['label' => __('Edit'), 'click' => 'edit('.$value->id.')', 'active' => $editing === $value->id, 'can' => 'settings.lists:edit']
                                                 : null,
-                                            ['label' => $value->is_active ? __('Deactivate') : __('Activate'), 'click' => 'toggleActive('.$value->id.')'],
+                                            ['label' => $value->is_active ? __('Deactivate') : __('Activate'), 'click' => 'toggleActive('.$value->id.')', 'can' => 'settings.lists:edit'],
                                             $value->isNational()
                                                 ? null
-                                                : ['label' => __('Delete'), 'click' => '$set(\'confirmingDelete\', '.$value->id.')', 'danger' => true],
+                                                : ['label' => __('Delete'), 'click' => '$set(\'confirmingDelete\', '.$value->id.')', 'danger' => true, 'can' => 'settings.lists:delete'],
                                         ]" />
                                     </div>
                                 </td>
@@ -179,7 +179,7 @@
                             {{-- The choices are a list of their own: add one here, or
                                  go and rename them. --}}
                             @if ($optionList)
-                                @if ($addingOption)
+                                @if ($addingOption && Gate::allows('settings.lists:add'))
                                     <div class="-mt-4 flex flex-col gap-5 border-l-[3px] border-l-amber bg-surface-sunk p-4" wire:key="add-option">
                                         <p class="t-overline text-copper-text">{{ __('New :noun', ['noun' => $behaviour['noun'] ?? __('value')]) }}</p>
                                         <x-form.field
@@ -206,10 +206,12 @@
                                     </div>
                                 @else
                                     <div class="-mt-4 flex flex-wrap items-center gap-x-5 gap-y-1">
-                                        <button type="button" wire:click="startAddingOption" class="t-label inline-flex items-center gap-1.5 text-copper-text transition-colors hover:text-copper">
-                                            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" class="h-3.5 w-3.5" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>
-                                            {{ __('Add a :noun', ['noun' => $behaviour['noun'] ?? __('value')]) }}
-                                        </button>
+                                        @can('settings.lists:add')
+                                            <button type="button" wire:click="startAddingOption" class="t-label inline-flex items-center gap-1.5 text-copper-text transition-colors hover:text-copper">
+                                                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" class="h-3.5 w-3.5" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>
+                                                {{ __('Add a :noun', ['noun' => $behaviour['noun'] ?? __('value')]) }}
+                                            </button>
+                                        @endcan
                                         <a href="{{ route('settings.lists', ['type' => $optionList]) }}" wire:navigate class="t-label inline-flex items-center gap-1.5 text-ink-muted transition-colors hover:text-copper">
                                             {{ __('Rename or manage :list', ['list' => mb_strtolower(__($types[$optionList]))]) }}
                                             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" class="h-3.5 w-3.5" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" /></svg>
@@ -231,12 +233,12 @@
                 <div class="border-l-[3px] border-l-copper bg-surface-sunk px-6 py-5">
                     <p class="t-overline text-copper-text">{{ __('Deactivate, do not delete') }}</p>
                     <p class="mt-2 text-body leading-6 text-ink-soft">
-                        {{ __('A value somebody already holds cannot be deleted — the record would point at nothing and a report would quietly stop counting it. Deactivating keeps it readable on old records and stops offering it on new ones.') }}
+                        {{ __('A value in use cannot be deleted. Deactivate it: old records keep it, and new forms stop offering it.') }}
                     </p>
                     <p class="mt-4 text-body leading-6 text-ink-soft">
                         {{ $editableBuiltIns
-                            ? __('Built-in values on this list can be renamed, remapped and switched off to suit your school — only their code stays. Values you add can be edited, and deleted while nothing holds them.')
-                            : __('Built-in values ship with the application and are shared, so they can be deactivated but not renamed. Roles are managed separately, because the application itself branches on them.') }}
+                            ? __('Built-in values can be renamed, changed and switched off; only the code stays. Your own values can be deleted while nothing uses them.')
+                            : __('Built-in values can be switched off, but not renamed. Roles are managed on their own page.') }}
                     </p>
                     <div class="mt-5">
                         <x-button variant="ghost" size="sm" href="{{ route('settings.roles') }}" wire:navigate>{{ __('Open roles') }}</x-button>

@@ -2,14 +2,24 @@
     The card design panel (EditsIdCardDesign): which details print and in what
     order, the colour, the validity line, who signs and their signature.
     Saved as it changes. Needs $design, $fieldLabels, $maxFields.
---}}
-<x-card :lift="false" tone="raised" :title="__('Card design')">
-    <x-slot:action>
-        <button type="button" wire:click="$toggle('designOpen')" aria-expanded="{{ $designOpen ? 'true' : 'false' }}"
-            class="t-label text-sm text-copper-text hover:text-copper">{{ $designOpen ? __('Close') : __('Change size & design') }}</button>
-    </x-slot:action>
 
-    @if (! $designOpen)
+    Changing the design is the card page's Edit, taking the signature off its
+    Delete (Settings -> Permissions). Without Edit the panel is the summary
+    only - nothing to open, nothing to change.
+--}}
+@php
+    $designPage = $cardType === \App\Models\IdCardSetting::STAFF ? 'staff.id-cards' : 'students.id-cards';
+    $canEditDesign = Gate::allows($designPage.':edit');
+@endphp
+<x-card :lift="false" tone="raised" :title="__('Card design')">
+    @if ($canEditDesign)
+        <x-slot:action>
+            <button type="button" wire:click="$toggle('designOpen')" data-guide="design-open" aria-expanded="{{ $designOpen ? 'true' : 'false' }}"
+                class="t-label text-sm text-copper-text hover:text-copper">{{ $designOpen ? __('Close') : __('Change size & design') }}</button>
+        </x-slot:action>
+    @endif
+
+    @if (! $designOpen || ! $canEditDesign)
         <div class="-mt-2 flex flex-col gap-2">
             {{-- The sizes in view even when the panel is shut: they are what people look for. --}}
             <p class="flex flex-wrap gap-2">
@@ -18,12 +28,14 @@
             </p>
             <p class="text-sm leading-6 text-ink-muted">
                 {{ __('Prints: :list.', ['list' => collect($design['fields'])->map(fn ($f) => $fieldLabels[$f])->implode(', ') ?: __('the name only')]) }}
-                {{ __('Changes apply to every card from now on.') }}
+                @if ($canEditDesign)
+                    {{ __('Changes apply to every card from now on.') }}
+                @endif
             </p>
         </div>
     @else
         <div class="flex flex-col gap-5">
-            <div class="flex flex-col gap-2">
+            <div class="flex flex-col gap-2" data-guide="design-fields">
                 <p class="t-overline text-ink-muted">{{ __('Details under the name — up to :n lines', ['n' => $maxFields]) }}</p>
                 <ul class="flex flex-col divide-y divide-line-soft border border-line-soft">
                     @foreach ($design['fields'] as $at => $field)
@@ -52,13 +64,13 @@
             </div>
 
             {{-- Text sizes: larger reads better and fits fewer detail lines. --}}
-            <div class="grid gap-4 sm:grid-cols-2">
+            <div class="grid gap-4 sm:grid-cols-2" data-guide="design-sizes">
                 <x-form.select name="design.detail_size" wire:model.live="design.detail_size" keyed :label="__('Details text size')" :options="$detailSizes"
                     :helper="__('Larger reads better; fewer lines fit.')" />
                 <x-form.select name="design.name_size" wire:model.live="design.name_size" keyed :label="__('Name text size')" :options="$nameSizes" />
             </div>
 
-            <div class="grid gap-4 sm:grid-cols-2">
+            <div class="grid gap-4 sm:grid-cols-2" data-guide="design-look">
                 <div class="flex flex-col gap-1">
                     <label for="card-accent" class="t-overline text-ink-muted">{{ __('Colour') }}</label>
                     <span class="flex items-center gap-3">
@@ -73,10 +85,12 @@
                 </div>
             </div>
 
-            <div class="flex flex-wrap items-center gap-3">
+            <div class="flex flex-wrap items-center gap-3" data-guide="design-signature">
                 @if ($design['signature'])
                     <span class="t-label bg-success-fill px-2 py-1 text-success">{{ __('Signature added') }}</span>
-                    <button type="button" wire:click="dropSignature" class="t-label text-sm text-ink-muted hover:text-error">{{ __('Remove signature') }}</button>
+                    @can($designPage.':delete')
+                        <button type="button" wire:click="dropSignature" class="t-label text-sm text-ink-muted hover:text-error">{{ __('Remove signature') }}</button>
+                    @endcan
                 @else
                     <label class="t-label cursor-pointer text-sm text-copper-text hover:text-copper">
                         {{ __('Add a scanned signature') }}

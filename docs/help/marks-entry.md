@@ -46,7 +46,8 @@ all their marks (*28/40*), and where it stands:
 classes, narrow it with **Class**.
 
 **Teachers see only the subjects and sections they teach**, as the office has set
-them on *Timetable setup → Subject teachers*. Heads of school see every list.
+them on *Timetable setup → Subject teachers*, and the class teacher every
+subject of their own section. Heads of school see every list.
 
 ## 2. Type the marks
 

@@ -10,6 +10,7 @@ use App\Support\Lookups\LookupCatalogue;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 /**
@@ -41,6 +42,13 @@ class Subject extends Model
      */
 
     /** How a subject is examined: theory, practical, or both. */
+    /**
+     * A subject code: letters, digits, _ . and - only, up to 12 - like ENG,
+     * SOC_SCI, W.E. or IT-TH (owner 2026-11-12: dot and hyphen allowed, no
+     * other symbol). The form, the import and the board rules read this.
+     */
+    public const CODE_PATTERN = '/^[A-Za-z0-9_.\-]{1,12}$/';
+
     public const TYPES = ['THEORY', 'PRACTICAL', 'BOTH'];
 
     /**
@@ -88,6 +96,10 @@ class Subject extends Model
             'is_elective' => 'boolean',
             'modules' => 'array',
             'pass_percent' => 'integer',
+            'decides_pass' => 'boolean',
+            'theory_pass_marks' => 'integer',
+            'practical_pass_marks' => 'integer',
+            'practical_pass_percent' => 'integer',
         ];
     }
 
@@ -244,6 +256,17 @@ class Subject extends Model
             ->withTimestamps();
     }
 
+    /**
+     * The teachers ticked to enter its marks; none = all of its teachers and
+     * the class teachers (MarkEntryService::teaching).
+     *
+     * @return BelongsToMany<Staff, $this>
+     */
+    public function markStaff(): BelongsToMany
+    {
+        return $this->belongsToMany(Staff::class, 'subject_mark_staff')->withTimestamps();
+    }
+
     public function scopeOrdered(Builder $query): Builder
     {
         return $query->orderBy('sort_order')->orderBy('name');
@@ -276,10 +299,55 @@ class Subject extends Model
         return ! $this->isGraded();
     }
 
+    /**
+     * The grade scale it is graded on (simple-grades-plan.md); none: the
+     * school's total scale for a Number subject's grade.
+     *
+     * @return BelongsTo<GradeScale, $this>
+     */
+    public function gradeScale(): BelongsTo
+    {
+        return $this->belongsTo(GradeScale::class);
+    }
+
     /** The report card shows a grade, given directly or worked out from marks. */
     public function showsGrade(): bool
     {
         return in_array($this->result_as, ['GRADE', 'MARKS_TO_GRADE'], true);
+    }
+
+    /** Marks entered for it are turned into a grade on the report card. */
+    public function convertsToGrade(): bool
+    {
+        return $this->result_as === 'MARKS_TO_GRADE';
+    }
+
+    /**
+     * Each student gets either marks or a grade picked directly, and the
+     * report card shows what was entered (marks-or-grade-plan.md 2b).
+     */
+    public function marksOrGrade(): bool
+    {
+        return $this->result_as === 'MARKS_OR_GRADE';
+    }
+
+    /**
+     * Marks are entered for it, and a teacher may instead pick a grade for a
+     * student: marks or grade, and marks shown as a grade (owner, 2026-12-05).
+     */
+    public function takesEitherMarksOrGrade(): bool
+    {
+        return $this->marksOrGrade() || $this->convertsToGrade();
+    }
+
+    /**
+     * Its marks count in the total, percentage and rank. A graded subject has
+     * none; a marks-or-grade one counts in no total, so every student's total
+     * is made of the same subjects (owner, 2026-12-05).
+     */
+    public function countsInTotal(): bool
+    {
+        return ! $this->isGraded() && ! $this->marksOrGrade();
     }
 
     /** The school's name for the result type, else the built-in one. */
@@ -292,6 +360,7 @@ class Subject extends Model
         return match ($this->result_as) {
             'GRADE' => __('Grade'),
             'MARKS_TO_GRADE' => __('Marks → grade'),
+            'MARKS_OR_GRADE' => __('Marks or grade'),
             default => __('Marks'),
         };
     }
@@ -306,18 +375,98 @@ class Subject extends Model
         return $this->isGraded() ? null : $this->pass_percent;
     }
 
-    /** What the list shows: "33% to pass", "No pass mark", or "Graded". */
+    /**
+     * The practical pass mark, when the practical is passed on its own: a
+     * subject examined in practical, with the number set. Otherwise null, and
+     * the pass mark applies to the whole total as it always did.
+     */
+    public function practicalPassMark(): ?int
+    {
+        return $this->decidesPass() && $this->hasPractical() ? $this->practical_pass_marks : null;
+    }
+
+    /**
+     * The marks it takes to pass the theory - the paper and class work - as
+     * a number (owner, 2026-09-23). Null for a subject not examined in
+     * theory, one that decides no pass, or with none set.
+     */
+    public function theoryPassMarks(): ?int
+    {
+        return $this->decidesPass() && $this->hasTheory() ? $this->theory_pass_marks : null;
+    }
+
+    /**
+     * Theory and practical are passed separately, not on the total: a
+     * subject examined in both, with a pass mark set for either part.
+     */
+    public function passesPartsSeparately(): bool
+    {
+        return $this->type === 'BOTH' && ($this->theoryPassMarks() !== null || $this->practicalPassMark() !== null);
+    }
+
+    /**
+     * The subject's own pass marks for a whole paper, as a number: the
+     * theory's, the practical's, or both added up. The only pass marks there
+     * are (ExamSubject::passMarksFor, owner 2026-09-30).
+     */
+    public function subjectPassMarks(): ?int
+    {
+        $theory = $this->theoryPassMarks();
+        $practical = $this->practicalPassMark();
+
+        return ($theory === null && $practical === null) ? null : (int) $theory + (int) $practical;
+    }
+
+    /**
+     * Whether the exam's pass marks apply to it - a marked subject whose tick
+     * is on. Graded subjects and a school's own "never fails anybody"
+     * subjects do not decide a pass.
+     */
+    public function decidesPass(): bool
+    {
+        return ! $this->isGraded() && ! $this->marksOrGrade() && (bool) ($this->decides_pass ?? true);
+    }
+
+    /** What the list shows: "Pass 33", "Theory 26 · Practical 10", "No pass mark", or "Graded". */
     public function passLabel(): string
     {
+        $theory = $this->theoryPassMarks();
+        $practical = $this->practicalPassMark();
+
         return match (true) {
             $this->isGraded() => __('Graded'),
-            $this->passMark() === null => __('No pass mark'),
-            default => __(':n% to pass', ['n' => $this->passMark()]),
+            ! $this->decidesPass() => __('No pass mark'),
+            $theory !== null && $practical !== null => __('Theory :t · Practical :p to pass', ['t' => $theory, 'p' => $practical]),
+            $theory !== null => __(':n to pass', ['n' => $theory]),
+            $practical !== null => __(':n to pass', ['n' => $practical]),
+            default => __('Pass marks set with each exam'),
         };
     }
 
     public function label(): string
     {
         return $this->short_name ?: $this->name;
+    }
+
+    /** What it is examined as, in a word or two. */
+    public function typeLabel(): string
+    {
+        return match ($this->type) {
+            'PRACTICAL' => __('Practical'),
+            'BOTH' => __('Theory + Practical'),
+            default => __('Theory'),
+        };
+    }
+
+    /** "ENG · Theory" - shown with the name on screens (x-subject-tag). */
+    public function tag(): string
+    {
+        return collect([$this->code, $this->typeLabel()])->filter()->implode(' · ');
+    }
+
+    /** "English (ENG · Theory)" - for a dropdown or a line of plain text. */
+    public function fullLabel(): string
+    {
+        return $this->name.' ('.$this->tag().')';
     }
 }

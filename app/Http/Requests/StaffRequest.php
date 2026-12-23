@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Rules\DistrictInState;
 use App\Support\Lookups\LookupCatalogue;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -69,6 +70,9 @@ class StaffRequest extends FormRequest
                 'nullable', 'required_unless:'.$ref('status_code').','.implode(',', $onRoll),
                 'date', 'after_or_equal:'.$ref('joined_on'), 'before_or_equal:'.$today,
             ],
+            // Why they left (owner, 2026-12-12) - written on the Staff left box;
+            // here it can be read and corrected.
+            'leaving_reason' => ['nullable', 'string', 'max:500'],
             'is_teaching' => ['boolean'],
             'reports_to_id' => ['nullable', 'integer', 'exists:staff,id', Rule::notIn([$ignoreStaffId])],
 
@@ -105,12 +109,14 @@ class StaffRequest extends FormRequest
             ],
             'current_address' => ['required', 'string', 'max:500'],
             'current_city' => ['required', 'string', 'max:80'],
-            'current_district' => ['nullable', 'string', 'max:80'],
+            // From the district list, under the state beside it; the text
+            // column is filled from the list by the model.
+            'current_district_id' => ['nullable', 'integer', new DistrictInState($ref('current_state_code'))],
             'current_state_code' => ['required', $vocabulary('state')],
             'current_pin' => ['required', 'digits:6'],
             'permanent_address' => ['nullable', 'string', 'max:500'],
             'permanent_city' => ['nullable', 'string', 'max:80'],
-            'permanent_district' => ['nullable', 'string', 'max:80'],
+            'permanent_district_id' => ['nullable', 'integer', new DistrictInState($ref('permanent_state_code'))],
             'permanent_state_code' => ['nullable', $vocabulary('state')],
             'permanent_pin' => ['nullable', 'digits:6'],
             // The emergency contact is optional for staff (owner, 2026-09-14) -
@@ -139,10 +145,14 @@ class StaffRequest extends FormRequest
             // Step 5 - statutory and bank
             'pf_uan' => ['nullable', 'digits:12'],
             'esi_number' => ['nullable', 'string', 'max:20'],
-            'bank_name' => ['nullable', 'string', 'max:80'],
+            'bank_code' => ['nullable', $vocabulary('bank')],
             'bank_account_no' => ['nullable', 'string', 'max:30'],
             'bank_ifsc' => ['nullable', 'regex:/^[A-Z]{4}0[A-Z0-9]{6}$/'],
-            'gross_salary' => ['nullable', 'numeric', 'min:0', 'max:99999999.99'],
+            // The salary is Payroll's: saved through SalarySetupService, and
+            // only for a user holding payroll.structure. Empty = no salary yet.
+            'monthly_salary' => ['nullable', 'required_if:'.$ref('salary_breakup').',true', 'numeric', 'min:0', 'max:99999999.99'],
+            'salary_breakup' => ['nullable', 'boolean'],
+            'salary_template_id' => ['nullable', 'required_if:'.$ref('salary_breakup').',true', 'integer', 'exists:salary_templates,id'],
             'notes' => ['nullable', 'string', 'max:1000'],
         ];
     }
@@ -167,9 +177,14 @@ class StaffRequest extends FormRequest
             'left_on.required_unless' => __('Record the date they left.'),
             'left_on.after_or_equal' => __('Nobody leaves before the day they joined.'),
             'reports_to_id.not_in' => __('Somebody cannot report to themselves.'),
-            'udid.required_if' => __('A UDID is required once the CWSN box is ticked.'),
+            'udid.required_if' => __('A UDISE number is required once the CWSN box is ticked.'),
+            'monthly_salary.required_if' => __('Type the monthly salary to break it up.'),
+            'salary_template_id.required_if' => __('Pick a salary template, or untick Break up salary.'),
+            'monthly_salary.numeric' => __('Type the monthly salary in rupees, like 25000.'),
             'tet_roll_no.required_if' => __('Record the TET/CTET roll number.'),
             'subjects_taught.required_if' => __('Name the subjects this teacher takes.'),
+            'current_district_id.integer' => __('Pick the district. Not in the list? Use “+ Add a district” under it.'),
+            'permanent_district_id.integer' => __('Pick the district. Not in the list? Use “+ Add a district” under it.'),
         ];
     }
 
@@ -183,22 +198,27 @@ class StaffRequest extends FormRequest
     public static function attributeNames(): array
     {
         return [
-            'role_id' => 'role',
-            'designation_code' => 'designation',
-            'department_code' => 'department',
-            'employment_type_code' => 'employment type',
-            'marital_status_code' => 'marital status',
-            'category_code' => 'category',
-            'religion_code' => 'religion',
-            'highest_qualification_code' => 'highest qualification',
-            'emergency_relationship' => 'relationship',
-            'status_code' => 'status',
-            'current_state_code' => 'state',
-            'permanent_state_code' => 'state',
-            'reports_to_id' => 'reporting to',
-            'dob' => 'date of birth',
-            'joined_on' => 'date of joining',
-            'left_on' => 'date of leaving',
+            'role_id' => __('role'),
+            'designation_code' => __('designation'),
+            'department_code' => __('department'),
+            'employment_type_code' => __('employment type'),
+            'marital_status_code' => __('marital status'),
+            'category_code' => __('category'),
+            'religion_code' => __('religion'),
+            'highest_qualification_code' => __('highest qualification'),
+            'emergency_relationship' => __('relationship'),
+            'status_code' => __('status'),
+            'bank_code' => __('bank'),
+            'current_state_code' => __('state'),
+            'permanent_state_code' => __('state'),
+            'current_district_id' => __('district'),
+            'permanent_district_id' => __('district'),
+            'reports_to_id' => __('reporting to'),
+            'dob' => __('date of birth'),
+            'joined_on' => __('date of joining'),
+            'left_on' => __('date of leaving'),
+            'monthly_salary' => __('monthly salary'),
+            'salary_template_id' => __('salary template'),
         ];
     }
 }

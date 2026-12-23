@@ -203,6 +203,7 @@ Follow `PROJECT_PLAN.md` §13.5 and ADR-007 / ADR-016 / ADR-018.
 - Compose from `resources/views/components/` — `<x-button>`, `<x-form.field>`, `<x-table>`, `<x-page-header>`, `<x-filter-panel>`, `<x-empty-state>`, `<x-modal>`. **A new one-off table or form pattern is a defect, not a design.** If the system genuinely lacks something, propose the component — do not add a second way to do the same thing.
 - `<x-form.phone>` (10 digits typed, `+91` painted), `<x-form.date>` (`dd/MM/yyyy` in, `Y-m-d` out) and `<x-form.address>` (State → District → City → PIN) are **mandatory** — they are product rules, not screen choices.
 - The layout comes from the reference too, not just the palette: full-width content inside the gutter (no page max width; prose and forms cap themselves), header band, heading → thin rule → content rhythm, bordered card grid, header-filled tables with horizontal separators only. Reference screenshots live in `design/reference/`; open the closest one when building a new screen.
+- Every screen is laid out on a **12-column grid** (owner, 2026-12-04): `grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-x-(--gutter)`, each block takes `lg:col-span-*` adding up to 12 in a row (form 4 + list 8, filters 3 or 4 each, full-width table 12). Below `lg` blocks stack in one column. No fixed-width column tracks such as `lg:grid-cols-[22rem_1fr]`.
 
 **Responsive is an acceptance condition (ADR-018), not a later pass:**
 

@@ -23,13 +23,9 @@
     // wide) a framed logo drops to 48px so the plate still fits.
     $compact = $framed ? 'in-[.mark-compact]:h-12 in-[.mark-compact]:w-12' : '';
 
-    // Board, affiliation and town under the name - what tells a parent this
-    // is their school and not another with the same name. Only what is filled in.
-    $facts = $details && $school ? array_values(array_filter([
-        $school->board_code,
-        $school->affiliation_no ? __('Affiliation No. :no', ['no' => $school->affiliation_no]) : null,
-        collect([$school->city, $school->state])->filter()->join(', ') ?: null,
-    ])) : [];
+    // Affiliation and town under the name. The app's sign-in screen
+    // reads the same list (Support\Auth\SignInScreen).
+    $facts = $details && $school ? $school->identityFacts() : [];
 @endphp
 
 <span {{ $attributes->merge([

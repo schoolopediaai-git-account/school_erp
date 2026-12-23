@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\StudentExportService;
 use App\Services\StudentService;
 use App\Support\Context\SchoolContext;
+use App\Support\Imports\Sheet;
 use Livewire\Livewire;
 
 /*
@@ -89,4 +90,17 @@ it('offers the export only to a role given it', function () {
     Livewire::actingAs($this->admin)
         ->test(StudentList::class)
         ->assertSee('Export to Excel');
+});
+
+it('marks the columns the admission form requires, and still reads them back', function () {
+    $export = app(StudentExportService::class);
+    $file = tempnam(sys_get_temp_dir(), 'exp').'.xlsx';
+    Sheet::write($file, 'Students', $export->headings(), [], $export->requiredPositions());
+    $header = iterator_to_array(Sheet::rows($file), false)[0];
+    @unlink($file);
+
+    expect($header)->toContain('First name *', 'Class *', 'Father mobile *', 'Admission no', 'Section')
+        ->and($header)->not->toContain('Admission no *', 'Section *')
+        ->and(array_values(Sheet::columnsOf($header, $export->labels(), $export->headings())))
+        ->toBe($export->labels());
 });

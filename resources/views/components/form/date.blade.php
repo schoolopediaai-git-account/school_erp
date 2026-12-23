@@ -11,6 +11,12 @@
     // They stay pickable - a closed day can still be looked at.
     'closed' => [],
     'closedSundays' => false,
+    // A field's own words for a date out of range - why, and what to do -
+    // in place of the plain "Cannot be earlier than ...".
+    'earliestMessage' => null,
+    'latestMessage' => null,
+    // Label for a screen reader only, in a table cell (as on x-form.select).
+    'hideLabel' => false,
 ])
 
 @php
@@ -50,15 +56,26 @@
     $resolvedMax = $max ?? $bounds['max'];
 
     $hasError = $errors->has($name);
+
+    // What the calendar says, through __() so Settings -> Content can reword it.
+    $words = [
+        'weekdays' => [__('Mo'), __('Tu'), __('We'), __('Th'), __('Fr'), __('Sa'), __('Su')],
+        'months' => [__('January'), __('February'), __('March'), __('April'), __('May'), __('June'),
+            __('July'), __('August'), __('September'), __('October'), __('November'), __('December')],
+        'format' => __('Enter the date as dd/mm/yyyy.'),
+        'earliest' => $earliestMessage ?? __('Cannot be earlier than :date.'),
+        'latest' => $latestMessage ?? __('Cannot be later than :date.'),
+        'future' => __('This date cannot be in the future.'),
+    ];
 @endphp
 
 <div
     class="flex w-full flex-col gap-2"
-    x-data="datePicker({ value: @js((string) $value), min: @js($resolvedMin), max: @js($resolvedMax), closed: @js((object) $closed), closedSundays: @js((bool) $closedSundays), sundayLabel: @js(__('Sunday — holiday')) })"
+    x-data="datePicker({ value: @js((string) $value), min: @js($resolvedMin), max: @js($resolvedMax), closed: @js((object) $closed), closedSundays: @js((bool) $closedSundays), sundayLabel: @js(__('Sunday — holiday')), words: @js($words) })"
     @keydown.escape.window="close()"
     @click.outside="close()"
 >
-    <label for="{{ $name }}-display" class="t-overline text-ink-muted">
+    <label for="{{ $name }}-display" @class(['t-overline text-ink-muted', 'sr-only' => $hideLabel])>
         {{ $label }}
         @if ($required)<span class="text-error" aria-hidden="true">*</span>@endif
     </label>

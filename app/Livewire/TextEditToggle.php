@@ -24,6 +24,9 @@ class TextEditToggle extends Component
 
     public bool $on = false;
 
+    /** Drawn as a row of the account menu (top bar below lg) instead of an icon button. */
+    public bool $menu = false;
+
     public function mount(): void
     {
         $this->on = (bool) session(self::SESSION_KEY, false);

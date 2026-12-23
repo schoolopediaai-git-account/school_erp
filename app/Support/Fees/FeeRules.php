@@ -2,13 +2,18 @@
 
 namespace App\Support\Fees;
 
+use App\Models\FeeBillingRule;
+use App\Models\FeeFineRule;
+use Illuminate\Support\Carbon;
+
 /**
  * Every number the fee module argues about, in one file (M08-01, M08-06).
  *
  * **Read this before changing anything here.** Thirteen of these are the
  * accountant's to decide and have not been signed yet
  * (`docs/rules/fees.md`). Three were settled by the owner on 2026-09-19 and
- * are marked. Everything else is the *proposed default* from
+ * are marked (one of them, where a mid-year bill starts, is the school's own
+ * choice since 2026-10-06). Everything else is the *proposed default* from
  * `docs/design/fees-module.md` §5, implemented so the module works end to end
  * and can be demonstrated.
  *
@@ -34,13 +39,23 @@ class FeeRules
     public const CONCESSION_IS_FLAT = true;
 
     /**
-     * A mid-year admission is billed from the instalment they join in.
+     * Where a mid-year admission's bill starts, until the school saves its own
+     * choice on Fee setup (FeeBillingRule).
      *
-     * Owner, 2026-09-19. Instalments already past are never raised. Whether
-     * the joining instalment is itself pro-rated is question 8, still open -
-     * and until it is answered it is charged whole.
+     * Owner, 2026-09-19: from the instalment they join in - instalments
+     * already past are never raised. Owner, 2026-10-06: the school may choose
+     * SESSION_START instead, when every instalment is raised and the ones
+     * already due fall due on the admission date (so no fine runs from a day
+     * before the child arrived). Whether the joining instalment is itself
+     * pro-rated is question 8 - until it is answered it is charged whole.
      */
-    public const BILL_FROM_JOINING_INSTALMENT = true;
+    public const MID_YEAR_FROM = self::MID_YEAR_FROM_JOINING;
+
+    /** Billed from the instalment the child joins in. The shipped default. */
+    public const MID_YEAR_FROM_JOINING = 'JOINING';
+
+    /** Billed every instalment of the session, whenever the child joined. */
+    public const MID_YEAR_FROM_SESSION_START = 'SESSION_START';
 
     /**
      * A transfer certificate carries no refund rule.
@@ -56,8 +71,12 @@ class FeeRules
     /** Q1 · A part payment clears the oldest due date first. */
     public const ALLOCATE_OLDEST_FIRST = true;
 
-    /** Q1 · Within one bill line, the fine is cleared before the fee. */
-    public const ALLOCATE_FINE_BEFORE_PRINCIPAL = true;
+    /**
+     * Q1 · Within one bill line, the fee is cleared before the fine. A part
+     * payment never touches the late fee: the fine stays owed on its own until
+     * it is paid in full or waived (owner, 2026-11-17).
+     */
+    public const ALLOCATE_FINE_BEFORE_PRINCIPAL = false;
 
     /** Q2 · Over-payment is held as a credit and applied to the next instalment. */
     public const HOLD_ADVANCE = true;
@@ -71,14 +90,28 @@ class FeeRules
     /** Q5a · Days after the due date before a fine starts. */
     public const FINE_GRACE_DAYS = 7;
 
-    /** Q5b · FLAT · PER_DAY · PERCENT_PER_MONTH. */
+    /**
+     * Q5b · FLAT · PER_DAY · PERCENT_PER_MONTH · PER_MONTH_STEP, or NONE. The school sets its
+     * own on Fee setup (FeeFineRule); these four are the rule until it does.
+     */
     public const FINE_MODE = self::FINE_PER_DAY;
+
+    public const FINE_NONE = 'NONE';
 
     public const FINE_FLAT = 'FLAT';
 
     public const FINE_PER_DAY = 'PER_DAY';
 
     public const FINE_PERCENT_PER_MONTH = 'PERCENT_PER_MONTH';
+
+    /**
+     * The amount for the 1st month late, twice it in the 2nd, three times in
+     * the 3rd ... up to the rule's max_months (owner, 2026-11-24). A month is
+     * a calendar month or part of one, counted from the first day late - so
+     * 28, 29, 30 or 31 days, and a 366-day year, come out right (owner,
+     * 2026-11-25; calendarMonthsLate()).
+     */
+    public const FINE_PER_MONTH_STEP = 'PER_MONTH_STEP';
 
     /** Q5b · Rupees per day late, for PER_DAY. */
     public const FINE_PER_DAY_AMOUNT = 50.0;
@@ -100,6 +133,17 @@ class FeeRules
 
     /** Q9b · A write-off above this needs a second approval. Null = always one person. */
     public const WRITE_OFF_SECOND_APPROVAL_ABOVE = 5000.0;
+
+    /**
+     * Q9c · A concession typed at the counter (Collect fees -> Concession ->
+     * Type an amount) that takes a student's counter concessions this session
+     * above the school's limit needs somebody with fees.concession.approve
+     * (the principal). Below it, fees.concession is enough. The school sets
+     * its own limit on Fee setup -> Settings (owner, 2026-11-26,
+     * FeeBillingRule::counter_concession_limit); this is the figure until it
+     * does.
+     */
+    public const COUNTER_CONCESSION_LIMIT = 5000.0;
 
     /** Q10 · A receipt may be cancelled any time, with a reason. Null = no window. */
     public const RECEIPT_CANCEL_WINDOW_DAYS = null;
@@ -135,24 +179,85 @@ class FeeRules
      * The one place the fine is worked out. The cap is applied last, against
      * the instalment it belongs to, and the result is rounded once (§5.4).
      */
-    public static function fine(float $unpaid, int $daysPastGrace, float $instalmentAmount): float
+    public static function fine(float $unpaid, int $daysPastGrace, float $instalmentAmount, ?int $monthsLate = null): float
     {
+        // Months late by the calendar when the caller knows the first day late
+        // (FeeDemand::fineMonthsLate); 30-day months only for a bare count of days.
+        $months = $daysPastGrace <= 0 ? 0 : ($monthsLate ?? (int) ceil($daysPastGrace / 30));
+
         if ($daysPastGrace <= 0 || $unpaid <= 0) {
             return 0.0;
         }
 
-        $fine = match (self::FINE_MODE) {
-            self::FINE_FLAT => self::FINE_PER_DAY_AMOUNT,
-            self::FINE_PER_DAY => self::FINE_PER_DAY_AMOUNT * $daysPastGrace,
-            self::FINE_PERCENT_PER_MONTH => $unpaid * (self::FINE_PERCENT / 100) * (int) ceil($daysPastGrace / 30),
+        // The school's own rule, set on Fee setup.
+        $rule = FeeFineRule::current();
+
+        $fine = match ($rule->mode) {
+            self::FINE_FLAT => (float) $rule->amount,
+            self::FINE_PER_DAY => (float) $rule->amount * $daysPastGrace,
+            self::FINE_PERCENT_PER_MONTH => $unpaid * ((float) $rule->percent / 100) * $months,
+            self::FINE_PER_MONTH_STEP => (float) $rule->amount * ($rule->max_months === null ? $months : min($months, $rule->max_months)),
             default => 0.0,
         };
 
-        if (self::FINE_CAP_PERCENT !== null) {
-            $fine = min($fine, $instalmentAmount * (self::FINE_CAP_PERCENT / 100));
+        if ($rule->cap_percent !== null) {
+            $fine = min($fine, $instalmentAmount * ((float) $rule->cap_percent / 100));
         }
 
         return Money::round($fine);
+    }
+
+    /**
+     * How late a line is, in the unit the school's late fee counts in (owner,
+     * 2026-11-24): months for a monthly rule (% per month, Grows each month),
+     * days for the rest. Counted from the end of the days of grace, the same
+     * as fine() - "2 months late" is the 2nd month's late fee.
+     */
+    public static function lateText(int $daysPastGrace, ?int $monthsLate = null): string
+    {
+        if (in_array(FeeFineRule::current()->mode, [self::FINE_PERCENT_PER_MONTH, self::FINE_PER_MONTH_STEP], true)) {
+            $months = $daysPastGrace <= 0 ? 0 : ($monthsLate ?? (int) ceil($daysPastGrace / 30));
+
+            return trans_choice('{1}1 month late|[2,*]:count months late', $months, ['count' => $months]);
+        }
+
+        return trans_choice('{1}1 day late|[2,*]:count days late', $daysPastGrace, ['count' => $daysPastGrace]);
+    }
+
+    /**
+     * Months late for PER_MONTH_STEP: 30 days or part of them each, counted
+     * from the end of the days of grace, never past the limit (null = none).
+     */
+    public static function monthsLate(int $daysPastGrace, ?int $maxMonths): int
+    {
+        $months = (int) ceil(max(0, $daysPastGrace) / 30);
+
+        return $maxMonths === null ? $months : min($months, $maxMonths);
+    }
+
+    /**
+     * Calendar months late, a part month counting as one: day 1 late is in
+     * month 1, the same date a month on starts month 2, and so on. A month
+     * runs to the same date the next month (31 January -> 28 or 29 February),
+     * so the length of each month and a leap year are counted as they fall
+     * (owner, 2026-11-25). 0 before the first day late.
+     */
+    public static function calendarMonthsLate(Carbon $firstDayLate, Carbon $on): int
+    {
+        $first = $firstDayLate->copy()->startOfDay();
+        $on = $on->copy()->startOfDay();
+
+        if ($on->lt($first)) {
+            return 0;
+        }
+
+        $months = 1;
+
+        while ($first->copy()->addMonthsNoOverflow($months)->lte($on)) {
+            $months++;
+        }
+
+        return $months;
     }
 
     /** Does a write-off of this size need a second person? */
@@ -160,6 +265,18 @@ class FeeRules
     {
         return self::WRITE_OFF_SECOND_APPROVAL_ABOVE !== null
             && $amount > self::WRITE_OFF_SECOND_APPROVAL_ABOVE;
+    }
+
+    /** The school's counter concession limit, in rupees (Fee setup -> Settings). */
+    public static function counterConcessionLimit(): float
+    {
+        return FeeBillingRule::current()->counterConcessionLimit();
+    }
+
+    /** Does a counter concession that brings the student's total to this need an approver? */
+    public static function counterConcessionNeedsApprover(float $studentTotal): bool
+    {
+        return $studentTotal > self::counterConcessionLimit();
     }
 
     /**
@@ -173,13 +290,12 @@ class FeeRules
     public static function unsigned(): array
     {
         return [
-            'How a part payment is allocated',
-            'What happens to an over-payment',
-            'Any ceiling on total concession',
-            'The late fee — grace, rate and cap',
-            'Rounding',
-            'Write-off authority and approval',
-            'Receipt cancellation and numbering',
+            __('How a part payment is allocated'),
+            __('What happens to an over-payment'),
+            __('Any ceiling on total concession'),
+            __('Rounding'),
+            __('Write-off authority and approval'),
+            __('Receipt cancellation and numbering'),
         ];
     }
 }

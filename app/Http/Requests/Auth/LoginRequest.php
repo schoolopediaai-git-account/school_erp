@@ -49,6 +49,20 @@ class LoginRequest extends FormRequest
         }
 
         RateLimiter::clear($this->throttleKey());
+
+        // The password was right; the office may still have closed this door
+        // (Staff -> Login access). Said plainly, since they proved who they are.
+        $user = Auth::user();
+
+        if (! $user->canUseWeb()) {
+            Auth::guard('web')->logout();
+
+            throw ValidationException::withMessages([
+                'email' => $user->isBlocked()
+                    ? __('This login has been blocked. Ask the school office.')
+                    : __('This login is for the phone app only. Ask the school office if you need the School ERP.'),
+            ]);
+        }
     }
 
     /**

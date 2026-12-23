@@ -26,11 +26,20 @@ class GradeScale extends Model
     /** The teacher chooses the grade. */
     public const DIRECT = 'DIRECT';
 
+    /**
+     * Either: every grade has its starting percentage, so marks turn into it,
+     * and a teacher may also pick it directly (marks-or-grade-plan.md 2a).
+     */
+    public const BOTH = 'BOTH';
+
+    /** @var list<string> */
+    public const KINDS = [self::MARKS, self::DIRECT, self::BOTH];
+
     protected $guarded = [];
 
     protected function casts(): array
     {
-        return ['is_active' => 'boolean'];
+        return ['is_active' => 'boolean', 'for_total' => 'boolean'];
     }
 
     /** @return HasMany<GradeScaleVersion, $this> newest first */
@@ -45,9 +54,16 @@ class GradeScale extends Model
         return $this->hasMany(GradeScaleUse::class);
     }
 
+    /** Its grades carry percentages, so marks turn into a grade on it. */
     public function convertsMarks(): bool
     {
-        return $this->kind === self::MARKS;
+        return in_array($this->kind, [self::MARKS, self::BOTH], true);
+    }
+
+    /** A teacher may pick one of its grades directly. */
+    public function givesDirectly(): bool
+    {
+        return in_array($this->kind, [self::DIRECT, self::BOTH], true);
     }
 
     /** The version in force on a day - the latest that had started by then. */
@@ -67,9 +83,10 @@ class GradeScale extends Model
         return $this->versionOn(now()) ?? $versions->last();
     }
 
+    /** How its grades are given, in words: it follows the bands (a % on every grade or none). */
     public function kindLabel(): string
     {
-        return $this->convertsMarks() ? __('Marks → grade') : __('Graded directly');
+        return $this->convertsMarks() ? __('From marks or picked') : __('Picked only');
     }
 
     public function scopeOrdered(Builder $query): Builder

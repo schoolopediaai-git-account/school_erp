@@ -2,6 +2,8 @@
 
 namespace App\Support\Exams;
 
+use App\Support\Printing\TcFormats;
+
 /**
  * What a board profile can say (M01-05, ADR-019) - the rules the result
  * engine and the Results screen read, never the board's name:
@@ -17,6 +19,9 @@ namespace App\Support\Exams;
  *                          filled into a new result the same way
  *   - `report_card_design` the design the board's results print in, when a
  *                          result does not choose one (M12-04)
+ *   - `tc_format`          the transfer certificate layout the board
+ *                          prescribes (Support\Printing\TcFormats); null is
+ *                          the default layout (M14-02)
  *
  * normalise() is the gate, on the way in and the way out, so an old or
  * hand-edited row can only ever say something the engine understands.
@@ -25,7 +30,7 @@ final class BoardRules
 {
     public const MAX_BEST_OF = 15;
 
-    /** @return array{best_of: ?int, always_counted: list<string>, compartment_limit: ?int, min_attendance: ?int, report_card_design: ?int} */
+    /** @return array{best_of: ?int, always_counted: list<string>, compartment_limit: ?int, min_attendance: ?int, report_card_design: ?int, tc_format: ?string} */
     public static function empty(): array
     {
         return [
@@ -34,12 +39,13 @@ final class BoardRules
             'compartment_limit' => null,
             'min_attendance' => null,
             'report_card_design' => null,
+            'tc_format' => null,
         ];
     }
 
     /**
      * @param  array<string, mixed>|null  $rules
-     * @return array{best_of: ?int, always_counted: list<string>, compartment_limit: ?int, min_attendance: ?int, report_card_design: ?int}
+     * @return array{best_of: ?int, always_counted: list<string>, compartment_limit: ?int, min_attendance: ?int, report_card_design: ?int, tc_format: ?string}
      */
     public static function normalise(?array $rules): array
     {
@@ -55,7 +61,7 @@ final class BoardRules
         };
 
         $codes = collect((array) ($r['always_counted'] ?? []))
-            ->filter(fn ($c) => is_string($c) && preg_match('/^[A-Za-z0-9_-]{1,20}$/', trim($c)))
+            ->filter(fn ($c) => is_string($c) && preg_match('/^[A-Za-z0-9_.\-]{1,20}$/', trim($c)))
             ->map(fn ($c) => strtoupper(trim($c)))
             ->unique()
             ->take(10)
@@ -68,6 +74,8 @@ final class BoardRules
             'compartment_limit' => $int($r['compartment_limit'] ?? null, 0, 10),
             'min_attendance' => $int($r['min_attendance'] ?? null, 1, 100),
             'report_card_design' => $int($r['report_card_design'] ?? null, 1, PHP_INT_MAX),
+            // Only a layout the application has a template for.
+            'tc_format' => is_string($r['tc_format'] ?? null) && array_key_exists($r['tc_format'], TcFormats::all()) ? $r['tc_format'] : null,
         ];
     }
 

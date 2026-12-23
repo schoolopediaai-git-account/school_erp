@@ -12,7 +12,7 @@
     @if ($register['rows'] === [])
         <div class="mt-4 flex flex-col items-start gap-3 border-l-[3px] border-l-line-strong bg-surface-sunk px-6 py-8">
             <p class="t-overline text-ink-muted">{{ __('Nobody on this register') }}</p>
-            <p class="max-w-prose text-body leading-6 text-ink-soft">{{ __('Choose a class and section with students on the roll, or the staff.') }}</p>
+            <p class="text-body leading-6 text-ink-soft">{{ __('Choose a class and section with students on the roll, or the staff.') }}</p>
         </div>
     @else
         {{-- Matrix screen: scrolls sideways at every width, the name column

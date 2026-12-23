@@ -76,7 +76,7 @@ class ActivityContext
             return null;
         }
 
-        $path = data_get($this->livewirePayload(), 'components.0.snapshot.memo.path');
+        $path = data_get($this->snapshot(), 'memo.path');
 
         return $path !== null
             ? url($path)
@@ -103,7 +103,7 @@ class ActivityContext
     /** "Fees · Fee setup" from `App\Livewire\Fees\FeeSetup`. */
     private function livewireComponent(): ?string
     {
-        $name = data_get($this->livewirePayload(), 'components.0.snapshot.memo.name');
+        $name = data_get($this->snapshot(), 'memo.name');
 
         if (! is_string($name) || $name === '') {
             return null;
@@ -113,6 +113,24 @@ class ActivityContext
         return collect(explode('.', $name))
             ->map(fn (string $part) => ucfirst(str_replace('-', ' ', $part)))
             ->implode(' · ');
+    }
+
+    /**
+     * The mounted component's snapshot. Livewire 3 sends it as a JSON
+     * string, not an object - read as an array it was never found, and every
+     * row said "default.livewire.update" instead of the screen.
+     *
+     * @return array<string, mixed>
+     */
+    private function snapshot(): array
+    {
+        $snapshot = data_get($this->livewirePayload(), 'components.0.snapshot');
+
+        if (is_string($snapshot)) {
+            $snapshot = json_decode($snapshot, true);
+        }
+
+        return is_array($snapshot) ? $snapshot : [];
     }
 
     private function livewireCall(): ?string

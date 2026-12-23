@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\LeaveRequest;
+use App\Notifications\Concerns\PushesToPhones;
 use Illuminate\Notifications\Notification;
 
 /**
@@ -14,13 +15,9 @@ use Illuminate\Notifications\Notification;
  */
 class LeaveDecided extends Notification
 {
-    public function __construct(private readonly LeaveRequest $request) {}
+    use PushesToPhones;
 
-    /** @return list<string> */
-    public function via(object $notifiable): array
-    {
-        return ['database'];
-    }
+    public function __construct(private readonly LeaveRequest $request) {}
 
     /** @return array<string, mixed> */
     public function toDatabase(object $notifiable): array
@@ -48,6 +45,31 @@ class LeaveDecided extends Notification
             ]).($this->request->decision_note ? ' — '.$this->request->decision_note : '')),
             'url' => route('staff.leave', ['show' => 'ALL', 'staff' => $this->request->staff_id], false),
             'leave_request_id' => $this->request->id,
+        ];
+    }
+
+    /**
+     * The phone push (FcmChannel): plain words for a lock screen - a first
+     * name at most, never marks, money or anything else about the child.
+     *
+     * @return array{title: string, body: string, route: string, type: string, id: string}
+     */
+    public function toFcm(object $notifiable): array
+    {
+        return [
+            'title' => match ($this->request->status) {
+                LeaveRequest::APPROVED => __('Leave approved'),
+                LeaveRequest::REJECTED => __('Leave not approved'),
+                default => __('Leave taken back'),
+            },
+            'body' => match ($this->request->status) {
+                LeaveRequest::APPROVED => __('Your leave was approved.'),
+                LeaveRequest::REJECTED => __('Your leave was not approved. Open the app to see why.'),
+                default => __('Your leave was taken back.'),
+            },
+            'route' => '/more/leave',
+            'type' => 'leave.decided',
+            'id' => (string) $this->request->id,
         ];
     }
 }

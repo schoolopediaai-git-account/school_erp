@@ -4,9 +4,31 @@
         :subtitle="__('Everyone on the roll — teaching and non-teaching. The personal file each of them needs at inspection lives on their record.')"
     >
         <x-slot:actions>
-            <x-button href="{{ route('staff.create') }}" wire:navigate>{{ __('Add staff') }}</x-button>
+            <x-button @click="$dispatch('guide-start')" variant="ghost" dusk="show-me-how">{{ __('Show me how') }}</x-button>
+            {{-- Everybody the filters leave, not only this page. Only for
+                 roles given staff.export. --}}
+            @can('staff.export')
+                <x-button variant="ghost" wire:click="export" wire:loading.attr="disabled" wire:target="export" data-guide="export">
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" class="h-3.5 w-3.5" aria-hidden="true"><path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M2.5 13.5h11"/></svg>
+                    <span wire:loading.remove wire:target="export">{{ __('Export to Excel') }}</span>
+                    <span wire:loading wire:target="export">{{ __('Preparing…') }}</span>
+                </x-button>
+            @endcan
+            {{-- The export's sheet, read back: adds and changes staff, so it
+                 needs both Add and Edit. --}}
+            @if (Gate::allows('staff.view:add') && Gate::allows('staff.view:edit'))
+                <x-button variant="ghost" href="{{ route('staff.import') }}" wire:navigate data-guide="import">
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" class="h-3.5 w-3.5" aria-hidden="true"><path d="M8 10.5v-8M4.5 6 8 2.5 11.5 6M2.5 13.5h11"/></svg>
+                    {{ __('Import') }}
+                </x-button>
+            @endif
+            @can('staff.view:add')
+                <x-button href="{{ route('staff.create') }}" wire:navigate data-guide="add-staff">{{ __('Add staff') }}</x-button>
+            @endcan
         </x-slot:actions>
     </x-page-header>
+
+    <x-guide id="staff-directory" :steps="$guide" />
 
     {{-- The directory is one white card: filters, then the table, then the
          pages - so the list reads as a panel on the tinted canvas. --}}
@@ -14,7 +36,7 @@
         {{-- Filters. Every one of them is in the URL, so a shared link opens the
              same list somebody was looking at. --}}
         <div class="mb-6 flex flex-col gap-6 border-b border-line-soft pb-6">
-            <div class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            <div class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4" data-guide="filters">
                 <x-form.field
                     name="search"
                     :label="__('Search')"
@@ -53,9 +75,18 @@
                     {{ trans_choice('{0}No staff|{1}1 person|[2,*]:count people', $people->total(), ['count' => $people->total()]) }}
                 </p>
 
-                @if ($this->hasFilters())
-                    <x-button variant="ghost" size="sm" wire:click="clearFilters">{{ __('Clear filters') }}</x-button>
-                @endif
+                <div class="flex flex-wrap items-center gap-3">
+                    {{-- Listed in the staff order (Staff -> Staff order) until a heading is pressed. --}}
+                    @if ($sort !== 'order')
+                        <x-button variant="ghost" size="sm" wire:click="sortByOrder" dusk="sort-by-order">{{ __('Back to staff order') }}</x-button>
+                    @endif
+                    @can('staff.order')
+                        <x-button variant="ghost" size="sm" href="{{ route('staff.order') }}" wire:navigate>{{ __('Staff order') }}</x-button>
+                    @endcan
+                    @if ($this->hasFilters())
+                        <x-button variant="ghost" size="sm" wire:click="clearFilters">{{ __('Clear filters') }}</x-button>
+                    @endif
+                </div>
             </div>
         </div>
 
@@ -65,17 +96,49 @@
                 <p class="max-w-xl text-lead leading-7 text-ink-soft">
                     @if ($this->hasFilters())
                         {{ __('Nobody matches these filters. Clear them to see everyone.') }}
-                    @else
+                    @elseif (Gate::allows('staff.view:add'))
                         {{ __('No staff on the roll yet. Add the principal first — everybody else can report to somebody after that.') }}
+                    @else
+                        {{ __('No staff on the roll yet.') }}
                     @endif
                 </p>
                 @if ($this->hasFilters())
                     <x-button variant="ghost" size="sm" wire:click="clearFilters">{{ __('Clear filters') }}</x-button>
                 @else
-                    <x-button size="sm" href="{{ route('staff.create') }}" wire:navigate>{{ __('Add staff') }}</x-button>
+                    @can('staff.view:add')
+                        <x-button size="sm" href="{{ route('staff.create') }}" wire:navigate>{{ __('Add staff') }}</x-button>
+                    @endcan
                 @endif
             </div>
         @else
+            @php
+                // Only people who can be removed are ticked: a class or subject
+                // teacher of this session has no box to tick.
+                $pageIds = $people->pluck('id')->reject(fn ($id) => isset($blocks[$id]))->values()->all();
+                $ticked = array_map('intval', $selected);
+                $pageTicked = $pageIds !== [] && array_diff($pageIds, $ticked) === [];
+            @endphp
+
+            {{-- Ticked staff: removed together, after a dialog that names them. --}}
+            @if ($canRemove && $ticked !== [])
+                <div class="mb-4 flex flex-col gap-3 border-l-[3px] border-l-copper bg-surface-tint px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                    <p class="text-sm text-ink">
+                        {{ trans_choice('{1}1 person ticked|[2,*]:count people ticked', count($ticked), ['count' => count($ticked)]) }}
+                        @if ($pageTicked && $people->hasPages())
+                            &middot;
+                            <button type="button" wire:click="selectAllMatching" class="font-medium text-copper-text underline underline-offset-4 hover:text-copper">
+                                {{ __('Tick everyone on every page') }}
+                            </button>
+                        @endif
+                    </p>
+                    <div class="flex flex-wrap gap-3">
+                        <x-button variant="ghost" size="sm" wire:click="clearSelection">{{ __('Untick all') }}</x-button>
+                        {{-- Red, and apart from the rest. --}}
+                        <x-button variant="danger" size="sm" class="sm:ml-3" wire:click="askRemoveTicked" dusk="remove-ticked">{{ __('Remove ticked staff') }}</x-button>
+                    </div>
+                </div>
+            @endif
+
             {{-- Wide content scrolls inside its own container; the body never does.
                  From 768 up the table runs to the card's edges; below it the rows
                  stack into cards of their own, so they keep the card's padding. --}}
@@ -84,21 +147,32 @@
                      tablet the code and the name stay put while the rest scrolls
                      (ADR-018). --}}
                 <table
-                    class="w-full min-w-[46rem] border-collapse text-body"
+                    @class(['w-full border-collapse text-body', 'min-w-[46rem]' => ! $canSeePay, 'min-w-[54rem]' => $canSeePay])
                     data-stack
                     data-pin="2"
-                    style="--pin-offset: 8.5rem"
+                    style="--pin-offset: {{ $canRemove ? '10.5rem' : '8.5rem' }}"
                 >
                     <thead>
-                        <tr class="bg-surface-sunk text-left">
-                            <th class="t-overline w-[8.5rem] px-6 py-3 font-medium text-ink-muted">{{ __('Code') }}</th>
+                        <tr class="bg-surface-sunk text-left" data-guide="sort">
+                            <x-sort-header column="code" :label="__('Code')" :sort="$sort" :dir="$dir" class="w-[8.5rem] py-3 pr-3 pl-6 whitespace-nowrap text-ink-muted">
+                                @if ($canRemove)
+                                    <input type="checkbox" class="h-4 w-4 accent-copper" data-guide="tick"
+                                        aria-label="{{ __('Tick everyone on this page') }}"
+                                        @checked($pageTicked)
+                                        @disabled($pageIds === [])
+                                        wire:click="togglePage([{{ implode(',', $pageIds) }}])">
+                                @endif
+                            </x-sort-header>
                             {{-- Held to a width: "TGT - Trained graduate teacher"
                                  under the name would otherwise take a third of the
                                  table and push Actions off the right edge. --}}
-                            <th class="t-overline w-[16rem] px-4 py-3 font-medium text-ink-muted">{{ __('Name') }}</th>
-                            <th class="t-overline px-4 py-3 font-medium text-ink-muted">{{ __('Joined') }}</th>
+                            <x-sort-header column="name" :label="__('Name')" :sort="$sort" :dir="$dir" class="w-[16rem] px-4 py-3 text-ink-muted" />
+                            <x-sort-header column="joined" :label="__('Joined')" :sort="$sort" :dir="$dir" class="px-4 py-3 text-ink-muted" />
                             <th class="t-overline px-4 py-3 font-medium text-ink-muted">{{ __('Contact') }}</th>
-                            <th class="t-overline px-4 py-3 font-medium text-ink-muted">{{ __('Status') }}</th>
+                            <x-sort-header column="status" :label="__('Status')" :sort="$sort" :dir="$dir" class="px-4 py-3 text-ink-muted" />
+                            @if ($canSeePay)
+                                <th class="t-overline px-4 py-3 text-right font-medium whitespace-nowrap text-ink-muted">{{ __('Monthly salary') }}</th>
+                            @endif
                             <th class="t-overline px-6 py-3 text-right font-medium text-ink-muted">{{ __('Actions') }}</th>
                         </tr>
                     </thead>
@@ -111,11 +185,26 @@
                                 wire:click="view({{ $person->id }})"
                                 @class([
                                     'u-row cursor-pointer border-b border-line-soft last:border-0',
-                                    'bg-surface-tint' => $viewingId === $person->id,
+                                    'bg-surface-tint' => $viewingId === $person->id || in_array($person->id, $ticked, true),
                                 ])
                             >
-                                <td class="t-num w-[8.5rem] px-6 py-3 text-sm whitespace-nowrap text-ink-muted" data-label="{{ __('Code') }}">
-                                    {{ $person->employee_code }}
+                                <td class="t-num w-[8.5rem] py-3 pr-3 pl-6 text-sm whitespace-nowrap text-ink-muted" data-label="{{ __('Code') }}">
+                                    @if ($canRemove)
+                                        {{-- The tick is the box's, not the row's: it does not open the panel. --}}
+                                        <span class="inline-flex items-center gap-3">
+                                            @if (isset($blocks[$person->id]))
+                                                <input type="checkbox" class="h-4 w-4 cursor-not-allowed opacity-40" disabled x-on:click.stop
+                                                    title="{{ __('Cannot be removed: :why', ['why' => $blocks[$person->id]]) }}"
+                                                    aria-label="{{ __(':name cannot be removed: :why', ['name' => $person->fullName(), 'why' => $blocks[$person->id]]) }}">
+                                            @else
+                                                <input type="checkbox" class="h-4 w-4 accent-copper" value="{{ $person->id }}" wire:model.live="selected" x-on:click.stop
+                                                    aria-label="{{ __('Tick :name', ['name' => $person->fullName()]) }}">
+                                            @endif
+                                            {{ $person->employee_code }}
+                                        </span>
+                                    @else
+                                        {{ $person->employee_code }}
+                                    @endif
                                 </td>
 
                                 <td class="w-[16rem] px-4 py-3" data-cell="identity">
@@ -162,13 +251,26 @@
                                     ])>{{ $person->statusLabel() }}</span>
                                 </td>
 
+                                @if ($canSeePay)
+                                    <td class="t-num px-4 py-3 text-right text-sm whitespace-nowrap text-ink" data-label="{{ __('Monthly salary') }}">
+                                        @if (isset($salaries[$person->id]))
+                                            {{ \App\Support\Fees\Money::rupees((float) $salaries[$person->id], ! str_ends_with($salaries[$person->id], '.00')) }}
+                                        @else
+                                            <span class="text-ink-muted" title="{{ __('No salary set') }}">—</span>
+                                        @endif
+                                    </td>
+                                @endif
+
                                 {{-- Clicks here are the buttons', not the row's. --}}
                                 <td class="px-6 py-3" data-cell="actions" x-on:click.stop>
-                                    <div class="flex items-center justify-end">
+                                    <div class="flex items-center justify-end" @if ($loop->first) data-guide="row-actions" @endif>
                                         <x-row-actions :actions="[
                                             ['label' => __('View'), 'click' => 'view('.$person->id.')'],
-                                            ['label' => __('Edit'), 'href' => route('staff.edit', $person)],
-                                            ['label' => __('Delete'), 'click' => 'confirmDelete('.$person->id.')', 'danger' => true],
+                                            ['label' => __('Edit'), 'href' => route('staff.edit', $person), 'can' => 'staff.view:edit'],
+                                            $canSetSalary ? ['label' => __('Salary setup'), 'href' => route('staff.edit', ['staff' => $person, 'step' => \App\Livewire\StaffForm::salaryStep()])] : null,
+                                            $canManageLogins ? ['label' => $person->user_id ? __('Login access') : __('Give login'), 'href' => route('staff.login', $person)] : null,
+                                            in_array($person->status, ['ACTIVE', 'ON_LEAVE'], true) ? ['label' => __('Staff left'), 'click' => 'askLeft('.$person->id.')', 'can' => 'staff.view:edit'] : null,
+                                            isset($blocks[$person->id]) ? null : ['label' => __('Remove'), 'click' => 'confirmDelete('.$person->id.')', 'danger' => true, 'can' => 'staff.view:delete'],
                                         ]" />
                                     </div>
                                 </td>
@@ -188,6 +290,24 @@
         @include('livewire.partials.staff-drawer', ['person' => $viewing])
     @endif
 
+    {{-- Staff left (owner, 2026-12-12): resigned, retired or terminated,
+         the day and why. Their login is blocked. --}}
+    @if ($leaving)
+        <x-confirm
+            :title="__('Mark :name as left?', ['name' => $leaving->fullName()])"
+            :body="__('They go off the staff roll, so payroll and attendance leave them out. Their record is kept. Their login is blocked and signed out.')"
+            :confirm="__('Save')"
+            action="markLeft"
+            cancel="cancelLeft"
+        >
+            <div class="mt-4 flex flex-col gap-4">
+                <x-form.select name="leftStatus" :label="__('How did they leave?')" :options="$leavingOptions" keyed :placeholder="__('Pick one')" wire:model="leftStatus" required />
+                <x-form.date name="leftOn" :label="__('Date of leaving')" :value="$leftOn" range="past" wire:model="leftOn" required />
+                <x-form.textarea name="leftReason" :label="__('Reason')" rows="3" wire:model="leftReason" required />
+            </div>
+        </x-confirm>
+    @endif
+
     {{-- Removing a person is deliberate: the dialog names them, so nobody
          removes the wrong record from a row of near-identical names. --}}
     @if ($confirming)
@@ -205,6 +325,35 @@
                 <div class="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-end">
                     <x-button variant="ghost" wire:click="cancelDelete">{{ __('Cancel') }}</x-button>
                     <x-button variant="danger" wire:click="delete">{{ __('Remove') }}</x-button>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    {{-- Removing ticked staff: the dialog names every one of them first. --}}
+    @if ($removingTicked && $tickedPeople->isNotEmpty())
+        <div class="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center" style="background-color: var(--overlay-scrim);" wire:key="confirm-ticked">
+            <div class="flex max-h-[90vh] w-full max-w-md flex-col border border-line-strong bg-surface-raised p-6" role="alertdialog" aria-modal="true" aria-labelledby="confirm-ticked-title">
+                <h2 id="confirm-ticked-title" class="t-title text-xl">
+                    {{ trans_choice('{1}Remove 1 person?|[2,*]Remove :count people?', $tickedPeople->count(), ['count' => $tickedPeople->count()]) }}
+                </h2>
+
+                <p class="mt-4 text-body leading-6 text-ink-soft">
+                    {{ __('They go off the staff list. Their records are kept, because a payslip or an experience certificate may still need them.') }}
+                </p>
+
+                <ul class="mt-4 min-h-0 flex-1 overflow-y-auto border-y border-line-soft py-2 text-sm">
+                    @foreach ($tickedPeople as $person)
+                        <li class="flex justify-between gap-3 py-1">
+                            <span class="text-ink">{{ $person->fullName() }}</span>
+                            <span class="t-num text-ink-muted">{{ $person->employee_code }}</span>
+                        </li>
+                    @endforeach
+                </ul>
+
+                <div class="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-end">
+                    <x-button variant="ghost" wire:click="cancelDelete">{{ __('Cancel') }}</x-button>
+                    <x-button variant="danger" wire:click="delete" wire:loading.attr="disabled" wire:target="delete">{{ __('Remove all') }}</x-button>
                 </div>
             </div>
         </div>

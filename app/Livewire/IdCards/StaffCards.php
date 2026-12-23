@@ -9,6 +9,7 @@ use App\Models\Staff;
 use App\Services\IdCardService;
 use App\Support\Lookups\LookupCatalogue;
 use App\Support\Printing\IdCardLayout;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -114,6 +115,51 @@ class StaffCards extends Component
             'maxFields' => IdCardLayout::linesAt((float) $this->design['detail_size']),
             'detailSizes' => IdCardLayout::detailSizeLabels(),
             'nameSizes' => IdCardLayout::nameSizeLabels(),
+            'guide' => $this->guideSteps(),
+            'designGuide' => $this->designGuideSteps(),
         ])->title(__('Staff ID cards'));
+    }
+
+    /**
+     * The page's "Show me how" walk-through. A step whose thing is not on
+     * screen - the no-photo list when everybody has one, Print before there
+     * is a card - is skipped by x-guide; a step about a button the role does
+     * not have is left out here.
+     *
+     * @return list<array{target?: string, title: string, body: string}>
+     */
+    private function guideSteps(): array
+    {
+        return [
+            ['target' => '[data-guide="card-mode"]', 'title' => __('Whose cards?'), 'body' => __('Press All staff to print cards for everybody, or for one department. Press One person to print just one card.')],
+            ['target' => '[data-guide="card-which"]', 'title' => __('Pick the department'), 'body' => __('Choose a Department, or leave it on All departments. For one person, type the name or employee code and press their name in the list.')],
+            ['target' => '[data-guide="card-missing"]', 'title' => __('No photo, no card'), 'body' => __('These people have no photo, so their cards are not printed. Press Add photo to open their staff record, add the photo there, then print again.')],
+            ['target' => '[data-guide="card-preview"]', 'title' => __('How the card looks'), 'body' => __('This is the card exactly as it prints. For all staff, it shows the first person’s card.')],
+            ['target' => '[data-guide="card-design"]', 'title' => __('Card design'), 'body' => __('This box shows the text sizes and the details printed on every card.')],
+            ...(Gate::allows('staff.id-cards:edit') ? [
+                ['target' => '[data-guide="design-open"]', 'title' => __('Change size & design'), 'body' => __('Press Change size & design to choose the details, the text size, the colour and the signature. Press Close when you are done.')],
+            ] : []),
+            ['target' => '[data-guide="card-print-on"]', 'title' => __('Print on'), 'body' => __('A4 sheet prints 9 cards on one page, to cut out. Card printer prints one card on each page, for a card printer.')],
+            ['target' => '[data-guide="card-print"]', 'title' => __('Print'), 'body' => __('Press the Print button. The cards open in a new tab, ready to print. People without a photo are left out.')],
+        ];
+    }
+
+    /**
+     * The design panel's own walk-through, once Change size & design is open.
+     *
+     * @return list<array{target?: string, title: string, body: string}>
+     */
+    private function designGuideSteps(): array
+    {
+        return [
+            ['target' => '[data-guide="design-fields"]', 'title' => __('What prints under the name'), 'body' => __('Tick a detail to print it, untick it to take it off. Press ↑ or ↓ to change the order. Only as many lines as fit are printed.')],
+            ['target' => '[data-guide="design-sizes"]', 'title' => __('Text size'), 'body' => __('Choose the Details text size and the Name text size. Bigger text is easier to read, but fewer lines fit.')],
+            ['target' => '[data-guide="design-look"]', 'title' => __('Colour and words'), 'body' => __('Pick the card’s Colour. Type who signs it in Signed by, and the Validity line, like Valid till March 2027.')],
+            ['target' => '[data-guide="design-signature"]', 'title' => __('Signature'), 'body' => __('Press Add a scanned signature to upload a picture of the signature. It prints on every card.')],
+            ...(Gate::allows('staff.id-cards:delete') ? [
+                ['target' => '[data-guide="design-signature"]', 'title' => __('Remove signature'), 'body' => __('Press Remove signature to take it off the cards. You can add a new one after that.')],
+            ] : []),
+            ['target' => '[data-guide="design-open"]', 'title' => __('Saved as you go'), 'body' => __('Every change is saved at once and is used on every card from now on. Press Close when you are done.')],
+        ];
     }
 }

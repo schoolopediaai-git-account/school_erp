@@ -1,47 +1,40 @@
----
-module: M11
-title: Exam attendance — who sat each paper
-roles: [teacher, class_teacher, head_of_department, vice_principal, principal, admin]
-abilities: [exams.attendance]
-screens:
-  - /exams/attendance
-keywords:
-  - exam attendance
-  - absent in exam
-  - invigilator
-  - who sat the paper
-  - AB
-audience: teachers, office
----
-
 # Exam attendance
 
-**Examination → Exam attendance.** Pick the exam and the day. Every paper sat
-that day is listed once for each section, with **Taken** or **Not taken**.
+**Examination → Exam attendance** shows each student's attendance for an
+exam as the report card prints it: days attended out of days counted, such
+as *120/134*.
 
-## Taking it
+## Where the figure comes from
 
-1. Open a section's paper. Everybody on the list is **present** until you tick
-   them absent. An optional subject lists only the students who chose it.
-2. Tick whoever was absent. A **reason** box appears beside them; fill it in if
-   you know why.
-3. **Save attendance.** You can open it again and save it again on the day or
-   later.
+It is worked out from **Student attendance** (the daily register) — nothing
+has to be typed. A half day counts as half.
 
-Attendance is taken **on the paper's day** or after — never before. Anyone who
-invigilates can take it; they need not teach the subject.
+The days counted are set for each exam under **Days counted**:
 
-## What it changes
+- **Count from** — blank means the session's first day.
+- **Count up to** — blank means the exam's last day if it has dates, or
+  today (the session's last day once the session is over).
 
-Nothing is changed by itself. On **Marks entry**, a student recorded absent from
-that paper shows **Absent in exam**, and **Put AB for the students absent from
-the exam** fills their empty paper boxes — the written and practical parts —
-with AB. Class assessment such as notebook marks is left alone.
+## Correcting a student
 
-## When something does not work
+1. Pick the **Exam**, **Class** and **Section**.
+2. *From the register* shows what Student attendance says.
+3. Type the right figure in **Days attended** and **Out of**, then **Save**.
+   The row shows **Corrected**.
+4. To go back to the register's figure, press **Use register** (or empty both
+   boxes and save).
 
-| What you see | What it means | What to do |
-|---|---|---|
-| "… is sat on … Attendance is taken on the day." | The paper is later | Come back on the day |
-| "Somebody marked absent is not on this list." | The list changed while the page was open | Reload and tick again |
-| No papers listed | Nobody sits a paper that day, or the date sheet is not out | Pick another day, or ask for the date sheet |
+Days attended is a number like 120, or 120.5 for a half day, and can't be
+more than *Out of*. Out of is a whole number from 1 to 366.
+
+## Where it is used
+
+The same figure shows on the **Marks register** (Attendance column), the
+**report cards** and exam sheets, and the attendance percentage on
+**Results**.
+
+## Who can use it
+
+Teachers see the sections they are class teacher of; the office, principal
+and admin see every class. Changing figures needs the page's **Edit** on
+Settings → Permissions.

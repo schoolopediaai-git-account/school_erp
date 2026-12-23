@@ -44,6 +44,17 @@ class GradeScaleVersion extends Model
     }
 
     /**
+     * Marks turn into its grades: it has grades and each says the percentage
+     * it starts from (a "Marks -> grade" or "Marks or grade" scale).
+     */
+    public function convertsMarks(): bool
+    {
+        $bands = $this->relationLoaded('bands') ? $this->bands : $this->bands()->get();
+
+        return $bands->isNotEmpty() && $bands->every(fn (GradeBand $band) => $band->min_percent !== null);
+    }
+
+    /**
      * The band a percentage falls in: the highest whose lowest percentage it
      * reaches. Not rounded first - 90.5 is below 91.
      */

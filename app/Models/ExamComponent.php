@@ -35,16 +35,38 @@ class ExamComponent extends Model
     {
         return [
             'sequence' => 'integer',
+            'part_id' => 'integer',
             'marks' => 'integer',
             'carried_from' => 'array',
             'best_of' => 'integer',
+            'typed_in_part' => 'boolean',
         ];
+    }
+
+    /**
+     * Brought in from earlier tests whose marks are typed here: those tests
+     * are not listed on their own for this class (tests-typed-in-part-plan.md).
+     */
+    public function typesTestsHere(): bool
+    {
+        return $this->source === self::CARRIED && $this->typed_in_part && ! empty($this->carried_from);
     }
 
     /** @return BelongsTo<Exam, $this> */
     public function exam(): BelongsTo
     {
         return $this->belongsTo(Exam::class);
+    }
+
+    /**
+     * Its marks distribution type (Settings -> Lists -> Marks distribution
+     * types). The title is that type's name as it was when saved.
+     *
+     * @return BelongsTo<Lookup, $this>
+     */
+    public function part(): BelongsTo
+    {
+        return $this->belongsTo(Lookup::class, 'part_id');
     }
 
     /** @return BelongsTo<SchoolClass, $this> */

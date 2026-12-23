@@ -1,4 +1,4 @@
-@props(['title', 'subtitle' => null, 'actions' => null])
+@props(['title', 'subtitle' => null, 'actions' => null, 'eyebrow' => null])
 
 {{--
     Reference .section-header: heading left, standfirst right behind a vertical
@@ -11,7 +11,11 @@
 <header {{ $attributes->merge(['class' => 'flex flex-col gap-6']) }}>
     <div class="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
         <div class="min-w-0">
-            <h1 class="t-display">{{ $title }}</h1>
+            @if ($eyebrow)
+                {{-- A short line over the title: what the page is for (a fee chart's name). --}}
+                <div class="pb-2">{{ $eyebrow }}</div>
+            @endif
+            <h1 class="t-display capitalize">{{ $title }}</h1>
         </div>
 
         @if ($actions)
@@ -22,6 +26,6 @@
     </div>
 
     @if ($subtitle)
-        <p class="border-t border-line pt-5 text-lead leading-7 text-ink-soft lg:max-w-2xl">{{ $subtitle }}</p>
+        <p class="border-t border-line pt-5 text-lead leading-7 text-ink-soft">{{ $subtitle }}</p>
     @endif
 </header>

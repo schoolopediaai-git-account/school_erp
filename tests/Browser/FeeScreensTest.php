@@ -95,7 +95,7 @@ it('holds up on the concession register at every width', function () {
         foreach (['mobile' => 360, 'tablet' => 768, 'desktop' => 1280] as $band => $width) {
             asAdmin($browser->resize($width, 1100))
                 ->visit('/fees/concessions')
-                ->waitForText('Concessions')
+                ->waitForText('Concession setup')
                 ->pause(600)
                 ->assertSee(mb_strtoupper('Given up this session'))
                 ->screenshot("fees-concessions-{$band}");

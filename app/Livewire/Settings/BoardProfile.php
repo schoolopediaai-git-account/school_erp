@@ -3,6 +3,7 @@
 namespace App\Livewire\Settings;
 
 use App\Exceptions\DomainRefusal;
+use App\Livewire\Attributes\Can;
 use App\Livewire\Concerns\InteractsWithToasts;
 use App\Models\BoardProfileVersion;
 use App\Models\ReportCardTemplate;
@@ -12,6 +13,7 @@ use App\Services\BoardProfileService;
 use App\Support\Context\SchoolContext;
 use App\Support\Exams\BoardRules;
 use App\Support\Lookups\LookupCatalogue;
+use App\Support\Printing\TcFormats;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -35,7 +37,7 @@ class BoardProfile extends Component
     #[Url(as: 'version')]
     public ?int $versionId = null;
 
-    /** @var array{effective_from: string, reference: string, best_of: string, always_counted: list<string>, compartment_limit: string, min_attendance: string, report_card_design: string} */
+    /** @var array{effective_from: string, reference: string, best_of: string, always_counted: list<string>, compartment_limit: string, min_attendance: string, report_card_design: string, tc_format: string} */
     public array $form = [];
 
     /** Starting a board's first rules: which template, from when. @var array<int, array{template: string, from: string}> */
@@ -80,6 +82,7 @@ class BoardProfile extends Component
             'compartment_limit' => (string) ($rules['compartment_limit'] ?? ''),
             'min_attendance' => (string) ($rules['min_attendance'] ?? ''),
             'report_card_design' => (string) ($rules['report_card_design'] ?? ''),
+            'tc_format' => (string) ($rules['tc_format'] ?? ''),
         ];
         $this->resetErrorBag();
     }
@@ -91,6 +94,7 @@ class BoardProfile extends Component
         $this->resetErrorBag();
     }
 
+    #[Can('settings.board:add')]
     public function startFrom(int $boardId, BoardProfileService $boards): void
     {
         $this->authorizeManage();
@@ -109,6 +113,7 @@ class BoardProfile extends Component
         }
     }
 
+    #[Can('settings.board:add')]
     public function newVersion(int $versionId, BoardProfileService $boards): void
     {
         $this->authorizeManage();
@@ -127,6 +132,7 @@ class BoardProfile extends Component
         }
     }
 
+    #[Can('settings.board:edit')]
     public function save(BoardProfileService $boards): void
     {
         $this->authorizeManage();
@@ -145,6 +151,7 @@ class BoardProfile extends Component
                 'compartment_limit' => $this->form['compartment_limit'] ?? null,
                 'min_attendance' => $this->form['min_attendance'] ?? null,
                 'report_card_design' => $this->form['report_card_design'] ?? null,
+                'tc_format' => $this->form['tc_format'] ?? null,
             ],
         ], $version, auth()->user()), 'form.');
 
@@ -154,6 +161,7 @@ class BoardProfile extends Component
         }
     }
 
+    #[Can('settings.board:delete')]
     public function delete(BoardProfileService $boards): void
     {
         $this->authorizeManage();
@@ -168,6 +176,10 @@ class BoardProfile extends Component
 
     public function updatedClassBoards(mixed $value, string $classId): void
     {
+        if ($this->denies('settings.board:edit')) {
+            return;
+        }
+
         $this->authorizeManage();
         $class = SchoolClass::find((int) $classId);
 
@@ -222,12 +234,15 @@ class BoardProfile extends Component
             'schoolBoard' => $school?->boardLabel(),
             'classes' => SchoolClass::query()->ordered()->get(),
             'templates' => BoardRules::templates($school?->board_code),
-            // Marked subjects, by the code the rules name them with.
+            // The subjects that count in the total - the ones a rule can
+            // pick (best of N, an additional subject) - by the code the rules
+            // name them with. A graded or marks-or-grade subject counts in none.
             'subjects' => Subject::query()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->get()
-                ->reject(fn (Subject $s) => $s->isGraded())
-                ->mapWithKeys(fn (Subject $s) => [strtoupper($s->code) => $s->name.' ('.$s->code.')'])
+                ->filter(fn (Subject $s) => $s->countsInTotal())
+                ->mapWithKeys(fn (Subject $s) => [strtoupper($s->code) => $s->fullLabel()])
                 ->all(),
             'designs' => ReportCardTemplate::query()->ordered()->pluck('name', 'id')->all(),
+            'tcFormats' => TcFormats::options(),
         ])->title(__('Board rules'));
     }
 }

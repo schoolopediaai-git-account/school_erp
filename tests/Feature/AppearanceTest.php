@@ -354,3 +354,137 @@ it('applies the school’s look for everyone over the API', function () {
 
     expect(School::query()->first()->default_appearance)->toBe(['brand' => 'forest', 'sizes' => ['body' => 17], 'mode' => 'dark']);
 });
+
+// ------------------------------------------------------------------- bold
+
+it('makes one kind of text bold for one person, and emits --fw-* only for what is bold', function () {
+    expect($this->look->current($this->teacher)['weights'])->each->toBeFalse();
+
+    $this->look->save($this->teacher, 'copper', ['body' => 17], ['label' => true, 'body' => 'bold', 'title' => false, 'display' => 'normal']);
+
+    expect($this->teacher->fresh()->appearance)->toBe(['brand' => 'copper', 'sizes' => ['body' => 17], 'weights' => ['body' => 'bold', 'label' => 'bold']])
+        ->and($this->look->current($this->teacher->fresh())['weights']['label'])->toBeTrue()
+        ->and($this->look->current($this->teacher->fresh())['weights']['title'])->toBeFalse()
+        ->and($this->look->cssVariables($this->teacher->fresh()))->toBe('--fs-body: 17px; --fw-body: 700; --fw-label: 700');
+
+    $this->actingAs($this->teacher->fresh())->get(route('notifications.index'))
+        ->assertSee('--fw-label: 700', false)
+        ->assertDontSee('--fw-title', false);
+
+    // Nobody else's screen carries any bold.
+    $this->actingAs($this->principal)->get(route('notifications.index'))->assertDontSee('--fw-', false);
+
+    // Bold only: sizes untouched still store nothing for sizes.
+    $this->look->save($this->teacher->fresh(), 'copper', [], ['heading' => '1']);
+    expect($this->teacher->fresh()->appearance)->toBe(['brand' => 'copper', 'sizes' => [], 'weights' => ['heading' => 'bold']])
+        ->and($this->look->cssVariables($this->teacher->fresh()))->toBe('--fw-heading: 700');
+
+    // Every switch off again is the shipped look: nothing stored, nothing emitted.
+    $this->look->save($this->teacher->fresh(), 'copper', [], ['heading' => false]);
+    expect($this->teacher->fresh()->appearance)->toBeNull()
+        ->and($this->look->cssVariables($this->teacher->fresh()))->toBe('');
+});
+
+it('refuses bold for a kind of text it does not have, or a value that is not on or off', function (array $weights, string $field) {
+    try {
+        $this->look->save($this->teacher, 'copper', [], $weights);
+        $this->fail('It was saved.');
+    } catch (DomainRefusal $e) {
+        expect($e->field)->toBe($field);
+    }
+
+    expect($this->teacher->fresh()->appearance)->toBeNull();
+})->with([
+    'unknown kind of text' => [['footer' => true], 'weights'],
+    'not on or off' => [['label' => 'heavy'], 'weights.label'],
+    'a list' => [['label' => ['bold']], 'weights.label'],
+]);
+
+it('ticks Bold beside a size on the screen, saves it, resets it and undoes it', function () {
+    Livewire::actingAs($this->teacher)->test(Appearance::class)
+        ->assertSet('weights.label', false)
+        ->assertSee('Bold')
+        ->set('weights.label', true)
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertDispatched('appearance-saved')
+        ->assertSet('weights.label', true)
+        ->call('defaults')
+        ->assertSet('weights.label', false)
+        ->call('discard')
+        ->assertSet('weights.label', true);
+
+    expect($this->teacher->fresh()->appearance['weights'] ?? null)->toBe(['label' => 'bold']);
+
+    // Reset to default and save: back to the shipped look, nothing stored.
+    Livewire::actingAs($this->teacher->fresh())->test(Appearance::class)
+        ->call('defaults')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($this->teacher->fresh()->appearance)->toBeNull();
+
+    // A made-up kind of text is refused with a plain message, not saved.
+    Livewire::actingAs($this->teacher->fresh())->test(Appearance::class)
+        ->set('weights.footer', true)
+        ->call('save')
+        ->assertHasErrors('weights')
+        ->assertDispatched('toast', variant: 'error');
+
+    expect($this->teacher->fresh()->appearance)->toBeNull();
+});
+
+it('applies bold to everyone with the rest of the look, and remembers it for the sign-in page', function () {
+    $admin = appearanceAdmin();
+    $this->look->save($this->teacher, 'royal', [], ['body' => true]);
+
+    Livewire::actingAs($admin)->test(Appearance::class)
+        ->set('weights.heading', true)
+        ->set('everyoneMode', 'light')
+        ->call('applyToEveryone')
+        ->assertHasNoErrors();
+
+    expect(School::query()->orderBy('id')->first()->default_appearance)
+        ->toBe(['brand' => 'copper', 'sizes' => [], 'weights' => ['heading' => 'bold'], 'mode' => 'light'])
+        ->and($this->teacher->fresh()->appearance)->toBeNull()
+        ->and($this->look->current($this->teacher->fresh())['weights']['heading'])->toBeTrue()
+        ->and($this->look->current($this->teacher->fresh())['weights']['body'])->toBeFalse();
+
+    $kept = json_encode(['brand' => 'copper', 'sizes' => [], 'weights' => ['heading' => 'bold'], 'mode' => 'light']);
+
+    $this->actingAs($this->teacher->fresh())->get(route('notifications.index'))
+        ->assertSee('--fw-heading: 700', false)
+        ->assertCookie(AppearanceService::DEVICE_COOKIE, $kept);
+
+    auth()->logout();
+
+    $this->withCookie(AppearanceService::DEVICE_COOKIE, $kept)->get('/login')->assertSee('--fw-heading: 700', false);
+
+    // A cookie's bold that makes no sense is read as not bold.
+    $this->withCookie(AppearanceService::DEVICE_COOKIE, '{"brand":"copper","sizes":[],"weights":{"heading":"heavy","footer":"bold"}}')->get('/login')
+        ->assertOk()
+        ->assertDontSee('--fw-', false);
+
+    // Back to the shipped look for everyone stores nothing for the school.
+    $this->look->applyToEveryone($admin->fresh(), 'copper', [], 'light', ['heading' => false]);
+    expect(School::query()->orderBy('id')->first()->default_appearance)->toBeNull();
+});
+
+it('reads and sets bold from the app, and refuses an unknown kind of text', function () {
+    Sanctum::actingAs($this->teacher, ['dashboard.view']);
+
+    $this->getJson('/api/v1/appearance')->assertOk()->assertJsonPath('data.weights.label', false);
+
+    $this->putJson('/api/v1/appearance', ['weights' => ['label' => true]])->assertOk()->assertJsonPath('data.weights.label', true);
+
+    // Only what is sent changes.
+    $this->putJson('/api/v1/appearance', ['sizes' => ['body' => 17]])
+        ->assertOk()
+        ->assertJsonPath('data.weights.label', true)
+        ->assertJsonPath('data.sizes.body', 17);
+
+    $this->putJson('/api/v1/appearance', ['weights' => ['footer' => true]])->assertStatus(422)->assertJsonPath('code', 'domain_refusal');
+    $this->putJson('/api/v1/appearance', ['weights' => ['label' => 'heavy']])->assertStatus(422);
+
+    expect($this->teacher->fresh()->appearance['weights'] ?? null)->toBe(['label' => 'bold']);
+});

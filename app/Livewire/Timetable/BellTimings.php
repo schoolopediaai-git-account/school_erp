@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Timetable;
 
+use App\Livewire\Attributes\Can;
 use App\Livewire\Concerns\InteractsWithToasts;
 use App\Models\BellSchedule;
 use App\Models\BellSlot;
@@ -136,6 +137,10 @@ class BellTimings extends Component
 
     public function save(TimetableSetupService $setup): void
     {
+        if ($this->denies($this->scheduleId ? 'settings.bell-timings:edit' : 'settings.bell-timings:add')) {
+            return;
+        }
+
         $schedule = $this->scheduleId ? BellSchedule::find($this->scheduleId) : null;
 
         try {
@@ -153,6 +158,7 @@ class BellTimings extends Component
         $this->toast(__(':name saved.', ['name' => $saved->name]));
     }
 
+    #[Can('settings.bell-timings:edit')]
     public function makeDefault(TimetableSetupService $setup): void
     {
         $schedule = BellSchedule::findOrFail($this->scheduleId);
@@ -161,6 +167,7 @@ class BellTimings extends Component
         $this->toast(__(':name is now the school default.', ['name' => $schedule->name]));
     }
 
+    #[Can('settings.bell-timings:delete')]
     public function delete(TimetableSetupService $setup): void
     {
         $schedule = BellSchedule::findOrFail($this->scheduleId);

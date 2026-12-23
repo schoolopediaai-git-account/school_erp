@@ -10,14 +10,19 @@
         :subtitle="__('One list for the whole school. Which classes run a section is set on the class screen.')"
     >
         <x-slot:actions>
+            <x-button @click="$dispatch('guide-start')" variant="ghost" dusk="show-me-how">{{ __('Show me how') }}</x-button>
             @if ($showForm)
-                <x-button variant="ghost" size="sm" wire:click="resetForm">{{ __('Close') }}</x-button>
+                <x-button variant="ghost" wire:click="resetForm">{{ __('Close') }}</x-button>
             @else
-                <x-button size="sm" wire:click="startAdding">{{ __('New section') }}</x-button>
+                @can('sections.manage:add')
+                    <x-button wire:click="startAdding" data-guide="new-section">{{ __('New section') }}</x-button>
+                @endcan
             @endif
-            <x-button variant="ghost" size="sm" href="{{ route('settings.classes') }}" wire:navigate>{{ __('Classes') }}</x-button>
+            <x-button variant="ghost" href="{{ route('settings.classes') }}" wire:navigate data-guide="classes-link">{{ __('Classes') }}</x-button>
         </x-slot:actions>
     </x-page-header>
+
+    <x-guide id="sections" :steps="$guides['page']" />
 
     {{-- The form opens on demand rather than sitting above the list forever.
          On a phone that is the difference between seeing your sections and
@@ -26,12 +31,17 @@
          the dashboard's card (x-card tone="raised"). --}}
     @if ($showForm)
         <x-card :lift="false" :title="$editing ? __('Edit section') : __('New section')" tone="raised" accent="amber">
+            <x-slot:action>
+                <x-button @click="$dispatch('guide-start', { id: 'sections-form' })" variant="ghost" size="sm" dusk="show-me-how-sections-form">{{ __('Show me how') }}</x-button>
+            </x-slot:action>
+            <x-guide id="sections-form" :steps="$guides['form']" :only="true" />
+
             <div class="flex flex-col gap-5 sm:flex-row sm:items-end sm:gap-6">
-                <div class="sm:w-48">
+                <div class="sm:w-48" data-guide="sf-name">
                     <x-form.field name="form.name" :label="__('Section name')" :helper="__('A, B, Blue, Rose')" required wire:model="form.name" />
                 </div>
 
-                <div class="sm:pb-2">
+                <div class="sm:pb-2" data-guide="sf-active">
                     <x-form.checkbox
                         name="form.is_active"
                         :label="__('Active')"
@@ -40,7 +50,7 @@
                     />
                 </div>
 
-                <div class="flex flex-wrap gap-3 sm:ml-auto sm:shrink-0">
+                <div class="flex flex-wrap gap-3 sm:ml-auto sm:shrink-0" data-guide="sf-save">
                     <x-button wire:click="save" wire:loading.attr="disabled">{{ $editing ? __('Save changes') : __('Save section') }}</x-button>
                     <x-button variant="ghost" wire:click="resetForm">{{ __('Cancel') }}</x-button>
                 </div>
@@ -48,13 +58,20 @@
         </x-card>
     @endif
 
+    {{-- One target for the list at every width: the cards below md and the
+         table from md are both inside it, and only one of them is shown. --}}
+    <div data-guide="section-list">
     @if ($sections->isEmpty())
         <x-card :title="__('No sections yet')" tone="raised" accent="stone">
             <div class="flex flex-col items-start gap-4">
-                <p class="max-w-prose text-body leading-6 text-ink-soft">
-                    {{ __('Add A, B, C and so on. Then assign them to classes — a class only offers the sections it runs.') }}
-                </p>
-                <x-button size="sm" wire:click="startAdding">{{ __('Add the first section') }}</x-button>
+                @can('sections.manage:add')
+                    <p class="text-body leading-6 text-ink-soft">
+                        {{ __('Add A, B, C and so on. Then assign them to classes — a class only offers the sections it runs.') }}
+                    </p>
+                    <x-button size="sm" wire:click="startAdding">{{ __('Add the first section') }}</x-button>
+                @else
+                    <p class="text-body leading-6 text-ink-soft">{{ __('No sections have been set up for this school.') }}</p>
+                @endcan
             </div>
         </x-card>
     @else
@@ -108,10 +125,16 @@
 
                     {{-- Actions on their own row, edge to edge - no reaching for
                          a button that sits off the side of a scrolling table. --}}
-                    <div class="mt-5 grid grid-cols-2 gap-3">
-                        <x-button variant="ghost" size="sm" :active="$editing === $section->id" wire:click="edit({{ $section->id }})">{{ __('Edit') }}</x-button>
-                        <x-button variant="ghost-danger" size="sm" wire:click="$set('confirmingDelete', {{ $section->id }})">{{ __('Delete') }}</x-button>
-                    </div>
+                    @canany(['sections.manage:edit', 'sections.manage:delete'])
+                        <div class="mt-5 grid grid-cols-2 gap-3">
+                            @can('sections.manage:edit')
+                                <x-button variant="ghost" size="sm" :active="$editing === $section->id" wire:click="edit({{ $section->id }})">{{ __('Edit') }}</x-button>
+                            @endcan
+                            @can('sections.manage:delete')
+                                <x-button variant="ghost-danger" size="sm" wire:click="$set('confirmingDelete', {{ $section->id }})">{{ __('Delete') }}</x-button>
+                            @endcan
+                        </div>
+                    @endcanany
                 </div>
             @endforeach
         </div>
@@ -176,8 +199,8 @@
                             <td class="px-6 py-4 align-top">
                                 <div class="flex items-center justify-end">
                                     <x-row-actions :actions="[
-                                        ['label' => __('Edit'), 'click' => 'edit('.$section->id.')', 'active' => $editing === $section->id],
-                                        ['label' => __('Delete'), 'click' => '$set(\'confirmingDelete\', '.$section->id.')', 'danger' => true],
+                                        ['label' => __('Edit'), 'click' => 'edit('.$section->id.')', 'active' => $editing === $section->id, 'can' => 'sections.manage:edit'],
+                                        ['label' => __('Delete'), 'click' => '$set(\'confirmingDelete\', '.$section->id.')', 'danger' => true, 'can' => 'sections.manage:delete'],
                                     ]" />
                                 </div>
                             </td>
@@ -188,14 +211,15 @@
         </div>
         </x-card>
     @endif
+    </div>
 
     {{-- The explanation is worth having, but not worth a third of the screen
          every visit. --}}
-    <x-card tone="raised" accent="stone">
+    <x-card tone="raised" accent="stone" data-guide="section-help">
         <details>
             <summary class="t-overline cursor-pointer text-ink-muted hover:text-ink">{{ __('How the class link works') }}</summary>
-            <p class="mt-3 max-w-2xl text-body leading-6 text-ink-soft">
-                {{ __('A section belongs to the school, not to a class. Assigning it to a class creates the link, and every enrolment points at both — so a section with students in it cannot be unassigned or removed. Mark it inactive instead and it stops being offered for new admissions.') }}
+            <p class="mt-3 text-body leading-6 text-ink-soft">
+                {{ __('One section can be used in many classes. A section with students cannot be taken off or removed; make it inactive to stop new admissions in it.') }}
             </p>
         </details>
     </x-card>
@@ -209,6 +233,11 @@
             :confirm="__('Remove section')"
             action="delete"
             cancel="$set('confirmingDelete', null)"
-        />
+        >
+            <div class="mt-4">
+                <x-button @click="$dispatch('guide-start', { id: 'sections-delete' })" variant="ghost" size="sm" dusk="show-me-how-sections-delete">{{ __('Show me how') }}</x-button>
+            </div>
+            <x-guide id="sections-delete" :steps="$guides['delete']" :only="true" />
+        </x-confirm>
     @endif
 </div>

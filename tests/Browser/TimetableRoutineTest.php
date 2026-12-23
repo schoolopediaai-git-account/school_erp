@@ -44,7 +44,7 @@ it('reads the routine on a phone', function () {
         routineNoSidewaysScroll($browser);
         $browser->resize(390, 1800)->pause(400)->screenshot('routine-teacher-phone')->resize(390, 844);
 
-        $browser->visit('/timetable/generate')->waitForText('Generate the timetable', 10)->pause(400);
+        $browser->visit('/timetable/generate')->waitForText('Make the timetable', 10)->pause(400);
         routineNoSidewaysScroll($browser);
         $browser->resize(390, 2000)->pause(400)->screenshot('routine-generate-phone');
     });
@@ -60,7 +60,7 @@ it('reads the routine on a desktop', function () {
         $browser->script("document.querySelector('[aria-label=\"Read by\"] button:nth-child(2)').click();");
         $browser->pause(1500)->screenshot('routine-teacher-desktop');
 
-        $browser->visit('/timetable/generate')->waitForText('RUNNING NOW', 10)->pause(600)
+        $browser->visit('/timetable/generate')->waitForText('Start using it', 10)->pause(600)
             ->resize(1440, 1500)->screenshot('routine-generate-desktop');
     });
 });

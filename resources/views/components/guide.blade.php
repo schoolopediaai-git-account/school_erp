@@ -7,6 +7,10 @@
     // as a whole. A target that is not on screen is skipped, not pointed at.
     'steps' => [],
     'delay' => 500,
+    // A guide inside a drawer or a modal: it answers only its own "Show me
+    // how" - $dispatch('guide-start', { id: '<id>' }) - never the page's
+    // plain one, so the page's walk-through and the drawer's never run at once.
+    'only' => false,
 ])
 
 {{--
@@ -24,15 +28,17 @@
 @if ($steps !== [])
     <div
         x-data="guide({{ Js::from(['key' => 'guide:'.$id, 'steps' => $steps, 'delay' => $delay]) }})"
-        @guide-start.window="start()"
+        @guide-start.window="($event.detail?.id ? $event.detail.id === {{ Js::from($id) }} : {{ $only ? 'false' : 'true' }}) && start()"
         wire:key="guide-{{ $id }}"
+        {{-- No box of its own: in a page's gap-10 column it would add a gap. --}}
+        class="contents"
     >
         <template x-teleport="body">
             <div
                 x-show="open"
                 x-cloak
                 x-transition.opacity.duration.150ms
-                class="u-guide fixed z-50"
+                class="u-guide fixed z-60"
                 :style="style"
                 :data-placement="placement"
                 x-ref="balloon"

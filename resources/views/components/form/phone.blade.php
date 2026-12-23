@@ -3,6 +3,8 @@
     'label',
     'helper' => null,
     'required' => false,
+    // Label for a screen reader only, in a table cell (as on x-form.select).
+    'hideLabel' => false,
 ])
 
 @php
@@ -13,7 +15,7 @@
 @endphp
 
 <div class="flex w-full flex-col gap-2">
-    <label for="{{ $name }}" class="t-overline text-ink-muted">
+    <label for="{{ $name }}" @class(['t-overline text-ink-muted', 'sr-only' => $hideLabel])>
         {{ $label }}
         @if ($required)<span class="text-error" aria-hidden="true">*</span>@endif
     </label>

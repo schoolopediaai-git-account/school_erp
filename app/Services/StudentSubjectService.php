@@ -72,11 +72,18 @@ class StudentSubjectService
      * What a class offers, as the screen reads it: its optional subjects by
      * group (an ungrouped one stands alone), and its core list.
      *
+     * With a section, only what that section is taught: Biology is offered in
+     * XI Science, not in XI Arts. No section = the class as a whole.
+     *
      * @return array{groups: Collection<string, Collection<int, Subject>>, singles: Collection<int, Subject>, core: Collection<int, Subject>, optional: Collection<int, Subject>}
      */
-    public function optionsFor(SchoolClass $class): array
+    public function optionsFor(SchoolClass $class, Section|int|null $section = null): array
     {
-        $subjects = $class->subjects()->wherePivot('is_active', true)->where('subjects.is_active', true)->get();
+        $structure = app(AcademicStructureService::class);
+        $sectionId = $section instanceof Section ? $section->id : $section;
+        $subjects = $class->subjects()->wherePivot('is_active', true)->where('subjects.is_active', true)->get()
+            ->filter(fn (Subject $s) => $sectionId === null || $structure->teaches($class->id, (int) $sectionId, $s->id))
+            ->values();
         $optional = $subjects->filter(fn (Subject $s) => (bool) $s->pivot->is_optional)->values();
 
         return [
@@ -104,7 +111,7 @@ class StudentSubjectService
     public function choose(Student $student, array $subjectIds, ?int $userId = null): void
     {
         $enrollment = $this->enrollment($student);
-        $offer = $this->optionsFor($enrollment->schoolClass);
+        $offer = $this->optionsFor($enrollment->schoolClass, $enrollment->section_id);
         $wanted = $offer['optional']->whereIn('id', $subjectIds);
 
         $unknown = collect($subjectIds)->diff($wanted->pluck('id'));
@@ -150,7 +157,7 @@ class StudentSubjectService
     public function pick(Student $student, Subject $subject, ?int $userId = null): void
     {
         $enrollment = $this->enrollment($student);
-        $offered = $this->optionsFor($enrollment->schoolClass)['optional']->firstWhere('id', $subject->id);
+        $offered = $this->optionsFor($enrollment->schoolClass, $enrollment->section_id)['optional']->firstWhere('id', $subject->id);
 
         if ($offered === null) {
             throw new DomainRefusal(__(':subject is not optional in :class.', ['subject' => $subject->name, 'class' => $enrollment->schoolClass->name]));
@@ -198,10 +205,12 @@ class StudentSubjectService
      */
     public function pickForRest(SchoolClass $class, ?Section $section, Subject $subject, ?int $userId = null): int
     {
-        $offered = $this->optionsFor($class)['optional']->firstWhere('id', $subject->id);
+        $offered = $this->optionsFor($class, $section)['optional']->firstWhere('id', $subject->id);
 
         if ($offered === null) {
-            throw new DomainRefusal(__(':subject is not optional in :class.', ['subject' => $subject->name, 'class' => $class->name]));
+            throw new DomainRefusal($section
+                ? __(':subject is not optional in :class :section.', ['subject' => $subject->name, 'class' => $class->name, 'section' => $section->name])
+                : __(':subject is not optional in :class.', ['subject' => $subject->name, 'class' => $class->name]));
         }
 
         $group = $offered->pivot->option_group;
@@ -227,13 +236,20 @@ class StudentSubjectService
 
     /**
      * A section's students with what they chose and what they still owe.
+     * Each student is read against their own section's offer: a choice kept
+     * for a subject the section is no longer taught is not shown (nor
+     * deleted), and a group the section does not have is not owed.
      *
-     * @return Collection<int, array{student: Student, enrollment: Enrollment, roll: ?int, choices: list<array{subject_id: int, group: ?string}>, missing: list<string>, done: bool}>
+     * @return Collection<int, array{student: Student, enrollment: Enrollment, roll: ?int, choices: list<array{subject_id: int, group: ?string}>, offered: list<int>, missing: list<string>, done: bool}>
      */
     public function roster(SchoolClass $class, ?Section $section): Collection
     {
-        $offer = $this->optionsFor($class);
-        $groups = $offer['groups']->keys();
+        $offers = [];
+        $offerOf = function (Enrollment $enrollment) use ($class, &$offers): array {
+            $key = (int) $enrollment->section_id;
+
+            return $offers[$key] ??= $this->optionsFor($class, $enrollment->section_id);
+        };
 
         // No section given means the whole class - every section of it.
         $enrollments = Enrollment::query()
@@ -241,7 +257,7 @@ class StudentSubjectService
             ->where('school_class_id', $class->id)
             ->when($section, fn ($q) => $q->where('section_id', $section->id))
             ->where('status', 'ACTIVE')
-            ->with('student')
+            ->with(['student', 'stream'])
             ->get()
             ->filter(fn (Enrollment $e) => $e->student !== null)
             ->sortBy(fn (Enrollment $e) => [$e->roll_no === null ? 1 : 0, (int) $e->roll_no, $e->student->first_name])
@@ -253,8 +269,18 @@ class StudentSubjectService
             ->get()
             ->groupBy('student_id');
 
-        return $enrollments->map(function (Enrollment $enrollment) use ($chosen, $groups) {
+        $structure = app(AcademicStructureService::class);
+
+        return $enrollments->map(function (Enrollment $enrollment) use ($class, $chosen, $offerOf, $structure) {
+            $offer = $offerOf($enrollment);
+            $groups = $offer['groups']->keys();
+            $offered = $offer['optional']->pluck('id')->map(fn ($id) => (int) $id)->all();
             $choices = $chosen->get($enrollment->student_id, collect())
+                ->reject(function (StudentSubject $row) use ($class, $enrollment, $structure) {
+                    $limits = $structure->sectionIdsFor($class->id, (int) $row->subject_id, (int) $enrollment->academic_session_id);
+
+                    return $limits !== null && ! in_array((int) $enrollment->section_id, $limits, true);
+                })
                 ->map(fn (StudentSubject $row) => ['subject_id' => (int) $row->subject_id, 'group' => $row->option_group])
                 ->values()->all();
 
@@ -265,16 +291,55 @@ class StudentSubjectService
                 'enrollment' => $enrollment,
                 'roll' => $enrollment->roll_no,
                 'choices' => $choices,
+                'offered' => $offered,
                 'missing' => $missing,
                 'done' => $missing === [],
             ];
         });
     }
 
+    /**
+     * The subjects a stream's students take in a class (or one section of
+     * it) this session: the class's core subjects, and the optional ones at
+     * least one of them chose. A subject carries no stream of its own; this
+     * is how a Stream filter knows which subjects are the stream's.
+     *
+     * @return list<int> subject ids
+     */
+    public function subjectIdsOfStream(SchoolClass $class, ?int $sectionId, int $streamId): array
+    {
+        $offer = $this->optionsFor($class, $sectionId);
+
+        $students = Enrollment::query()
+            ->where('academic_session_id', $this->context->sessionId())
+            ->where('school_class_id', $class->id)
+            ->when($sectionId, fn ($q) => $q->where('section_id', $sectionId))
+            ->where('stream_id', $streamId)
+            ->where('status', 'ACTIVE')
+            ->pluck('student_id');
+
+        $chosen = StudentSubject::query()
+            ->where('academic_session_id', $this->context->sessionId())
+            ->whereIn('student_id', $students)
+            ->distinct()
+            ->pluck('subject_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        return $offer['core']->pluck('id')->map(fn ($id) => (int) $id)
+            ->merge($offer['optional']->pluck('id')->map(fn ($id) => (int) $id)->intersect($chosen))
+            ->unique()->values()->all();
+    }
+
     /** How many students took each optional subject, in a section or the class. */
     public function counts(SchoolClass $class, ?Section $section = null): array
     {
-        return StudentSubject::query()
+        // A choice kept for a subject the section is no longer taught is not counted.
+        return app(AcademicStructureService::class)->onTaught(
+            StudentSubject::query(),
+            'student_subjects.school_class_id', 'student_subjects.section_id', 'student_subjects.subject_id',
+            $this->context->sessionId(),
+        )
             ->where('academic_session_id', $this->context->sessionId())
             ->where('school_class_id', $class->id)
             ->when($section, fn ($q) => $q->where('section_id', $section->id))
@@ -316,11 +381,23 @@ class StudentSubjectService
      */
     public function subjectsFor(Student $student): Collection
     {
-        $enrollment = $student->currentEnrollment ?? $this->enrollment($student);
-        $offer = $this->optionsFor($enrollment->schoolClass);
+        return $this->subjectsIn($student->currentEnrollment ?? $this->enrollment($student));
+    }
+
+    /**
+     * The same for one enrolment - any session's, not only the current one.
+     * A transfer certificate lists the subjects of the class the pupil last
+     * studied, which may be last year's.
+     *
+     * @return Collection<int, Subject>
+     */
+    public function subjectsIn(Enrollment $enrollment): Collection
+    {
+        // The student's own section: a pupil of XI Arts has no Biology.
+        $offer = $this->optionsFor($enrollment->schoolClass, $enrollment->section_id);
         $chosen = StudentSubject::query()
             ->where('academic_session_id', $enrollment->academic_session_id)
-            ->where('student_id', $student->id)
+            ->where('student_id', $enrollment->student_id)
             ->pluck('subject_id');
 
         return $offer['core']

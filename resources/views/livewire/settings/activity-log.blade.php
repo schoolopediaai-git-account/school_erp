@@ -20,22 +20,32 @@
 
     {{-- ------------------------------------------------------------ filters --}}
     <x-card :lift="false" tone="raised" accent="copper">
-        <div class="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-5">
-            <x-form.field
-                name="search" :label="__('Search')" wire:model.live.debounce.400ms="search"
-                placeholder="{{ __('Name, record, screen…') }}"
-            />
-            <x-form.select
-                name="user" :label="__('Who')" wire:model.live="user"
-                :options="$people->pluck('name', 'id')->all()"
-                :placeholder="__('Anyone')"
-            />
-            <x-form.select
-                name="area" :label="__('What')" wire:model.live="area"
-                :options="$areas" :keyed="true"
-            />
-            <x-form.date name="from" :label="__('From')" wire:model.live="from" />
-            <x-form.date name="to" :label="__('To')" wire:model.live="to" />
+        <div class="flex flex-wrap items-end gap-4">
+            <div class="w-full sm:w-64">
+                <x-form.field
+                    name="search" :label="__('Search')" wire:model.live.debounce.400ms="search"
+                    placeholder="{{ __('Name, record, screen…') }}"
+                />
+            </div>
+            <div class="w-full sm:w-44">
+                <x-form.select
+                    name="user" :label="__('Who')" wire:model.live="user"
+                    :options="$people->pluck('name', 'id')->all()"
+                    :placeholder="__('Anyone')"
+                />
+            </div>
+            <div class="w-full sm:w-44">
+                <x-form.select
+                    name="area" :label="__('What')" wire:model.live="area"
+                    :options="$areas" :keyed="true"
+                />
+            </div>
+            <div class="w-full sm:w-44">
+                <x-form.date name="from" :label="__('From')" wire:model.live="from" />
+            </div>
+            <div class="w-full sm:w-44">
+                <x-form.date name="to" :label="__('To')" wire:model.live="to" />
+            </div>
         </div>
 
         @if ($search || $user || $area !== 'all' || $from || $to)

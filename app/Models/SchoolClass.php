@@ -6,6 +6,7 @@ use App\Models\Concerns\BelongsToSchool;
 use App\Models\Concerns\HasLookups;
 use App\Models\Concerns\RecordsActivity;
 use App\Models\Concerns\SoftDeletesKeepingKeys;
+use App\Support\Context\SchoolContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -35,13 +36,64 @@ class SchoolClass extends Model
         return ['is_active' => 'boolean'];
     }
 
-    /** @return BelongsToMany<Section, $this> */
+    /**
+     * The sections this class runs in the session picked in the top bar
+     * (sections-per-session-plan.md): reading, adding, editing and taking
+     * off all act on that session's rows only.
+     *
+     * @return BelongsToMany<Section, $this>
+     */
     public function sections(): BelongsToMany
     {
-        return $this->belongsToMany(Section::class, 'school_class_section')
-            ->withPivot(['id', 'capacity', 'room_id', 'is_active'])
-            ->withTimestamps()
-            ->orderBy('sections.name');
+        return $this->sectionsIn(null);
+    }
+
+    /**
+     * The sections this class runs in one session, for a caller that knows
+     * its own (an old exam, a result, the rollover's target year). Null is
+     * the session picked in the top bar.
+     *
+     * @return BelongsToMany<Section, $this>
+     */
+    public function sectionsIn(?int $sessionId): BelongsToMany
+    {
+        return self::inSession(
+            $this->belongsToMany(Section::class, 'school_class_section')
+                ->withPivot(['id', 'capacity', 'room_id', 'is_active', 'academic_session_id'])
+                ->withTimestamps()
+                ->orderBy('sections.name'),
+            $sessionId,
+        );
+    }
+
+    /**
+     * Pins a school_class_section relation to one session: it reads only that
+     * session's rows and writes new ones into it. A school with no session
+     * yet has no class sections at all.
+     *
+     * @template T of BelongsToMany
+     *
+     * @param  T  $relation
+     * @return T
+     */
+    public static function inSession(BelongsToMany $relation, ?int $sessionId): BelongsToMany
+    {
+        $sessionId ??= self::sectionSessionId();
+
+        return $sessionId === null
+            ? $relation->wherePivotNull('academic_session_id')
+            : $relation->withPivotValue('academic_session_id', $sessionId);
+    }
+
+    /**
+     * The session class sections are read and written for: the top bar's,
+     * else the school default (a context resolved before any session existed).
+     */
+    public static function sectionSessionId(): ?int
+    {
+        $context = app(SchoolContext::class);
+
+        return $context->sessionId() ?? $context->defaultSession()?->id;
     }
 
     /**

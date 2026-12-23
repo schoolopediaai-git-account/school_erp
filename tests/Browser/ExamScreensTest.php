@@ -39,7 +39,7 @@ it('shows the exams at both widths without a sideways scroll', function () {
     });
 });
 
-it('sets marks one class at a time, with patterns a click away', function () {
+it('sets marks from one form beside the list of every class', function () {
     // The draft exam: a published one's marks are fixed.
     $exam = Exam::query()->where('name', 'Annual Exam')->firstOrFail();
     $eight = SchoolClass::query()->where('code', 'VIII')->firstOrFail();
@@ -47,21 +47,16 @@ it('sets marks one class at a time, with patterns a click away', function () {
     $this->browse(function (Browser $browser) use ($exam, $eight) {
         examsPrincipal($browser)->resize(1440, 1800)
             ->visit("/exams/marks?exam={$exam->id}&class={$eight->id}")
-            ->waitForText('COUNTED AS', 10)->pause(900)
+            ->waitForText('MARKS DISTRIBUTION LIST', 10)->pause(900)
             ->assertInputValue('input[wire\\:model\\.blur="rows.1.title"]', 'Internal assessment')
-            ->assertSee('Same marks for other classes?');
+            ->assertSee('SAVE MARKS');
 
         examsNoSidewaysScroll($browser);
 
         $browser->screenshot('marks-distribution-desktop');
 
-        // The pattern cards, without saving anything.
-        $browser->press('USE A PATTERN')->waitForText('Start again from a pattern', 10)->pause(700)
-            ->assertSee('SUGGESTED')
-            ->screenshot('marks-distribution-patterns-desktop');
-
         $browser->resize(390, 844)->visit("/exams/marks?exam={$exam->id}&class={$eight->id}")
-            ->waitForText('Out of', 10)->pause(700);
+            ->waitForText('MARKS DISTRIBUTION LIST', 10)->pause(700);
 
         examsNoSidewaysScroll($browser);
 
@@ -100,7 +95,7 @@ it('shows the marks lists and a marks grid at both widths', function () {
     });
 });
 
-it('lists a class’s papers on Exam subjects, and only subjects ticked for Exams', function () {
+it('lists a class’s subjects on Exam subjects with their order, and only subjects ticked for Exams', function () {
     $exam = Exam::query()->where('name', 'Half Yearly')->firstOrFail();
     $eight = SchoolClass::query()->where('code', 'VIII')->firstOrFail();
 
@@ -121,8 +116,8 @@ it('lists a class’s papers on Exam subjects, and only subjects ticked for Exam
             expect($ticked)->toContain($code);
         }
 
-        // The marks columns are the class's parts.
-        $browser->assertSee('PERIODIC TEST')->assertSee('TERM EXAM');
+        // A tick and an order number a subject - no marks, date or time.
+        $browser->assertSee('ORDER')->assertMissing('input[type="time"]');
 
         examsNoSidewaysScroll($browser);
 

@@ -63,6 +63,17 @@ it('turns down anybody without a token', function () {
         ->assertJsonStructure(['message', 'code']);
 });
 
+it('opens only the sign-in screen without a token, and puts nothing personal on it', function () {
+    User::factory()->create(['role_id' => $this->adminRole->id, 'email' => 'office@school.test']);
+
+    $response = $this->getJson('/api/v1/sign-in')->assertOk();
+
+    // What the web's sign-in page already shows anybody: the school, the look
+    // and the words. Never an account.
+    expect(array_keys($response->json('data')))->toBe(['school', 'look', 'texts'])
+        ->and($response->getContent())->not->toContain('office@school.test');
+});
+
 it('will not take a session cookie instead of a token', function () {
     // Signed in on the screens, which must buy nothing here (ADR-003).
     $this->actingAs(User::factory()->create(['role_id' => $this->adminRole->id]), 'web');
@@ -121,8 +132,8 @@ it('says the same thing in the same shape for every kind of failure', function (
         ->assertJson(['code' => 'not_found'])
         ->assertJsonStructure(['message', 'code']);
 
-    // Wrong method.
-    $this->postJson('/api/v1/students')
+    // Wrong method. (Not /students: a phone admits a child there.)
+    $this->postJson('/api/v1/staff')
         ->assertStatus(405)
         ->assertJson(['code' => 'method_not_allowed']);
 

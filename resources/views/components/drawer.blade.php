@@ -1,11 +1,16 @@
 @props([
     // The Livewire method that forgets which record is open.
-    'close',
+    'close' => null,
+    // Or, for a drawer an Alpine island opens on its own (the report layout
+    // designer), the Alpine expression that closes it - in the island's scope.
+    'onClose' => null,
     // Names the dialog for a screen reader.
     'label',
-    // A full record (student, staff): 100px wider than the 576px default,
-    // so the two-column sections have room (owner, 2026-09-14).
+    // Kept so existing callers still work; every drawer now fills the page
+    // up to the sidebar (owner, 2026-10-03: "width increase karo upto
+    // sidebar right side"), so these no longer change the width.
     'wide' => false,
+    'half' => false,
 ])
 
 {{--
@@ -27,18 +32,21 @@
                 this.open = true;
                 this.$nextTick(() => this.$refs.close.focus());
             });
-            document.documentElement.classList.add('overflow-hidden');
+            document.documentElement.classList.add('overflow-hidden', 'u-drawer-open');
         },
         shut() {
             this.open = false;
-            setTimeout(() => $wire.{{ $close }}(), 250);
+            setTimeout(() => { {{ $onClose ?? '$wire.'.$close.'()' }} }, 250);
         },
         destroy() {
-            document.documentElement.classList.remove('overflow-hidden');
+            document.documentElement.classList.remove('overflow-hidden', 'u-drawer-open');
         },
     }"
     x-on:keydown.escape.window="shut()"
-    {{ $attributes->merge(['class' => 'fixed inset-0 z-50']) }}
+    {{-- Everything right of the sidebar, which stays in sight - it follows
+         the sidebar collapsing, through the same --sidebar-width. Below lg the
+         sidebar is a drawer of its own, so this takes the whole screen. --}}
+    {{ $attributes->merge(['class' => 'fixed inset-y-0 right-0 left-0 z-50 lg:left-(--sidebar-width)']) }}
     role="dialog"
     aria-modal="true"
     aria-label="{{ $label }}"
@@ -65,11 +73,9 @@
         x-transition:leave="transition-transform duration-200 ease-in motion-reduce:transition-none"
         x-transition:leave-start="translate-x-0"
         x-transition:leave-end="translate-x-full"
-        @class([
-            'absolute inset-y-0 right-0 flex w-full flex-col border-l border-line-strong bg-surface',
-            'max-w-[42.25rem]' => $wide,
-            'max-w-xl' => ! $wide,
-        ])
+        {{-- The whole width of the page beside the sidebar (owner,
+             2026-10-03; it was half the screen, then two thirds). --}}
+        class="absolute inset-0 flex flex-col border-l border-line-strong bg-surface"
     >
         {{-- The header stays put while the record scrolls under it, so the X is
              always where the eye left it. --}}

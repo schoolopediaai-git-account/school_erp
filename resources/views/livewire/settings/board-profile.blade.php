@@ -1,11 +1,16 @@
 <div class="flex flex-col gap-5 sm:gap-8">
+    @php
+        $canAdd = Gate::allows('settings.board:add');
+        $canEdit = Gate::allows('settings.board:edit');
+        $canDelete = Gate::allows('settings.board:delete');
+    @endphp
     <x-page-header
         :title="__('Board rules')"
-        :subtitle="__('What the board means for results: how many subjects the total counts, which always count, the compartment and attendance a new result starts with, and the report card it prints on. Dated from the day a circular takes effect.')"
+        :subtitle="__('The rules for results: subjects counted, compartment, attendance and the report card. Each version starts on its own date.')"
     />
 
     <p class="border-l-[3px] border-l-copper bg-surface-sunk px-5 py-4 text-sm leading-6 text-ink-soft">
-        {{ __('The school follows :board — change that on School details. A class can follow another board below. Results use the rules in force on the last day of their last exam, and a version a result was made on cannot change: start a new version from the day the change applies.', ['board' => $schoolBoard ?: __('no board yet')]) }}
+        {{ __('The school follows :board — change it on School details. A class can follow another board below. Results use the rules in force on the last day of their last exam. A version already used cannot change; start a new one.', ['board' => $schoolBoard ?: __('no board yet')]) }}
     </p>
 
     <div class="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:items-start">
@@ -30,15 +35,17 @@
                             {{-- No rules yet: start from a shipped starting point. --}}
                             <div class="flex flex-col gap-3 border border-dashed border-line p-4">
                                 <p class="text-body text-ink-soft">{{ __('No rules yet — every marked subject counts, and a new result starts empty.') }}</p>
-                                <div class="grid gap-4 sm:grid-cols-2">
-                                    <x-form.select name="start.{{ $board['id'] }}.template" wire:model="start.{{ $board['id'] }}.template" keyed
-                                        :label="__('Start from')" :placeholder="__('Choose…')"
-                                        :options="collect($templates)->mapWithKeys(fn ($t, $key) => [$key => $t['name']])->all()" />
-                                    <x-form.date name="start.{{ $board['id'] }}.effective_from" wire:model="start.{{ $board['id'] }}.from" :label="__('In force from')" />
-                                </div>
-                                @error("start.{$board['id']}.template") <p class="text-sm text-error">{{ $message }}</p> @enderror
-                                <p class="text-sm text-warning">{{ __('The starting points are the commonly published schemes, not checked against this year’s circular. Check every number before a result is made.') }}</p>
-                                <x-button size="sm" class="self-start" wire:click="startFrom({{ $board['id'] }})">{{ __('Start these rules') }}</x-button>
+                                @if ($canAdd)
+                                    <div class="grid gap-4 sm:grid-cols-2">
+                                        <x-form.select name="start.{{ $board['id'] }}.template" wire:model="start.{{ $board['id'] }}.template" keyed
+                                            :label="__('Start from')" :placeholder="__('Choose…')"
+                                            :options="collect($templates)->mapWithKeys(fn ($t, $key) => [$key => $t['name']])->all()" />
+                                        <x-form.date name="start.{{ $board['id'] }}.effective_from" wire:model="start.{{ $board['id'] }}.from" :label="__('In force from')" />
+                                    </div>
+                                    @error("start.{$board['id']}.template") <p class="text-sm text-error">{{ $message }}</p> @enderror
+                                    <p class="text-sm text-warning">{{ __('These numbers are not checked against this year’s circular. Check each one before making a result.') }}</p>
+                                    <x-button size="sm" class="self-start" wire:click="startFrom({{ $board['id'] }})">{{ __('Start these rules') }}</x-button>
+                                @endif
                             </div>
                         @else
                             <ul class="flex flex-col divide-y divide-line-soft border-y border-line-soft">
@@ -66,12 +73,14 @@
 
                             {{-- A change to the scheme: the latest rules again, from a later day. --}}
                             @php $latest = $board['versions']->first(); @endphp
-                            <div class="flex flex-col gap-2 sm:flex-row sm:items-end sm:gap-3">
-                                <div class="sm:w-56">
-                                    <x-form.date name="newFrom.{{ $board['id'] }}.new_from" wire:model="newFrom.{{ $board['id'] }}" :label="__('New version from')" />
+                            @if ($canAdd)
+                                <div class="flex flex-col gap-2 sm:flex-row sm:items-end sm:gap-3">
+                                    <div class="sm:w-56">
+                                        <x-form.date name="newFrom.{{ $board['id'] }}.new_from" wire:model="newFrom.{{ $board['id'] }}" :label="__('New version from')" />
+                                    </div>
+                                    <x-button variant="ghost" size="sm" wire:click="newVersion({{ $latest->id }})">{{ __('Start a new version') }}</x-button>
                                 </div>
-                                <x-button variant="ghost" size="sm" wire:click="newVersion({{ $latest->id }})">{{ __('Start a new version') }}</x-button>
-                            </div>
+                            @endif
                         @endif
                     </div>
                 </x-card>
@@ -85,7 +94,7 @@
             {{-- ================================================ class boards --}}
             <x-card :lift="false" tone="raised" :title="__('Which board each class follows')">
                 <div class="flex flex-col gap-3">
-                    <p class="-mt-2 text-sm leading-6 text-ink-muted">{{ __('Most schools leave these as the school’s board. Change one where a class follows another scheme — the school’s own for the primary classes, say.') }}</p>
+                    <p class="-mt-2 text-sm leading-6 text-ink-muted">{{ __('Change a class only if it follows another board or the school’s own rules.') }}</p>
                     <div class="overflow-x-auto md:-mx-6 md:-mb-6">
                         <table class="w-full border-collapse text-body" data-stack>
                             <thead>
@@ -99,7 +108,7 @@
                                     <tr class="border-b border-line-soft" wire:key="cb-{{ $class->id }}">
                                         <td class="px-6 py-2 font-medium text-ink" data-cell="identity">{{ $class->name }}</td>
                                         <td class="px-6 py-2" data-label="{{ __('Board') }}">
-                                            <x-form.select name="classBoards.{{ $class->id }}" wire:model.live="classBoards.{{ $class->id }}" keyed hide-label
+                                            <x-form.select name="classBoards.{{ $class->id }}" wire:model.live="classBoards.{{ $class->id }}" keyed hide-label :disabled="! $canEdit"
                                                 :label="__('Board for :class', ['class' => $class->name])"
                                                 :placeholder="($schoolBoard ?: __('Board')).' — '.__('the school’s')"
                                                 :options="$boardOptions" />
@@ -125,11 +134,12 @@
                 <div class="flex flex-col gap-5">
                     @if ($locked)
                         <p class="border-l-[3px] border-l-copper bg-surface-sunk px-4 py-3 text-sm leading-6 text-ink-soft">
-                            {{ __('Results have been made on these rules, so they are read-only. To change them, start a new version from the day the change applies.') }}
+                            {{ __('Results use these rules, so they cannot change. Start a new version from the day the change applies.') }}
                         </p>
                     @endif
 
-                    <fieldset @disabled($locked) class="flex flex-col gap-5">
+                    {{-- Without Edit the rules are shown, not changed. --}}
+                    <fieldset @disabled($locked || ! $canEdit) class="flex flex-col gap-5">
                         <div class="grid gap-4 sm:grid-cols-2">
                             <x-form.date name="form.effective_from" wire:model="form.effective_from" :label="__('In force from')" />
                             <x-form.field name="form.reference" wire:model="form.reference" :label="__('Circular')"
@@ -166,14 +176,24 @@
                                 :placeholder="__('The school’s default')" :options="$designs"
                                 :helper="__('The card this board’s results print on, when a result does not choose one.')" />
                         </div>
+
+                        <div class="border-t border-line-soft pt-4">
+                            <x-form.select name="form.tc_format" wire:model="form.tc_format" keyed :label="__('Transfer certificate layout')"
+                                :placeholder="__('Standard')" :options="$tcFormats"
+                                :helper="__('The items and wording this board’s TC prints, for certificates prepared from this date.')" />
+                        </div>
                     </fieldset>
 
-                    @unless ($locked)
+                    @if (! $locked && ($canEdit || $canDelete))
                         <div class="flex flex-wrap gap-3">
-                            <x-button wire:click="save" wire:loading.attr="disabled">{{ __('Save rules') }}</x-button>
-                            <x-button variant="ghost-danger" wire:click="$set('confirmingDelete', {{ $version->id }})">{{ __('Remove') }}</x-button>
+                            @if ($canEdit)
+                                <x-button wire:click="save" wire:loading.attr="disabled">{{ __('Save rules') }}</x-button>
+                            @endif
+                            @if ($canDelete)
+                                <x-button variant="ghost-danger" wire:click="$set('confirmingDelete', {{ $version->id }})">{{ __('Remove') }}</x-button>
+                            @endif
                         </div>
-                    @endunless
+                    @endif
                 </div>
             </x-card>
         @endif

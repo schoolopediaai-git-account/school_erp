@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -40,5 +41,18 @@ class LoginController extends Controller
         $request->session()->regenerateToken();
 
         return redirect()->route('login');
+    }
+
+    /**
+     * An open page asks every few seconds whether it is still signed in
+     * (session-watch.js), so a person the office signs out lands on the
+     * sign-in page at once. EnsureLoginAllowed answers for a session the
+     * office ended; this answers for one simply gone.
+     */
+    public function check(): JsonResponse
+    {
+        return Auth::guard('web')->check()
+            ? response()->json(['signed_in' => true])
+            : response()->json(['signed_in' => false], 401);
     }
 }

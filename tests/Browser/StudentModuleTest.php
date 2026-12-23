@@ -304,7 +304,7 @@ it('shows the student photograph on the register', function () {
 
         expect($loaded)->toBeTrue();
 
-        // The initial that stands in for a missing photograph is asserted in
+        // The default picture that stands in for a missing photograph is asserted in
         // PersonPhotoTest: the demonstration roll photographs every student,
         // so this register cannot show one either way.
     });

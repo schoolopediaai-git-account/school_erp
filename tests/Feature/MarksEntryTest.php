@@ -1,9 +1,10 @@
 <?php
 
 use App\Exceptions\DomainRefusal;
-use App\Livewire\Exams\Attendance as ExamAttendanceScreen;
+use App\Http\Resources\ExamPaperResource;
 use App\Livewire\Exams\MarksEntry;
 use App\Models\AcademicSession;
+use App\Models\ClassTeacher;
 use App\Models\Enrollment;
 use App\Models\Exam;
 use App\Models\ExamAttendance;
@@ -13,12 +14,15 @@ use App\Models\ExamMarkChange;
 use App\Models\ExamMarkSheet;
 use App\Models\ExamSubject;
 use App\Models\GradeScale;
+use App\Models\Lookup;
 use App\Models\Role;
 use App\Models\School;
 use App\Models\SchoolClass;
 use App\Models\Section;
 use App\Models\Staff;
 use App\Models\Student;
+use App\Models\Subject;
+use App\Models\SubjectTeacher;
 use App\Models\User;
 use App\Services\AcademicStructureService;
 use App\Services\ExamAttendanceService;
@@ -67,6 +71,9 @@ beforeEach(function () {
     $this->eight = SchoolClass::create(['school_id' => $this->school->id, 'code' => 'VIII', 'name' => 'Class VIII', 'sequence' => 80]);
     $this->a = Section::create(['school_id' => $this->school->id, 'name' => 'A']);
     $this->b = Section::create(['school_id' => $this->school->id, 'name' => 'B']);
+    foreach ([$this->a, $this->b] as $section) {
+        $this->eight->sections()->attach($section->id, ['school_id' => $this->school->id, 'is_active' => true]);
+    }
 
     $subject = fn (array $data) => $structure->saveSubject($data + ['source' => 'BOARD', 'category' => 'SCHOLASTIC', 'pass_percent' => 33]);
     $this->english = $subject(['code' => 'ENG', 'name' => 'English', 'type' => 'THEORY']);
@@ -117,7 +124,7 @@ beforeEach(function () {
 
     $test = function (string $name, string $from, array $papers) use ($exams, $marks) {
         $exam = $exams->saveExam(['name' => $name, 'kind' => 'PERIODIC_TEST', 'term' => 1, 'starts_on' => $from, 'ends_on' => Carbon::parse($from)->addDays(5)->toDateString(), 'classes' => [$this->eight->id]]);
-        $marks->save($exam, [$this->eight->id], [['title' => 'Test paper', 'source' => 'WRITTEN', 'marks' => '40']]);
+        $marks->save($exam, [$this->eight->id], [['title' => 'Test paper', 'source' => 'WRITTEN', 'marks' => '40']], null, '14');
         foreach ($papers as [$subject, $on]) {
             $exams->savePaper($exam, $this->eight, $subject, ['exam_on' => $on]);
         }
@@ -133,7 +140,7 @@ beforeEach(function () {
         ['title' => 'Periodic test', 'source' => 'CARRIED', 'marks' => '10', 'from' => [$this->pt1->id, $this->pt2->id]],
         ['title' => 'Notebook', 'source' => 'INTERNAL', 'marks' => '10'],
         ['title' => 'Term exam', 'source' => 'WRITTEN', 'marks' => '80'],
-    ]);
+    ], null, '33');
 
     foreach ([[$this->english, '2026-09-14'], [$this->sanskrit, '2026-09-15'], [$this->french, '2026-09-15'], [$this->art, '2026-09-16']] as [$s, $on]) {
         $exams->savePaper($this->exam, $this->eight, $s, ['exam_on' => $on]);
@@ -172,7 +179,7 @@ it('narrows the lists by class and section', function () {
     $screen = Livewire::actingAs($this->principal)
         ->withQueryParams(['exam' => $this->exam->id])
         ->test(MarksEntry::class)
-        ->assertViewHas('sectionOptions', ['A' => 'Section A', 'B' => 'Section B'])
+        ->assertViewHas('sectionOptions', ['A' => 'A', 'B' => 'B'])
         ->assertSee('All sections');
 
     $screen->set('sectionFilter', 'B');
@@ -198,11 +205,12 @@ it('keeps a teacher out of a list they do not teach', function () {
         ->toThrow(AuthorizationException::class);
 });
 
-it('opens no list for a draft exam or a graded subject', function () {
+it('opens a list without a date sheet put out, but not for a subject outside the exam', function () {
+    // Nothing is put out any more: an exam with subjects is open for marks.
     app(ExamService::class)->unpublish($this->exam);
 
-    expect(fn () => $this->entry->sheet($this->exam->fresh(), $this->eight, $this->a, $this->english, $this->principal))
-        ->toThrow(DomainRefusal::class, 'once its date sheet is out');
+    expect($this->entry->sheet($this->exam->fresh(), $this->eight, $this->a, $this->english, $this->principal)['rows'])->not->toBeEmpty()
+        ->and($this->entry->exams()->pluck('id'))->toContain($this->exam->id);
 
     expect(fn () => $this->entry->sheet($this->pt1, $this->eight, $this->a, $this->art, $this->principal))
         ->toThrow(DomainRefusal::class, 'not in Periodic Test 1');
@@ -325,6 +333,66 @@ it('shows the grade a total reaches for marks shown as a grade', function () {
         ->test(MarksEntry::class)
         ->assertSee('from the total')
         ->assertSee('Excellent');
+});
+
+it('takes marks or a grade per student for a marks-or-grade subject, each clearing the other', function () {
+    app(GradeScaleService::class)->createFromTemplate('cbse-coscholastic-3');
+    app(GradeScaleService::class)->setUses(GradeScale::sole(), [], []);
+    app(AcademicStructureService::class)->setResultAs($this->english, 'MARKS_OR_GRADE');
+    $english = $this->english->fresh();
+    $band = GradeScale::sole()->currentVersion()->bands->first();
+
+    $result = $this->entry->saveRows($this->exam, $this->eight, $this->a, $english, [
+        $this->aarav->id => [$this->notebook => '8', $this->term => '60'],
+        $this->bela->id => [MarkEntryService::GRADE => strtolower($band->grade)],
+    ], $this->principal);
+
+    // Shown as entered: marks as marks, the grade as the grade.
+    expect($result['errors'])->toBe([])
+        ->and($result['saved'][$this->aarav->id]['direct'])->toBeFalse()
+        ->and($result['saved'][$this->aarav->id]['grade'])->toBeNull()
+        ->and($result['saved'][$this->bela->id]['direct'])->toBeTrue()
+        ->and($result['saved'][$this->bela->id]['complete'])->toBeTrue()
+        ->and($result['saved'][$this->bela->id]['grade'])->toBe($band->grade)
+        ->and($english->countsInTotal())->toBeFalse()
+        ->and($english->decidesPass())->toBeFalse();
+
+    // A grade for Aarav wipes his marks; a mark for Bela wipes her grade.
+    $this->entry->saveRows($this->exam, $this->eight, $this->a, $english, [
+        $this->aarav->id => [MarkEntryService::GRADE => $band->grade],
+        $this->bela->id => [$this->notebook => '9'],
+    ], $this->principal);
+
+    expect(ExamMark::where('student_id', $this->aarav->id)->where('subject_id', $english->id)->count())->toBe(0)
+        ->and(ExamGrade::where('student_id', $this->aarav->id)->where('subject_id', $english->id)->exists())->toBeTrue()
+        ->and(ExamGrade::where('student_id', $this->bela->id)->where('subject_id', $english->id)->exists())->toBeFalse();
+
+    // A grade alone completes the row on the list of lists.
+    $sheet = $this->entry->sheets($this->exam, $this->principal)->first(fn ($s) => $s['subject']->code === 'ENG' && $s['section']->name === 'A');
+    expect($sheet['done'])->toBe(1);
+
+    // A grade not on the scale is refused.
+    $bad = $this->entry->saveRows($this->exam, $this->eight, $this->a, $english, [
+        $this->chirag->id => [MarkEntryService::GRADE => 'Z9'],
+    ], $this->principal);
+    expect($bad['errors'][$this->chirag->id])->toHaveKey(MarkEntryService::GRADE);
+});
+
+it('lets a marks → grade subject take a grade directly too', function () {
+    app(GradeScaleService::class)->createFromTemplate('percentage-five');
+    app(AcademicStructureService::class)->setResultAs($this->english, 'MARKS_TO_GRADE');
+    $english = $this->english->fresh();
+
+    $result = $this->entry->saveRows($this->exam, $this->eight, $this->a, $english, [
+        $this->aarav->id => [$this->notebook => '8', $this->term => '60'],
+        $this->bela->id => [MarkEntryService::GRADE => 'B'],
+    ], $this->principal);
+
+    expect($result['saved'][$this->aarav->id]['grade'])->toBe('B')
+        ->and($result['saved'][$this->aarav->id]['direct'])->toBeFalse()
+        ->and($result['saved'][$this->bela->id]['grade'])->toBe('B')
+        ->and($result['saved'][$this->bela->id]['direct'])->toBeTrue()
+        ->and($english->countsInTotal())->toBeTrue();
 });
 
 it('opens a graded list on screen', function () {
@@ -568,30 +636,6 @@ it('takes attendance for a paper on its day, and flags the absent on marks entry
     expect($this->entry->sheet($this->exam, $this->eight, $this->a, $this->english, $this->teacher)['missed'])->toBe([]);
 });
 
-it('takes exam attendance on screen', function () {
-    $this->travelTo(Carbon::parse('2026-09-15 09:00'));
-    $paper = ExamSubject::query()->where(['exam_id' => $this->exam->id, 'subject_id' => $this->sanskrit->id])->sole();
-
-    $screen = Livewire::actingAs($this->teacher)
-        ->withQueryParams(['exam' => $this->exam->id])
-        ->test(ExamAttendanceScreen::class)
-        ->assertSet('day', '2026-09-15')
-        ->assertSee('Sanskrit')
-        ->assertSee('Not taken')
-        ->call('open', $paper->id, $this->a->id)
-        ->assertSee('Aarav')
-        ->assertDontSee('Bela') // took French
-        ->set('absent.'.$this->chirag->id, true)
-        ->set('remarks.'.$this->chirag->id, 'Wedding')
-        ->call('save')
-        ->assertSet('paperId', null)
-        ->assertSee('Taken');
-
-    expect(ExamAttendance::query()->where('is_present', false)->pluck('student_id')->all())->toBe([$this->chirag->id]);
-
-    $this->actingAs($this->teacher)->get('/exams/attendance')->assertOk();
-});
-
 // -------------------------------------------------------------- screens
 
 it('opens Marks entry for a teacher and saves a row from the grid', function () {
@@ -616,19 +660,174 @@ it('opens Marks entry for a teacher and saves a row from the grid', function () 
     expect(ExamMarkSheet::query()->where('status', 'SUBMITTED')->exists())->toBeFalse();
 });
 
+it('gives the app only the exams a teacher has a list in, and a principal every exam', function () {
+    // Only Sanskrit is sat: nothing of the English teacher's.
+    $exams = app(ExamService::class);
+    $sanskritOnly = $exams->saveExam(['name' => 'Sanskrit test', 'kind' => 'PERIODIC_TEST', 'term' => 1, 'starts_on' => '2026-08-25', 'ends_on' => '2026-08-26', 'classes' => [$this->eight->id]]);
+    app(MarkDistributionService::class)->save($sanskritOnly, [$this->eight->id], [['title' => 'Test paper', 'source' => 'WRITTEN', 'marks' => '40']], null, '14');
+    $exams->savePaper($sanskritOnly, $this->eight, $this->sanskrit, ['exam_on' => '2026-08-25']);
+    $exams->publish($sanskritOnly);
+
+    Sanctum::actingAs($this->teacher, ['exam.marks.register']);
+    $mine = $this->getJson('/api/v1/marks/exams')->assertOk()->json('data.*.name');
+
+    expect($mine)->toContain('Half Yearly', 'Periodic Test 1', 'Periodic Test 2')
+        ->and($mine)->not->toContain('Sanskrit test');
+
+    Sanctum::actingAs($this->principal, ['exam.marks.register']);
+    expect($this->getJson('/api/v1/marks/exams')->assertOk()->json('data.*.name'))->toContain('Sanskrit test');
+
+    // Marks register is the gate, as for the lists themselves.
+    Sanctum::actingAs($this->teacher, ['dashboard.view']);
+    $this->getJson('/api/v1/marks/exams')->assertForbidden();
+});
+
+it('gives the app the register’s "Marks of" parts, and each list the parts it has', function () {
+    Sanctum::actingAs($this->principal, ['exam.marks.register']);
+
+    $parts = $this->getJson("/api/v1/marks/parts?exam={$this->exam->id}&class=VIII")->assertOk()->json('data');
+
+    // As the web's Marks register words them; Art's grades go with the
+    // largest typed part.
+    expect(collect($parts)->pluck('label', 'id')->all())->toBe([
+        $this->carried => 'Periodic test · out of 10 · worked out',
+        $this->notebook => 'Notebook · out of 10',
+        $this->term => 'Term exam · out of 80 · with grades',
+    ]);
+
+    $sheets = collect($this->getJson("/api/v1/marks/sheets?exam={$this->exam->id}")->assertOk()->json('data'));
+    $english = $sheets->firstWhere('subject.code', 'ENG');
+    $art = $sheets->firstWhere('subject.code', 'ART');
+
+    expect($english['graded'])->toBeFalse()
+        ->and($english['parts'])->toEqualCanonicalizing([$this->carried, $this->notebook, $this->term])
+        ->and($art['graded'])->toBeTrue()
+        ->and($art['parts'])->toBe([]);
+
+    $this->getJson("/api/v1/marks/parts?exam={$this->exam->id}")->assertStatus(422);
+});
+
+// Class first (owner, 2026-12-09): the app's Marks screen asks Class →
+// Section → Stream → Exam → Marks of, as the web's Marks register.
+it('gives the app the classes first, in school order, with their sections', function () {
+    // Class VII is not split: its students have no section.
+    $seven = SchoolClass::create(['school_id' => $this->school->id, 'code' => 'VII', 'name' => 'Class VII', 'sequence' => 70]);
+    app(AcademicStructureService::class)->assignSubject($seven, $this->english);
+    Enrollment::create([
+        'school_id' => $this->school->id, 'academic_session_id' => $this->session->id, 'student_id' => Student::factory()->create(['school_id' => $this->school->id])->id,
+        'school_class_id' => $seven->id, 'section_id' => null, 'roll_no' => 1, 'status' => 'ACTIVE',
+    ]);
+    $exams = app(ExamService::class);
+    $unit = $exams->saveExam(['name' => 'Unit Test VII', 'classes' => [$seven->id]]);
+    app(MarkDistributionService::class)->save($unit, [$seven->id], [['title' => 'Paper', 'source' => 'WRITTEN', 'marks' => '20']]);
+    $exams->savePaper($unit, $seven, $this->english, []);
+
+    Sanctum::actingAs($this->principal, ['exam.marks.register']);
+    $this->getJson('/api/v1/marks/classes')->assertOk()->assertExactJson(['data' => [
+        ['code' => 'VII', 'name' => 'Class VII', 'sections' => [['name' => null]]],
+        ['code' => 'VIII', 'name' => 'Class VIII', 'sections' => [['name' => 'A'], ['name' => 'B']]],
+    ]]);
+
+    // Asha: English in VIII A only.
+    Sanctum::actingAs($this->teacher, ['exam.marks.register']);
+    $this->getJson('/api/v1/marks/classes')->assertOk()->assertExactJson(['data' => [
+        ['code' => 'VIII', 'name' => 'Class VIII', 'sections' => [['name' => 'A']]],
+    ]]);
+
+    Sanctum::actingAs($this->teacher, ['dashboard.view']);
+    $this->getJson('/api/v1/marks/classes')->assertForbidden();
+});
+
+it('gives the app a class’s streams, none for a class without them', function () {
+    Sanctum::actingAs($this->principal, ['exam.marks.register']);
+
+    $this->getJson('/api/v1/marks/streams')->assertStatus(422)->assertJsonValidationErrors('class');
+    $this->getJson('/api/v1/marks/streams?class=NOPE')->assertNotFound();
+    $this->getJson('/api/v1/marks/streams?class=VIII')->assertOk()->assertExactJson(['data' => []]);
+
+    [$science, $commerce] = marksStreams($this);
+
+    $this->getJson('/api/v1/marks/streams?class=VIII')->assertOk()->assertExactJson(['data' => [
+        ['id' => $commerce->id, 'name' => 'Commerce'],
+        ['id' => $science->id, 'name' => 'Science'],
+    ]]);
+    $this->getJson('/api/v1/marks/streams?class=VIII&section=B')->assertOk()->assertExactJson(['data' => [
+        ['id' => $commerce->id, 'name' => 'Commerce'],
+    ]]);
+});
+
+it('gives the app the exams of the class, section and stream picked', function () {
+    // Sanskrit only: Aarav and Chirag (VIII A, Science) took it.
+    $exams = app(ExamService::class);
+    $sanskritOnly = $exams->saveExam(['name' => 'Sanskrit test', 'kind' => 'PERIODIC_TEST', 'term' => 1, 'starts_on' => '2026-08-25', 'ends_on' => '2026-08-26', 'classes' => [$this->eight->id]]);
+    app(MarkDistributionService::class)->save($sanskritOnly, [$this->eight->id], [['title' => 'Test paper', 'source' => 'WRITTEN', 'marks' => '40']], null, '14');
+    $exams->savePaper($sanskritOnly, $this->eight, $this->sanskrit, ['exam_on' => '2026-08-25']);
+    $exams->publish($sanskritOnly);
+    [$science, $commerce] = marksStreams($this);
+
+    $names = fn (string $query) => $this->getJson('/api/v1/marks/exams?'.$query)->assertOk()->json('data.*.name');
+
+    Sanctum::actingAs($this->principal, ['exam.marks.register']);
+    expect($names('class=VIII'))->toEqualCanonicalizing(['Periodic Test 1', 'Periodic Test 2', 'Half Yearly', 'Sanskrit test'])
+        ->and($names('class=VIII&section=A'))->toContain('Sanskrit test')
+        ->and($names('class=VIII&section=B'))->toContain('Half Yearly')
+        ->and($names('class=VIII&whole_class=1'))->toBe([])
+        ->and($names("class=VIII&stream={$science->id}"))->toContain('Sanskrit test')
+        ->and($names("class=VIII&stream={$commerce->id}"))->not->toContain('Sanskrit test')->toContain('Periodic Test 1');
+
+    // The exam has the ExamResource shape, as without a class.
+    $this->getJson('/api/v1/marks/exams?class=VIII')->assertJsonStructure(['data' => [['id', 'name']]]);
+    $this->getJson('/api/v1/marks/exams?class=NOPE')->assertNotFound();
+    $this->getJson('/api/v1/marks/exams?class=VIII&section=Z')->assertNotFound();
+    $this->getJson('/api/v1/marks/exams?class=VIII&stream=science')->assertStatus(422)->assertJsonValidationErrors('stream');
+
+    // Asha: English in VIII A - nothing in VIII B.
+    Sanctum::actingAs($this->teacher, ['exam.marks.register']);
+    expect($names('class=VIII'))->not->toContain('Sanskrit test')->toContain('Half Yearly')
+        ->and($names('class=VIII&section=A'))->toContain('Half Yearly')
+        ->and($names('class=VIII&section=B'))->toBe([]);
+});
+
+it('narrows the app’s lists by class, section and stream', function () {
+    [$science] = marksStreams($this);
+    Sanctum::actingAs($this->principal, ['exam.marks.register']);
+
+    $lists = fn (string $query = '') => collect($this->getJson("/api/v1/marks/sheets?exam={$this->exam->id}".$query)->assertOk()->json('data'));
+    $all = $lists();
+
+    expect($all->pluck('section')->unique()->sort()->values()->all())->toBe(['A', 'B'])
+        ->and($lists('&class=VIII')->count())->toBe($all->count())
+        ->and($lists('&class=VIII&section=B')->pluck('section')->unique()->all())->toBe(['B'])
+        ->and($lists('&section=A')->count())->toBe($all->where('section', 'A')->count())
+        ->and($lists('&class=VIII&whole_class=1')->all())->toBe([])
+        // Science in VIII A: English, Sanskrit and Art - nobody of it took French.
+        ->and($lists("&class=VIII&section=A&stream={$science->id}")->pluck('subject.code')->sort()->values()->all())->toBe(['ART', 'ENG', 'SANS']);
+
+    $this->getJson("/api/v1/marks/sheets?exam={$this->exam->id}&class=NOPE")->assertNotFound();
+});
+
 it('lets a teacher list, read, save and submit over the API', function () {
-    Sanctum::actingAs($this->teacher, ['exam.marks.enter']);
+    Sanctum::actingAs($this->teacher, ['exam.marks.register', 'exam.marks.register:edit']);
 
     $this->getJson("/api/v1/marks/sheets?exam={$this->exam->id}")
         ->assertOk()
         ->assertJsonCount(1, 'data')
         ->assertJsonPath('data.0.subject.code', 'ENG')
-        ->assertJsonPath('data.0.status', 'NOT_STARTED');
+        ->assertJsonPath('data.0.class', 'VIII')
+        ->assertJsonPath('data.0.class_name', 'Class VIII')
+        ->assertJsonPath('data.0.section', 'A')
+        ->assertJsonPath('data.0.status', 'NOT_STARTED')
+        ->assertJsonPath('data.0.status_label', 'Not started');
 
     $this->getJson("/api/v1/marks/sheet?exam={$this->exam->id}&class=VIII&section=A&subject=ENG")
         ->assertOk()
         ->assertJsonPath('data.out_of', 100)
         ->assertJsonPath('data.parts.2.typed', false)
+        ->assertJsonPath('data.status', 'DRAFT')
+        ->assertJsonPath('data.status_label', 'Not submitted')
+        ->assertJsonPath('data.graded', false)
+        ->assertJsonPath('data.absent_code', 'AB')
+        ->assertJsonPath('data.grades', [])
         ->assertJsonCount(3, 'data.rows');
 
     $query = ['exam' => $this->exam->id, 'class' => 'VIII', 'section' => 'A', 'subject' => 'ENG'];
@@ -647,3 +846,308 @@ it('lets a teacher list, read, save and submit over the API', function () {
     // Not their list.
     $this->getJson("/api/v1/marks/sheet?exam={$this->exam->id}&class=VIII&section=B&subject=ENG")->assertForbidden();
 });
+
+it('sends a graded list its grades and every status in words over the API', function () {
+    $scale = app(GradeScaleService::class)->createFromTemplate('cbse-coscholastic-3');
+    app(GradeScaleService::class)->setUses($scale, [], []);
+    Sanctum::actingAs($this->principal, ['exam.marks.register', 'exam.marks.register:edit']);
+
+    $query = ['exam' => $this->exam->id, 'class' => 'VIII', 'section' => 'A', 'subject' => 'ART'];
+
+    $this->getJson('/api/v1/marks/sheet?'.http_build_query($query))
+        ->assertOk()
+        ->assertJsonPath('data.graded', true)
+        ->assertJsonPath('data.absent_code', 'AB')
+        ->assertJsonPath('data.status_label', 'Not submitted')
+        // The scale's grades, in its order, and the one box they go in.
+        ->assertJsonPath('data.grades.*.code', ['A', 'B', 'C'])
+        ->assertJsonPath('data.grades.0.label', 'A · Outstanding')
+        ->assertJsonPath('data.parts.0.id', 'grade')
+        ->assertJsonPath('data.parts.0.typed', true);
+
+    $this->postJson('/api/v1/marks/sheet', $query + ['rows' => [
+        $this->aarav->id => ['grade' => 'A'],
+        $this->bela->id => ['grade' => 'AB'],
+        $this->chirag->id => ['grade' => 'C'],
+    ]])->assertOk();
+
+    $this->getJson("/api/v1/marks/sheets?exam={$this->exam->id}")
+        ->assertOk()
+        ->assertJsonFragment(['status' => 'COMPLETE', 'status_label' => 'Ready to submit']);
+
+    $this->postJson('/api/v1/marks/sheet/submit', $query)
+        ->assertOk()
+        ->assertJsonPath('data.status', 'SUBMITTED')
+        ->assertJsonPath('data.status_label', 'Submitted');
+});
+
+it('keeps a subject to its ticked teachers, the class teacher left out too', function () {
+    $sheets = fn (User $user) => $this->entry->sheets($this->exam, $user)->map(fn ($s) => $s['subject']->code.' '.$s['section']->name)->all();
+    $other = User::factory()->create(['role_id' => $this->teacher->role_id]);
+    $otherStaff = Staff::factory()->create(['school_id' => $this->school->id, 'status' => 'ACTIVE', 'role_id' => $this->teacher->role_id, 'user_id' => $other->id]);
+    $teach = fn (Staff $staff, Section $section) => SubjectTeacher::create([
+        'school_id' => $this->school->id, 'academic_session_id' => $this->session->id, 'school_class_id' => $this->eight->id,
+        'section_id' => $section->id, 'subject_id' => $this->english->id, 'staff_id' => $staff->id,
+    ]);
+    ClassTeacher::create([
+        'school_id' => $this->school->id, 'academic_session_id' => $this->session->id,
+        'school_class_id' => $this->eight->id, 'section_id' => $this->b->id, 'staff_id' => $this->teacher->staff->id,
+    ]);
+    $tick = fn (Staff ...$staff) => $this->english->markStaff()->sync(collect($staff)->mapWithKeys(fn ($s) => [$s->id => ['school_id' => $this->school->id]])->all());
+
+    // Asha teaches English in A and is class teacher of B.
+    expect($sheets($this->teacher))->toBe(['ENG A', 'ENG B', 'ART B']);
+
+    // A tick for somebody who does not teach it closes nothing.
+    $tick($otherStaff);
+    expect($sheets($this->teacher))->toBe(['ENG A', 'ENG B', 'ART B'])
+        ->and($sheets($other))->toBe([]);
+
+    // Once they teach it in B, English is theirs, in B only.
+    $row = $teach($otherStaff, $this->b);
+    expect($sheets($this->teacher))->toBe(['ART B'])
+        ->and($sheets($other))->toBe(['ENG B'])
+        ->and($sheets($this->principal))->toHaveCount(6);
+    expect(fn () => $this->entry->saveRows($this->exam, $this->eight, $this->a, $this->english, [$this->aarav->id => [$this->term => '50']], $this->teacher))
+        ->toThrow(AuthorizationException::class);
+
+    $tick($otherStaff, $this->teacher->staff);
+    expect($sheets($this->teacher))->toBe(['ENG A', 'ENG B', 'ART B']);
+
+    // Their only ticked teacher left the school: back to as it was.
+    $tick($otherStaff);
+    $otherStaff->update(['status' => 'RESIGNED']);
+    expect($sheets($this->teacher))->toBe(['ENG A', 'ENG B', 'ART B']);
+});
+
+// ------------------------------------------------ marks or grade (API)
+
+it('sends a marks-or-grade list its marks parts, the scale and a grade box per student over the API', function () {
+    app(GradeScaleService::class)->createFromTemplate('cbse-coscholastic-3');
+    app(GradeScaleService::class)->setUses(GradeScale::sole(), [], []);
+    app(AcademicStructureService::class)->setResultAs($this->english, 'MARKS_OR_GRADE');
+    Sanctum::actingAs($this->principal, ['exam.marks.register', 'exam.marks.register:edit']);
+
+    $query = ['exam' => $this->exam->id, 'class' => 'VIII', 'section' => 'A', 'subject' => 'ENG'];
+    $sheet = fn () => $this->getJson('/api/v1/marks/sheet?'.http_build_query($query))->assertOk();
+
+    // The marks parts as on a marks list - no grade pseudo-part - and the grades.
+    $sheet()
+        ->assertJsonPath('data.graded', false)
+        ->assertJsonPath('data.either', true)
+        ->assertJsonPath('data.grades.*.code', ['A', 'B', 'C'])
+        ->assertJsonCount(3, 'data.parts')
+        ->assertJsonPath('data.parts.0.typed', true)
+        ->assertJsonPath('data.rows.0.cells.grade', '')
+        ->assertJsonPath('data.rows.0.direct', false)
+        ->assertJsonPath('data.rows.0.grade', null);
+
+    // A grade for Aarav, marks for Bela.
+    $this->postJson('/api/v1/marks/sheet', $query + ['rows' => [
+        $this->aarav->id => ['grade' => 'a'],
+        $this->bela->id => [$this->notebook => '8', $this->term => '60'],
+    ]])
+        ->assertOk()
+        ->assertJsonPath('data.saved.0.student_id', $this->aarav->id)
+        ->assertJsonPath('data.saved.0.direct', true)
+        ->assertJsonPath('data.saved.0.grade', 'A')
+        ->assertJsonPath('data.saved.0.cells.grade', 'A')
+        ->assertJsonPath('data.saved.0.complete', true)
+        ->assertJsonPath('data.saved.1.student_id', $this->bela->id)
+        ->assertJsonPath('data.saved.1.direct', false)
+        // Marks-or-grade marks are shown as marks: no grade worked out.
+        ->assertJsonPath('data.saved.1.grade', null)
+        ->assertJsonPath('data.saved.1.cells.grade', '');
+
+    $sheet()
+        ->assertJsonPath('data.rows.0.direct', true)
+        ->assertJsonPath('data.rows.0.grade', 'A')
+        ->assertJsonPath('data.rows.1.direct', false)
+        ->assertJsonPath("data.rows.1.cells.{$this->term}", '60');
+
+    // One clears the other: marks for Aarav wipe his grade, a grade for Bela
+    // wipes her marks.
+    $this->postJson('/api/v1/marks/sheet', $query + ['rows' => [
+        $this->aarav->id => [$this->notebook => '7'],
+        $this->bela->id => ['grade' => 'B'],
+    ]])->assertOk();
+
+    $sheet()
+        ->assertJsonPath('data.rows.0.direct', false)
+        ->assertJsonPath('data.rows.0.cells.grade', '')
+        ->assertJsonPath("data.rows.0.cells.{$this->notebook}", '7')
+        ->assertJsonPath('data.rows.1.direct', true)
+        ->assertJsonPath('data.rows.1.grade', 'B')
+        ->assertJsonPath("data.rows.1.cells.{$this->term}", '');
+
+    expect(ExamMark::where('student_id', $this->bela->id)->where('subject_id', $this->english->id)->whereNotNull('marks')->count())->toBe(0)
+        ->and(ExamGrade::where('student_id', $this->aarav->id)->where('subject_id', $this->english->id)->exists())->toBeFalse();
+
+    // A grade off the scale is refused under rows.<student>.grade.
+    $this->postJson('/api/v1/marks/sheet', $query + ['rows' => [
+        $this->chirag->id => ['grade' => 'Z9'],
+    ]])
+        ->assertStatus(422)
+        ->assertJsonPath('code', 'domain_refusal')
+        ->assertJsonStructure(['errors' => ["rows.{$this->chirag->id}.grade"]]);
+});
+
+it('lets a marks → grade list take a grade directly over the API, and sends the grade marks reach', function () {
+    app(GradeScaleService::class)->createFromTemplate('percentage-five');
+    app(AcademicStructureService::class)->setResultAs($this->english, 'MARKS_TO_GRADE');
+    Sanctum::actingAs($this->principal, ['exam.marks.register', 'exam.marks.register:edit']);
+
+    $query = ['exam' => $this->exam->id, 'class' => 'VIII', 'section' => 'A', 'subject' => 'ENG'];
+
+    $this->getJson('/api/v1/marks/sheet?'.http_build_query($query))
+        ->assertOk()
+        ->assertJsonPath('data.graded', false)
+        ->assertJsonPath('data.either', true)
+        ->assertJsonCount(3, 'data.parts')
+        ->assertJsonPath('data.rows.0.cells.grade', '');
+
+    expect(count($this->getJson('/api/v1/marks/sheet?'.http_build_query($query))->json('data.grades')))->toBeGreaterThan(0);
+
+    // 8 + 60 of 100 is B; Bela is given B directly.
+    $this->postJson('/api/v1/marks/sheet', $query + ['rows' => [
+        $this->aarav->id => [$this->notebook => '8', $this->term => '60'],
+        $this->bela->id => ['grade' => 'B'],
+    ]])
+        ->assertOk()
+        ->assertJsonPath('data.saved.0.direct', false)
+        ->assertJsonPath('data.saved.0.grade', 'B')
+        ->assertJsonPath('data.saved.1.direct', true)
+        ->assertJsonPath('data.saved.1.grade', 'B');
+});
+
+it('tells the app a date sheet subject takes marks or a grade', function () {
+    app(GradeScaleService::class)->createFromTemplate('cbse-coscholastic-3');
+    app(GradeScaleService::class)->setUses(GradeScale::sole(), [], []);
+    app(AcademicStructureService::class)->setResultAs($this->english, 'MARKS_OR_GRADE');
+
+    $paper = fn (Subject $subject) => (new ExamPaperResource(
+        ExamSubject::query()->where('exam_id', $this->exam->id)->where('subject_id', $subject->id)->with('subject')->firstOrFail()
+    ))->toArray(request());
+
+    $english = $paper($this->english);
+    $art = $paper($this->art);
+
+    expect($english['subject']['result_as'])->toBe('MARKS_OR_GRADE')
+        ->and($english['subject']['either'])->toBeTrue()
+        ->and($english['marks'])->not->toBeNull()
+        ->and($art['subject']['either'])->toBeFalse()
+        ->and($art['marks'])->toBeNull();
+});
+
+// ------------------------------------------------ marks or grade (screen)
+
+it('shows a typed grade box beside the marks boxes for a marks-or-grade subject', function () {
+    app(GradeScaleService::class)->createFromTemplate('cbse-coscholastic-3');
+    app(GradeScaleService::class)->setUses(GradeScale::sole(), [], []);
+    app(AcademicStructureService::class)->setResultAs($this->english, 'MARKS_OR_GRADE');
+
+    // Two parts typed here: marks in the part boxes, a grade (or a
+    // percentage, on a scale with them) in the Grade box - typed, not picked
+    // from a list (simple-grades-plan.md rule 5).
+    $screen = Livewire::actingAs($this->principal)
+        ->withQueryParams(['exam' => $this->exam->id, 'class' => $this->eight->id, 'section' => $this->a->id, 'subject' => $this->english->id])
+        ->test(MarksEntry::class)
+        ->assertSee('Only students with nothing entered')
+        ->assertSee('in the Grade box')
+        ->assertDontSeeHtml('<option value="AB">AB · absent</option>')
+        ->assertSee('Submit marks');
+
+    $percent = (bool) $screen->viewData('sheet')['percent'];
+    $screen->assertSee($percent ? 'from the total, or type one' : 'or type one instead of marks');
+});
+
+it('saves a picked grade from the screen, clearing the marks, and shows the row as graded', function () {
+    app(GradeScaleService::class)->createFromTemplate('cbse-coscholastic-3');
+    app(GradeScaleService::class)->setUses(GradeScale::sole(), [], []);
+    app(AcademicStructureService::class)->setResultAs($this->english, 'MARKS_OR_GRADE');
+
+    $screen = Livewire::actingAs($this->principal)
+        ->withQueryParams(['exam' => $this->exam->id, 'class' => $this->eight->id, 'section' => $this->a->id, 'subject' => $this->english->id])
+        ->test(MarksEntry::class);
+
+    // Marks first, then a grade for the same student: the grade wins.
+    $screen->instance()->saveRows([$this->aarav->id => [$this->notebook => '8', $this->term => '60', MarkEntryService::GRADE => '']], app(MarkEntryService::class));
+    $result = $screen->instance()->saveRows([
+        $this->aarav->id => [$this->notebook => '', $this->term => '', MarkEntryService::GRADE => 'A'],
+        $this->bela->id => [$this->notebook => '9', $this->term => '70', MarkEntryService::GRADE => ''],
+        $this->chirag->id => [$this->notebook => '', $this->term => '', MarkEntryService::GRADE => 'Z9'],
+    ], app(MarkEntryService::class));
+
+    expect($result['ok'])->toBeTrue()
+        ->and($result['saved'][$this->aarav->id]['direct'])->toBeTrue()
+        ->and($result['saved'][$this->aarav->id]['complete'])->toBeTrue()
+        ->and($result['saved'][$this->aarav->id]['remark'])->toBe('Outstanding')
+        ->and($result['saved'][$this->bela->id]['direct'])->toBeFalse()
+        ->and($result['saved'][$this->bela->id]['total'])->toBe('79')
+        ->and($result['errors'][$this->chirag->id])->toHaveKey(MarkEntryService::GRADE)
+        ->and(ExamMark::where('student_id', $this->aarav->id)->where('subject_id', $this->english->id)->count())->toBe(0)
+        ->and(ExamGrade::where('student_id', $this->aarav->id)->where('subject_id', $this->english->id)->exists())->toBeTrue();
+
+    // Opened again, Aarav's row is graded directly with the grade in its box.
+    $row = $screen->call('$refresh')->viewData('sheet')['rows']->firstWhere('student.id', $this->aarav->id);
+    expect($row['direct'])->toBeTrue()
+        ->and($row['cells'][MarkEntryService::GRADE])->toBe('A');
+
+    // Typing marks again switches him back to marks.
+    $back = $screen->instance()->saveRows([$this->aarav->id => [$this->notebook => '7', $this->term => '', MarkEntryService::GRADE => '']], app(MarkEntryService::class));
+    expect($back['saved'][$this->aarav->id]['direct'])->toBeFalse()
+        ->and(ExamGrade::where('student_id', $this->aarav->id)->where('subject_id', $this->english->id)->exists())->toBeFalse();
+});
+
+it('lets a marks → grade list pick a grade on screen too', function () {
+    app(GradeScaleService::class)->createFromTemplate('percentage-five');
+    app(AcademicStructureService::class)->setResultAs($this->english, 'MARKS_TO_GRADE');
+
+    Livewire::actingAs($this->principal)
+        ->withQueryParams(['exam' => $this->exam->id, 'class' => $this->eight->id, 'section' => $this->a->id, 'subject' => $this->english->id])
+        ->test(MarksEntry::class)
+        ->assertSee('from the total, or type one')
+        ->assertSee('or a percentage (62%) in the Grade box', false);
+});
+
+it('keeps a marks-or-grade list to marks only when no grade scale applies', function () {
+    app(AcademicStructureService::class)->setResultAs($this->english, 'MARKS_OR_GRADE');
+
+    Livewire::actingAs($this->principal)
+        ->withQueryParams(['exam' => $this->exam->id, 'class' => $this->eight->id, 'section' => $this->a->id, 'subject' => $this->english->id])
+        ->test(MarksEntry::class)
+        ->assertSee('Aarav')
+        ->assertSee('Type marks and press Enter')
+        ->assertDontSee('pick a grade instead')
+        ->assertDontSeeHtml('<option value="AB">');
+});
+
+it('refuses over the API an exam of a session other than the one picked', function () {
+    // Session rule (owner, 2026-12-06): another session's exam is a 404.
+    $old = AcademicSession::create([
+        'school_id' => $this->school->id, 'name' => '2025-26', 'starts_on' => '2025-04-01', 'ends_on' => '2026-03-31',
+    ]);
+    $this->teacher->forceFill(['academic_session_id' => $old->id])->save();
+    app(SchoolContext::class)->forget();
+
+    Sanctum::actingAs($this->teacher, ['exam.marks.register', 'exam.marks.register:edit']);
+
+    $this->getJson("/api/v1/marks/sheet?exam={$this->exam->id}&class=VIII&section=A&subject=ENG")->assertNotFound();
+});
+
+/**
+ * Streams in VIII: Science for Aarav and Chirag (Sanskrit), Commerce for
+ * Bela (French) and Dev (VIII B).
+ *
+ * @return array{0: Lookup, 1: Lookup}
+ */
+function marksStreams(object $test): array
+{
+    $science = Lookup::create(['school_id' => $test->school->id, 'type' => 'stream', 'code' => 'SCI_ME', 'name' => 'Science']);
+    $commerce = Lookup::create(['school_id' => $test->school->id, 'type' => 'stream', 'code' => 'COM_ME', 'name' => 'Commerce']);
+    app(LookupCatalogue::class)->forget();
+    Enrollment::whereIn('student_id', [$test->aarav->id, $test->chirag->id])->update(['stream_id' => $science->id]);
+    Enrollment::whereIn('student_id', [$test->bela->id, $test->dev->id])->update(['stream_id' => $commerce->id]);
+
+    return [$science, $commerce];
+}

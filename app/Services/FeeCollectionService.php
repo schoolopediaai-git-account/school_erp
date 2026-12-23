@@ -2,7 +2,10 @@
 
 namespace App\Services;
 
+use App\Events\FeePaymentRecorded;
+use App\Events\FeeReceiptCancelled;
 use App\Exceptions\DomainRefusal;
+use App\Models\FeeDemand;
 use App\Models\FeeLedgerEntry;
 use App\Models\FeeReceipt;
 use App\Models\FeeReceiptLine;
@@ -36,19 +39,38 @@ class FeeCollectionService
         private readonly FeeLedgerService $ledger,
         private readonly ActivityLogger $activity,
         private readonly LookupCatalogue $lookups,
+        private readonly FeeCollectionOrderService $order,
     ) {}
 
     /**
      * Take a payment and issue the receipt.
      *
-     * @param  array{mode_code?: string, instrument_no?: ?string, instrument_date?: ?string, bank_name?: ?string, remark?: ?string, on?: ?string}  $details
+     * `demand_ids` pays those bill lines only - the months ticked at the
+     * counter - oldest first; more than they owe is refused rather than
+     * spread to other months or held.
+     *
+     * `fines` false leaves the late fee alone: a payment brought over from
+     * the old ERP, dated in the past, pays what that ERP charged, not a fine
+     * this one would work out for the same day.
+     *
+     * **Collect fees in order** (FeeCollectionOrderService, owner
+     * 2026-10-24): while the school has it on, the payment is spread
+     * previous year first, then instalment by instalment, and a payment that
+     * puts money on a later line while an earlier owing line is left unpaid
+     * is refused - for every caller. `in_order` false leaves the rule out: a
+     * payment brought over from the old ERP is history, not a choice.
+     *
+     * `fine_for` (demand id => rupees, with `fines` false): the late fee an
+     * imported payment says it paid. Nothing else is taken as fine.
+     *
+     * @param  array{mode_code?: string, instrument_no?: ?string, instrument_date?: ?string, bank_code?: ?string, deposit_ledger_id?: ?int, remark?: ?string, on?: ?string, demand_ids?: list<int>|null, fines?: bool, in_order?: bool, fine_for?: array<int, float>}  $details
      */
     public function collect(Student $student, float $amount, array $details = []): FeeReceipt
     {
         $amount = Money::paise($amount);
 
         if ($amount <= 0.004) {
-            throw DomainRefusal::forField('amount', 'Enter how much is being paid.');
+            throw DomainRefusal::forField('amount', __('Enter how much is being paid.'));
         }
 
         $modeCode = strtoupper($details['mode_code'] ?? 'CASH');
@@ -57,28 +79,65 @@ class FeeCollectionService
             throw DomainRefusal::forField('mode_code', "\"{$modeCode}\" is not a payment mode this school takes.");
         }
 
+        $bankCode = filled($details['bank_code'] ?? null) ? strtoupper(trim((string) $details['bank_code'])) : null;
+
+        if ($bankCode !== null && ! in_array($bankCode, $this->lookups->codes('bank'), true)) {
+            throw DomainRefusal::forField('bank_code', __('Pick the bank from the list.'));
+        }
+
+        // The school's account it goes into: one of its own bank accounts,
+        // in use - never on a cash receipt, which lands in the cash ledger.
+        $depositId = $modeCode !== 'CASH' && filled($details['deposit_ledger_id'] ?? null) ? (int) $details['deposit_ledger_id'] : null;
+
+        // Multi-company (plan §4.3, §5.6): only a bank account of the
+        // student's own company, and only a student this cashier may take
+        // fees for.
+        $companies = app(FeeCompanyService::class);
+        $companies->assertMayCollectFor((int) $student->id);
+
+        if ($depositId !== null) {
+            $companies->assertDepositLedger((int) $student->id, $depositId);
+        }
+
         $on = Carbon::parse($details['on'] ?? now());
         $session = $this->context->session();
 
         if ($session === null) {
-            throw new DomainRefusal('Pick an academic session before collecting fees.');
+            throw new DomainRefusal(__('Pick an academic session before collecting fees.'));
         }
 
-        return DB::transaction(function () use ($student, $amount, $details, $modeCode, $on, $session) {
+        return DB::transaction(function () use ($student, $amount, $details, $modeCode, $bankCode, $depositId, $on, $session) {
             // The fine is recomputed before the money is touched, so the figure
             // on the screen and the figure in the ledger cannot disagree.
-            $this->calculator->refresh($student, $on, $session->id);
+            $this->calculator->refresh($student, $on, $session->id, $details['fines'] ?? true);
 
-            $plan = $this->calculator->allocate($student, $amount, $on, $session->id);
+            $only = $details['demand_ids'] ?? null;
+            $inOrder = ($details['in_order'] ?? true) && $this->order->enabled();
+            $plan = $this->calculator->allocate($student, $amount, $on, $session->id, $only, $details['fines'] ?? true, $inOrder, $details['fine_for'] ?? null);
+
+            if ($inOrder) {
+                $this->keepOrder($student, $plan['allocations'], $on, $session->id, $details['fines'] ?? true, $only !== null ? 'selected' : 'amount');
+            }
+
+            if ($only !== null && $plan['unallocated'] > 0.004) {
+                throw DomainRefusal::forField('amount', __(
+                    'That is :amount more than the chosen months owe. Take no more than their balance, or tick more months.',
+                    [
+                        'amount' => Money::rupees($plan['unallocated']),
+                    ],
+                ));
+            }
 
             if ($plan['allocations'] === [] && $plan['unallocated'] > 0 && ! FeeRules::HOLD_ADVANCE) {
-                throw new DomainRefusal('This student owes nothing, and the school does not hold advances.');
+                throw new DomainRefusal(__('This student owes nothing, and the school does not hold advances.'));
             }
 
             if ($plan['unallocated'] > 0.004 && ! FeeRules::HOLD_ADVANCE) {
-                throw DomainRefusal::forField('amount', sprintf(
-                    'That is %s more than is owed. Take the exact amount.',
-                    Money::rupees($plan['unallocated']),
+                throw DomainRefusal::forField('amount', __(
+                    'That is :amount more than is owed. Take the exact amount.',
+                    [
+                        'amount' => Money::rupees($plan['unallocated']),
+                    ],
                 ));
             }
 
@@ -86,12 +145,14 @@ class FeeCollectionService
                 'school_id' => $student->school_id,
                 'academic_session_id' => $session->id,
                 'student_id' => $student->id,
-                'receipt_no' => $this->nextReceiptNumber($session->name),
+                'receipt_no' => app(ReceiptSeries::class)->nextFeeNumber((int) $student->id, $session),
                 'receipt_date' => $on->toDateString(),
                 'mode_id' => $this->lookups->id('payment_mode', $modeCode),
                 'instrument_no' => $details['instrument_no'] ?? null,
                 'instrument_date' => $details['instrument_date'] ?? null,
-                'bank_name' => $details['bank_name'] ?? null,
+                // The id, not the name: the name is always read from the list.
+                'bank_id' => $bankCode !== null ? $this->lookups->id('bank', $bankCode) : null,
+                'deposit_ledger_id' => $depositId,
                 'total_amount' => $amount,
                 'fine_amount' => Money::paise(array_sum(array_column($plan['allocations'], 'fine'))),
                 'advance_amount' => $plan['unallocated'],
@@ -150,7 +211,12 @@ class FeeCollectionService
                 $receipt,
             );
 
-            return $receipt->load('lines');
+            $receipt->load('lines');
+
+            // Heard only after this transaction commits (accounts posts it, M10-04).
+            event(FeePaymentRecorded::fromReceipt($receipt));
+
+            return $receipt;
         });
     }
 
@@ -158,45 +224,60 @@ class FeeCollectionService
      * Give up part of what a student owes, at the counter, with a reason.
      *
      * Spread exactly the way a payment would be (FeeCalculationService::
-     * allocate) - oldest instalment first, the fine before the fee - so a
+     * allocate) - oldest instalment first, the fee before the fine - so a
      * waiver and the payment after it never pull against each other. Each
      * share is a waiver entry on its bill line: reasoned, and reversible like
      * any other entry. More than is owed is refused, not held.
      *
      * @return float what was waived
      */
-    public function waiveOff(Student $student, float $amount, string $reason, Carbon|string|null $on = null): float
+    public function waiveOff(Student $student, float $amount, string $reason, Carbon|string|null $on = null, ?array $onlyDemandIds = null): float
     {
         $amount = Money::paise($amount);
         $on = Carbon::parse($on ?? now());
         $session = $this->context->session();
 
         if ($amount <= 0.004) {
-            throw DomainRefusal::forField('waive', 'Waive a figure above nothing.');
+            throw DomainRefusal::forField('waive', __('Waive a figure above nothing.'));
         }
 
         if (trim($reason) === '') {
-            throw DomainRefusal::forField('waiveReason', 'Say why this is being waived.');
+            throw DomainRefusal::forField('waiveReason', __('Say why this is being waived.'));
         }
 
         if ($session === null) {
-            throw new DomainRefusal('Pick an academic session before waiving fees.');
+            throw new DomainRefusal(__('Pick an academic session before waiving fees.'));
         }
 
-        return DB::transaction(function () use ($student, $amount, $reason, $on, $session) {
+        return DB::transaction(function () use ($student, $amount, $reason, $on, $session, $onlyDemandIds) {
             $this->calculator->refresh($student, $on, $session->id);
-            $plan = $this->calculator->allocate($student, $amount, $on, $session->id);
+            // Spread the way the payment after it will be, so the two never pull apart.
+            $plan = $this->calculator->allocate($student, $amount, $on, $session->id, $onlyDemandIds, inOrder: $this->order->enabled());
 
             if ($plan['unallocated'] > 0.004) {
-                throw DomainRefusal::forField('waive', sprintf(
-                    'That is %s more than is owed. Waive no more than the balance.',
-                    Money::rupees($plan['unallocated']),
+                throw DomainRefusal::forField('waive', __(
+                    'That is :amount more than is owed. Waive no more than the balance.',
+                    [
+                        'amount' => Money::rupees($plan['unallocated']),
+                    ],
                 ));
             }
 
             foreach ($plan['allocations'] as $allocation) {
-                $this->ledger->waive($allocation['demand'], $allocation['amount'], $reason, $on);
+                // The fee part and the late fee part apart: what reaches the
+                // fine is a fine waived, and shows as one (owner, 2026-11-17).
+                if ($allocation['principal'] > 0.004) {
+                    $this->ledger->waive($allocation['demand'], $allocation['principal'], $reason, $on);
+                }
+
+                if ($allocation['fine'] > 0.004) {
+                    $this->ledger->waive($allocation['demand'], $allocation['fine'], FeeCalculationService::FINE_WAIVED.' '.$reason, $on);
+                }
             }
+
+            // Once more after the waiver: a line it cleared drops its unpaid late
+            // fee, and every page reads the ledger, not this screen (owner, 2026-11-24).
+            $this->calculator->refresh($student, $on, $session->id);
 
             $this->activity->log(
                 'fee.waived',
@@ -205,6 +286,71 @@ class FeeCollectionService
             );
 
             return $amount;
+        });
+    }
+
+    /**
+     * Give up the late fee on one bill line, with a reason - the fee itself
+     * stays owed.
+     *
+     * The fine is brought up to today first, so what is waived is the whole
+     * of it as the counter shows it. What is still owed of the fine is the
+     * fine less what was paid of it and what was waived of it (part payments
+     * go to the fee, owner 2026-11-17). A fine that keeps running after today
+     * is charged again from tomorrow: this forgives what has built up, not
+     * what is to come.
+     *
+     * @return float what was waived
+     */
+    public function waiveFine(FeeDemand $demand, string $reason, Carbon|string|null $on = null, ?float $amount = null): float
+    {
+        if (trim($reason) === '') {
+            throw DomainRefusal::forField('fineReason', __('Say why the fine is being waived.'));
+        }
+
+        $on = Carbon::parse($on ?? now());
+        $student = $demand->student;
+
+        return DB::transaction(function () use ($demand, $student, $reason, $on, $amount) {
+            $this->calculator->refresh($student, $on, $demand->academic_session_id);
+
+            $line = collect($this->calculator->quote($student, $on, $demand->academic_session_id)['lines'])
+                ->first(fn (array $line) => (int) $line['demand']->id === (int) $demand->id);
+
+            $owing = $line === null ? 0.0 : (float) $line['fine_owing'];
+
+            if ($owing <= 0.004) {
+                throw new DomainRefusal(__('There is no fine left to waive on this instalment.'));
+            }
+
+            // Part of it, from the line's Fine box: never more than is owed.
+            if ($amount !== null) {
+                if ($amount > $owing + 0.004) {
+                    throw new DomainRefusal(__('Only :amount of late fee is owed on this instalment. Waive no more than that.', ['amount' => Money::rupees($owing)]));
+                }
+
+                $owing = Money::paise($amount);
+            }
+
+            $this->ledger->waive($demand, $owing, FeeCalculationService::FINE_WAIVED.' '.$reason, $on);
+
+            // So every page shows the late fee as it now stands (owner, 2026-11-24).
+            $this->calculator->refresh($student, $on, $demand->academic_session_id);
+
+            $this->activity->log(
+                'fee.fine_waived',
+                sprintf(
+                    'Waived the %s late fee on %s, instalment %d, for %s — %s',
+                    Money::rupees($owing),
+                    $demand->head?->name ?? 'a fee',
+                    $demand->instalment_seq,
+                    $student->fullName(),
+                    $reason,
+                ),
+                $student,
+            );
+
+            return $owing;
         });
     }
 
@@ -218,18 +364,23 @@ class FeeCollectionService
     public function cancel(FeeReceipt $receipt, string $reason, ?FeeReceipt $replacement = null): FeeReceipt
     {
         if (trim($reason) === '') {
-            throw DomainRefusal::forField('reason', 'Say why this receipt is being cancelled.');
+            throw DomainRefusal::forField('reason', __('Say why this receipt is being cancelled.'));
         }
 
         if ($receipt->isCancelled()) {
             return $receipt;
         }
 
+        // A refunded instalment's money went back already (FeeRefundService).
+        app(FeeRefundService::class)->assertReceiptCancellable($receipt);
+
         if (FeeRules::RECEIPT_CANCEL_WINDOW_DAYS !== null
             && $receipt->receipt_date->diffInDays(now()) > FeeRules::RECEIPT_CANCEL_WINDOW_DAYS) {
-            throw new DomainRefusal(sprintf(
-                'A receipt can only be cancelled within %d days. Post an adjustment instead.',
-                FeeRules::RECEIPT_CANCEL_WINDOW_DAYS,
+            throw new DomainRefusal(__(
+                'A receipt can only be cancelled within :count days. Post an adjustment instead.',
+                [
+                    'count' => FeeRules::RECEIPT_CANCEL_WINDOW_DAYS,
+                ],
             ));
         }
 
@@ -246,6 +397,12 @@ class FeeCollectionService
                 'replaced_by_receipt_id' => $replacement?->id,
             ]);
 
+            // The lines it paid owe again: bring their late fee up to today so
+            // every page shows what the counter will ask for (owner, 2026-11-24).
+            if ($receipt->student !== null) {
+                $this->calculator->refresh($receipt->student, now(), (int) $receipt->academic_session_id);
+            }
+
             $this->activity->log(
                 'receipt.cancelled',
                 sprintf(
@@ -258,7 +415,12 @@ class FeeCollectionService
                 $receipt,
             );
 
-            return $receipt->refresh();
+            $receipt->refresh();
+
+            // Heard only after this transaction commits (accounts reverses it, M10-04).
+            event(FeeReceiptCancelled::fromReceipt($receipt));
+
+            return $receipt;
         });
     }
 
@@ -294,35 +456,32 @@ class FeeCollectionService
     // -------------------------------------------------------------- internal
 
     /**
-     * The next number in the series.
+     * Refuse a payment that pays a later line while an earlier owing line is
+     * left unpaid (Collect fees in order). A waiver given with it in the same
+     * transaction is already on the ledger, so the lines read as it left them.
      *
-     * One series for the whole school, restarting each session with the session
-     * in the number (FeeRules::RECEIPT_SERIES_PER_SESSION):
-     * `2026-27/00142`.
+     * @param  list<array{demand: FeeDemand, amount: float, fine: float, principal: float}>  $allocations
      *
-     * Locked while it is read, so twenty counters collecting at once get twenty
-     * different numbers. The shape follows StudentService::nextAdmissionNumber
-     * deliberately - when the shared DocumentNumberService lands (M01-16), both
-     * become a one-line change.
+     * @throws DomainRefusal
      */
-    private function nextReceiptNumber(string $sessionName): string
+    private function keepOrder(Student $student, array $allocations, Carbon $on, int $sessionId, bool $fines, string $field): void
     {
-        $prefix = FeeRules::RECEIPT_SERIES_PER_SESSION ? $sessionName.'/' : '';
+        $paying = [];
 
-        $last = FeeReceipt::where('receipt_no', 'like', $prefix.'%')
-            // Longest first, then highest: plain string ordering puts /9999
-            // above /10000, and the school would start reusing numbers.
-            ->orderByRaw('LENGTH(receipt_no) DESC, receipt_no DESC')
-            ->lockForUpdate()
-            ->value('receipt_no');
+        foreach ($allocations as $allocation) {
+            $paying[(int) $allocation['demand']->id] = $allocation['amount'];
+        }
 
-        $sequence = $last ? ((int) substr($last, strlen($prefix))) + 1 : 1;
+        $blocking = $this->order->blocking($this->calculator->quote($student, $on, $sessionId, $fines)['lines'], $paying);
 
-        return $prefix.str_pad((string) $sequence, 5, '0', STR_PAD_LEFT);
+        if ($blocking !== null) {
+            throw DomainRefusal::forField($field, $this->order->refusal($blocking));
+        }
     }
 
     /** @return Collection<int, FeeLedgerEntry> */
-    private function entriesOf(FeeReceipt $receipt)
+    /** @return Collection<int, FeeLedgerEntry> the payments a receipt posted */
+    public function entriesOf(FeeReceipt $receipt)
     {
         return FeeLedgerEntry::query()
             ->where('student_id', $receipt->student_id)

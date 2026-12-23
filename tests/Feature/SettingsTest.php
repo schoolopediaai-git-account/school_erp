@@ -7,6 +7,7 @@ use App\Livewire\Settings\SchoolProfile;
 use App\Livewire\Settings\SectionMaster;
 use App\Models\AcademicSession;
 use App\Models\Enrollment;
+use App\Models\Role;
 use App\Models\School;
 use App\Models\SchoolClass;
 use App\Models\Section;
@@ -32,7 +33,10 @@ beforeEach(function () {
 
     app(SchoolContext::class)->forget();
 
-    $this->user = User::factory()->create();
+    // The principal: every Add, Edit and Delete, and the System pages
+    // (School details, Sessions). The admin lost the System pages by
+    // default on 2026-12-07; they are ticks of their own since then.
+    $this->user = User::factory()->create(['role_id' => Role::where('code', 'principal')->value('id')]);
     $this->other = User::factory()->create();
 });
 
@@ -367,6 +371,18 @@ it('stores the logo through the shared upload handler', function () {
         ->and($school->hasLogo())->toBeTrue();
 
     Storage::disk('local')->assertExists($school->logo_path);
+});
+
+it('serves the placeholder when the logo file has gone missing', function () {
+    Storage::fake('local');
+
+    $this->school->forceFill(['logo_disk' => 'local', 'logo_path' => 'logos/gone.webp'])->save();
+    app(SchoolContext::class)->forget();
+
+    $response = $this->actingAs($this->user)->get(route('files.logo'));
+
+    $response->assertOk();
+    expect($response->headers->get('Content-Type'))->toContain('image/svg+xml');
 });
 
 it('removes the logo and deletes the file', function () {

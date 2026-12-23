@@ -78,7 +78,7 @@ it('prints a subject in a kind the school added, starting it the way the kind sa
         ->test(SubjectMaster::class)
         ->call('startAdding')
         ->set('form.kind_code', 'ACTIVITIES')
-        ->assertSet('form.result_code', 'GRADE')
+        ->assertSet('form.result_code', 'MARKS_OR_GRADE')
         ->assertSee('Each category prints as its own section of the report card')
         ->set('form.code', 'ROBO')
         ->set('form.name', 'Robotics')
@@ -89,7 +89,7 @@ it('prints a subject in a kind the school added, starting it the way the kind sa
 
     expect($subject->category)->toBe('ACTIVITIES')
         ->and($subject->partLabel())->toBe('Activities')
-        ->and($subject->isGraded())->toBeTrue();
+        ->and($subject->marksOrGrade())->toBeTrue();
 });
 
 it('uses a school’s own exam type, result type and source by how each behaves', function () {
@@ -97,7 +97,8 @@ it('uses a school’s own exam type, result type and source by how each behaves'
     $lookups = app(LookupService::class);
 
     $lookups->addSchoolValue('subject_exam_type', 'Oral and written', 'BOTH');
-    $lookups->addSchoolValue('subject_result', 'Indicators', 'GRADE');
+    // Only a value that behaves like Number or Grade is offered on Subjects.
+    $lookups->addSchoolValue('subject_result', 'Indicators', 'MARKS_OR_GRADE');
     $lookups->addSchoolValue('subject_source', 'Skill course', 'SCHOOL');
 
     Livewire::actingAs($this->admin)
@@ -119,7 +120,7 @@ it('uses a school’s own exam type, result type and source by how each behaves'
         ->and($subject->isShownIn('tc'))->toBeFalse()
         ->and($subject->type)->toBe('BOTH')
         ->and($subject->hasPractical())->toBeTrue()
-        ->and($subject->result_as)->toBe('GRADE')
+        ->and($subject->result_as)->toBe('MARKS_OR_GRADE')
         ->and($subject->resultLabel())->toBe('Indicators')
         ->and($subject->exam_type_code)->toBe('ORAL_AND_WRITTEN');
 

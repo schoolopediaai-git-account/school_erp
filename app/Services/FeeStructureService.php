@@ -4,14 +4,22 @@ namespace App\Services;
 
 use App\Exceptions\DomainRefusal;
 use App\Models\AcademicSession;
+use App\Models\FeeChart;
+use App\Models\FeeChartHead;
+use App\Models\FeeDemand;
+use App\Models\FeeGroup;
+use App\Models\FeeGroupHead;
 use App\Models\FeeHead;
 use App\Models\FeePlan;
 use App\Models\FeePlanInstalment;
+use App\Models\FeeReceipt;
+use App\Models\FeeReceiptLine;
 use App\Models\FeeStructure;
 use App\Models\FeeStructureLine;
 use App\Models\FeeStructureScope;
 use App\Models\FeeStructureVersion;
 use App\Support\Context\SchoolContext;
+use App\Support\Fees\Money;
 use App\Support\Lookups\LookupCatalogue;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -46,7 +54,16 @@ class FeeStructureService
 
     // ---------------------------------------------------------------- heads
 
-    /** Create or rename a head. The code is how everything else names it. */
+    /**
+     * Create or rename a head. The code is how everything else names it.
+     *
+     * `fee_chart_id` (optional): the fee chart it is on (fee_chart_heads,
+     * FeeChartService), null for every chart there is now - refused when a
+     * class on another chart is priced on it (FeeChartService::refuseHeadChart).
+     * Left out, a saved head keeps its charts and a new one goes on every
+     * chart there is (a head for picked students on none). The drawer then
+     * sets the charts ticked on it (FeeChartService::setHeadCharts).
+     */
     public function saveHead(array $data, ?FeeHead $head = null): FeeHead
     {
         $kindCode = $data['kind_code'] ?? 'OTHER';
@@ -54,43 +71,219 @@ class FeeStructureService
         // Membership first: the catalogue throws on an unknown code, and an
         // unknown code here is a caller's mistake, not a bug.
         if (! in_array($kindCode, $this->lookups->codes('fee_head_kind'), true)) {
-            throw DomainRefusal::forField('kind_code', "There is no fee head kind called \"{$kindCode}\".");
+            throw DomainRefusal::forField('kind_code', __('There is no fee head kind called ":kind".', ['kind' => $kindCode]));
         }
 
-        // Who pays it. Left out, an admission fee is for new admissions and
-        // everything else is for everybody - the answer in every school.
+        // Who pays it, from the kind: an admission fee is for new admissions
+        // and everything else is for everybody - the answer in every school.
+        // Fee setup no longer asks, so a saved head follows its kind too.
         $appliesTo = $data['applies_to_code'] ?? null;
 
+        // Fee setup asks again (owner, 2026-10-13): a saved head whose kind
+        // is not changing keeps the answer it was given.
+        if (($appliesTo === null || $appliesTo === '') && $head !== null && $head->kind_code === $kindCode) {
+            $appliesTo = $head->applies_to_code;
+        }
+
         if ($appliesTo === null || $appliesTo === '') {
-            $appliesTo = $head?->applies_to_code
-                ?? $this->lookups->firstMappedTo(
-                    'fee_applies_to',
-                    $this->lookups->mapsTo('fee_head_kind', $kindCode) === 'ADMISSION' ? FeeHead::FOR_NEW_ADMISSIONS : FeeHead::FOR_EVERYONE,
-                );
+            $appliesTo = $this->lookups->firstMappedTo(
+                'fee_applies_to',
+                $this->lookups->mapsTo('fee_head_kind', $kindCode) === 'ADMISSION' ? FeeHead::FOR_NEW_ADMISSIONS : FeeHead::FOR_EVERYONE,
+            );
         }
 
         if (! in_array($appliesTo, $this->lookups->codes('fee_applies_to'), true)) {
-            throw DomainRefusal::forField('applies_to_code', "There is no \"{$appliesTo}\" in the list of who a fee is for.");
+            throw DomainRefusal::forField('applies_to_code', __('There is no ":applies_to" in the list of who a fee is for.', ['applies_to' => $appliesTo]));
         }
 
         $attributes = [
             'code' => strtoupper(trim($data['code'])),
-            'name' => trim($data['name']),
+            // One space between words: the fee sheet import matches by name.
+            'name' => preg_replace('/\s+/u', ' ', trim((string) $data['name'])) ?? '',
             'kind_id' => $this->lookups->id('fee_head_kind', $kindCode),
             'applies_to_code' => $appliesTo,
+            // Left out, a saved head keeps the amount it has.
+            'amount' => array_key_exists('amount', $data) ? $this->headAmount($data['amount'], trim($data['name'])) : $head?->amount,
+            // The plan it falls due on - a charge-once head too, whose charge
+            // falls on that plan's first instalment. Left out, it keeps its own.
+            'fee_plan_id' => array_key_exists('fee_plan_id', $data) ? $this->headPlan($data['fee_plan_id']) : $head?->fee_plan_id,
             'is_refundable' => (bool) ($data['is_refundable'] ?? false),
             'charge_once' => (bool) ($data['charge_once'] ?? false),
             'sort_order' => (int) ($data['sort_order'] ?? 0),
             'is_active' => (bool) ($data['is_active'] ?? true),
         ];
 
-        if ($head) {
-            $head->update($attributes);
+        // For one board's students only (owner, 2026-12-08); '' = every
+        // board. Left out, a saved head keeps its own.
+        if (array_key_exists('board_code', $data)) {
+            $board = trim((string) $data['board_code']);
 
-            return $head->refresh();
+            if ($board !== '' && ! in_array($board, $this->lookups->codes('board'), true)) {
+                throw DomainRefusal::forField('board_code', __('There is no board called ":board".', ['board' => $board]));
+            }
+
+            $attributes['board_code'] = $board === '' ? null : $board;
         }
 
-        return FeeHead::create($attributes);
+        if ($attributes['code'] === '') {
+            throw DomainRefusal::forField('code', __('Give the fee head a name with letters or numbers in it.'));
+        }
+
+        // Another head on the list with this code, or with this name under
+        // another code ("Tuition fee" beside the suggested TUITION): say
+        // which, and how to go on.
+        $others = FeeHead::query()->when($head, fn ($q) => $q->whereKeyNot($head->id));
+
+        // The name is compared without case or extra spaces - "tuition  fee"
+        // is "Tuition Fee" - in PHP, since a name saved before may carry
+        // spaces SQL would not see past. A school has a few dozen heads.
+        $wanted = FeeHead::matchName($attributes['name']);
+        $clash = (clone $others)->where('is_active', true)
+            ->get()
+            ->first(fn (FeeHead $other) => $other->code === $attributes['code'] || FeeHead::matchName((string) $other->name) === $wanted);
+
+        if ($clash !== null) {
+            throw DomainRefusal::forField('code', __(
+                '“:clash” is already on the list, with the short code :code. Change its amount in the list above, or give this head a different name - add the class or the year, e.g. “:name 2026”.',
+                [
+                    'clash' => $clash->name,
+                    'code' => $clash->code,
+                    'name' => $attributes['name'],
+                ],
+            ));
+        }
+
+        // Billed on, a head keeps its plan (owner, 2026-10-13): moving it
+        // would re-split instalments parents hold receipts against. The name
+        // can still change - receipts read it from the head.
+        if ($head !== null && (int) $head->fee_plan_id !== (int) $attributes['fee_plan_id'] && $head->fee_plan_id !== null && $head->isBilled()) {
+            throw DomainRefusal::forField('fee_plan_id', __(
+                'Students have already been billed for :head, so its instalment plan cannot change. Its name can. To charge it on other dates, add a new fee head.',
+                [
+                    'head' => $head->name,
+                ],
+            ));
+        }
+
+        // Taken off the list but kept for fees billed on it: bring it back
+        // with these answers rather than make a second one.
+        $head ??= (clone $others)->where('code', $attributes['code'])->first();
+
+        // Chosen students only is never given by class (owner, 2026-10-13):
+        // a head inside a group linked to classes has to leave it first.
+        if ($head !== null && $this->lookups->mapsTo('fee_applies_to', $appliesTo) === FeeHead::FOR_CHOSEN && ! $head->isForChosen()) {
+            $this->refuseIfClassGiven($head);
+        }
+
+        // The fee chart it is drawn on (FeeChartService, 2026-10-31): null =
+        // every chart. Left out, a saved head keeps its own. Moved onto one
+        // chart only while no class on another chart is priced on it.
+        if (array_key_exists('fee_chart_id', $data)) {
+            $chart = $this->headChart($data['fee_chart_id']);
+
+            if ($head !== null && (int) ($head->fee_chart_id ?? 0) !== (int) ($chart?->id ?? 0)) {
+                app(FeeChartService::class)->refuseHeadChart($head, $chart);
+            }
+
+            $attributes['fee_chart_id'] = $chart?->id;
+        }
+
+        $saved = $head !== null ? tap($head)->update($attributes)->refresh() : FeeHead::create($attributes);
+
+        // Its charts, by foreign key (owner, 2026-11-18): named, that chart;
+        // a new head with none named, every chart there is now.
+        if (! $saved->isForChosen() && $saved->system_key === null) {
+            if (array_key_exists('fee_chart_id', $data)) {
+                app(FeeChartService::class)->setHeadChart($saved, $this->headChart($data['fee_chart_id']));
+            } elseif ($head === null && FeeChart::query()->exists() && app(FeeChartService::class)->linkedChartIds($saved) === []) {
+                // With no chart yet, the first one made takes every head (FeeChartService::charts).
+                app(FeeChartService::class)->setHeadChart($saved, null);
+            }
+
+            $saved->refresh();
+        }
+
+        return $saved;
+    }
+
+    /** The fee chart a head is to be drawn on, by id; null = every chart. */
+    private function headChart(mixed $id): ?FeeChart
+    {
+        if ($id === null || $id === '' || $id === 0 || $id === '0') {
+            return null;
+        }
+
+        $chart = filter_var($id, FILTER_VALIDATE_INT) === false ? null : FeeChart::query()->find((int) $id);
+
+        if ($chart === null) {
+            throw DomainRefusal::forField('fee_chart_id', __('That fee chart is no longer there. Reload the page.'));
+        }
+
+        return $chart;
+    }
+
+    /**
+     * Take a head off the list (Fee setup, the head's Remove).
+     *
+     * It comes out of every fee group first, and off those groups' students
+     * who paid nothing on it (FeeGroupService::spreadHeadChange); students who
+     * paid on it keep that bill exactly as it is. Then it is deleted when nothing
+     * was ever priced or billed on it, and retired otherwise - kept, out of
+     * every list, so the price lists and bills that name it still resolve
+     * (the rule the lookups follow, ADR-017).
+     *
+     * @return bool true when deleted, false when retired
+     */
+    public function removeHead(FeeHead $head): bool
+    {
+        return DB::transaction(function () use ($head) {
+            $head = FeeHead::query()->lockForUpdate()->findOrFail($head->id);
+
+            $groupIds = FeeGroupHead::query()->where('fee_head_id', $head->id)->pluck('fee_group_id')->all();
+            FeeGroupHead::query()->where('fee_head_id', $head->id)->delete();
+            // Off every chart too.
+            FeeChartHead::query()->where('fee_head_id', $head->id)->delete();
+
+            // Its groups' students who paid nothing on it lose it too (owner, 2026-11-18).
+            foreach (FeeGroup::query()->whereIn('id', $groupIds ?: [0])->where('is_active', true)->get() as $group) {
+                app(FeeGroupService::class)->spreadHeadChange($group, (int) $head->id, FeeGroupService::CHANGE_REMOVE);
+            }
+
+            if ($head->lines()->exists() || $head->isBilled()) {
+                $head->update(['is_active' => false]);
+
+                return false;
+            }
+
+            $head->delete();
+
+            return true;
+        });
+    }
+
+    /**
+     * Refuse making a head "Assign to students" (chosen students only) while a fee group linked to
+     * classes holds it - that group would give it to the whole class.
+     */
+    private function refuseIfClassGiven(FeeHead $head): void
+    {
+        $group = FeeGroup::query()
+            ->active()
+            ->whereHas('heads', fn ($q) => $q->where('fee_heads.id', $head->id))
+            ->whereHas('classes')
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->first();
+
+        if ($group !== null) {
+            throw DomainRefusal::forField('applies_to_code', __(
+                ':head is in the fee group ":group", which is given by class. Take :head out of that group first (type 0 for it on the class fee chart and save), then choose "Assign to students".',
+                [
+                    'head' => $head->name,
+                    'group' => $group->name,
+                ],
+            ));
+        }
     }
 
     // ---------------------------------------------------------------- plans
@@ -109,7 +302,7 @@ class FeeStructureService
             : FeePlan::COUNTS[$cycle];
 
         if ($count < 1 || $count > 24) {
-            throw DomainRefusal::forField('instalment_count', 'A plan has between 1 and 24 instalments.');
+            throw DomainRefusal::forField('instalment_count', __('A plan has between 1 and 24 instalments.'));
         }
 
         $attributes = [
@@ -121,10 +314,12 @@ class FeeStructureService
         ];
 
         if ($plan) {
+            $this->refuseIfPaid($plan);
+
             if ($plan->cycle !== $cycle && $this->planIsInUse($plan)) {
                 throw DomainRefusal::forField(
                     'cycle',
-                    'Students have already been billed on this plan, so its cycle cannot change. Make a new plan instead.',
+                    __('Students have already been billed on this plan, so its cycle cannot change. Make a new plan instead.'),
                 );
             }
 
@@ -155,12 +350,14 @@ class FeeStructureService
     ): Collection {
         if ($this->planIsInUse($plan)) {
             throw new DomainRefusal(
-                'Students have already been billed on this plan, so its dates cannot be regenerated. Edit a single due date instead.',
+                __('Students have already been billed on this plan, so its dates cannot be regenerated. Edit a single due date instead.'),
             );
         }
 
         $first = Carbon::parse($firstDueOn)->startOfDay();
         $step = $plan->monthStep();
+
+        $this->refuseIfPaid($plan);
 
         return DB::transaction(function () use ($plan, $session, $first, $step, $graceDays, $names) {
             FeePlanInstalment::where('fee_plan_id', $plan->id)
@@ -191,9 +388,105 @@ class FeeStructureService
         });
     }
 
+    /**
+     * Lay out a billed plan's instalments in one session again, from the
+     * instalment drawer's rows (owner, 2026-10-15): renamed, moved, and one
+     * added or taken out. generateInstalments refuses a billed plan, because
+     * it deletes every row; this one keeps them.
+     *
+     *   - a row whose seq is still wanted is **updated in place** - its id
+     *     stays, so every bill line pointing at it still does
+     *   - a row past the new count is deleted. fee_demands.fee_plan_instalment_id
+     *     is nullOnDelete, and a cancelled bill line keeps its own seq, due
+     *     date and amount, so nothing it printed is lost. A line still
+     *     standing on it is refused: the caller cancels those first
+     *     (FeePlanDatesService::saveInstalments)
+     *   - a new seq gets a new row
+     *
+     * The plan's count follows the rows, and so does its cycle (Custom when
+     * the count no longer fits). savePlan refuses a cycle change on a billed
+     * plan; this is the one path that makes it, with every bill on the plan
+     * worked out again by the caller in the same transaction. Locked while a
+     * receipt on the plan stands, like every other change.
+     *
+     * @param  list<array{name: string, due_date: string, grace_days: int}>  $rows
+     */
+    public function relayInstalments(FeePlan $plan, AcademicSession $session, array $rows, string $cycle): FeePlan
+    {
+        $this->refuseIfPaid($plan);
+
+        $count = count($rows);
+
+        if ($count < 1 || $count > 24) {
+            throw DomainRefusal::forField('rows', __('A plan has between 1 and 24 instalments.'));
+        }
+
+        if ($cycle !== FeePlan::CUSTOM && ! isset(FeePlan::COUNTS[$cycle])) {
+            throw DomainRefusal::forField('cycle', "\"{$cycle}\" is not a cycle this system knows.");
+        }
+
+        return DB::transaction(function () use ($plan, $session, $rows, $count, $cycle) {
+            $current = FeePlanInstalment::query()
+                ->where('fee_plan_id', $plan->id)
+                ->where('academic_session_id', $session->id)
+                ->get()
+                ->keyBy('seq');
+
+            foreach ($current as $seq => $instalment) {
+                if ((int) $seq <= $count) {
+                    continue;
+                }
+
+                $standing = FeeDemand::query()
+                    ->where('fee_plan_instalment_id', $instalment->id)
+                    ->where('status', '!=', FeeDemand::CANCELLED)
+                    ->exists();
+
+                if ($standing) {
+                    throw new DomainRefusal(__('Students are still billed on :instalment, so it cannot be taken out.', ['instalment' => $instalment->name]));
+                }
+
+                $instalment->delete();
+            }
+
+            foreach (array_values($rows) as $i => $row) {
+                $seq = $i + 1;
+                $attributes = [
+                    'name' => $row['name'],
+                    'due_date' => Carbon::parse($row['due_date'])->toDateString(),
+                    'grace_days' => (int) $row['grace_days'],
+                ];
+
+                $instalment = $current->get($seq);
+
+                if ($instalment !== null) {
+                    $instalment->update($attributes);
+
+                    continue;
+                }
+
+                FeePlanInstalment::create([
+                    'school_id' => $plan->school_id,
+                    'academic_session_id' => $session->id,
+                    'fee_plan_id' => $plan->id,
+                    'seq' => $seq,
+                    ...$attributes,
+                ]);
+            }
+
+            if ((int) $plan->instalment_count !== $count || $plan->cycle !== $cycle) {
+                $plan->update(['instalment_count' => $count, 'cycle' => $cycle]);
+            }
+
+            return $plan->refresh();
+        });
+    }
+
     /** Move one due date without touching the rest. */
     public function moveInstalment(FeePlanInstalment $instalment, Carbon|string $dueOn, ?int $graceDays = null): FeePlanInstalment
     {
+        $this->refuseIfPaid($instalment->plan);
+
         $instalment->update([
             'due_date' => Carbon::parse($dueOn)->toDateString(),
             'grace_days' => $graceDays ?? $instalment->grace_days,
@@ -216,11 +509,21 @@ class FeeStructureService
             'is_active' => (bool) ($data['is_active'] ?? true),
         ];
 
+        // Where it came from is said once, when it is made; an edit that does
+        // not mention it leaves it alone.
+        if (isset($data['origin'])) {
+            if (! in_array($data['origin'], [FeeStructure::ORIGIN_SETUP, FeeStructure::ORIGIN_HEAD], true)) {
+                throw DomainRefusal::forField('origin', "\"{$data['origin']}\" is not where a fee structure can come from.");
+            }
+
+            $attributes['origin'] = $data['origin'];
+        }
+
         if ($structure) {
             if ($structure->fee_plan_id !== $attributes['fee_plan_id'] && $structure->versions()->whereNotNull('locked_at')->exists()) {
                 throw DomainRefusal::forField(
                     'fee_plan_id',
-                    'Students have already been billed on this structure, so its plan cannot change.',
+                    __('Students have already been billed on this structure, so its plan cannot change.'),
                 );
             }
 
@@ -248,13 +551,13 @@ class FeeStructureService
         $session ??= $this->context->session();
 
         if ($session === null) {
-            throw new DomainRefusal('Pick an academic session before drafting a fee structure.');
+            throw new DomainRefusal(__('Pick an academic session before drafting a fee structure.'));
         }
 
         $from = Carbon::parse($effectiveFrom)->toDateString();
 
         if (FeeStructureVersion::where('fee_structure_id', $structure->id)->where('effective_from', $from)->exists()) {
-            throw DomainRefusal::forField('effective_from', "This structure already has a version effective {$from}.");
+            throw DomainRefusal::forField('effective_from', __('This structure already has a version effective :from.', ['from' => $from]));
         }
 
         return FeeStructureVersion::create([
@@ -291,13 +594,13 @@ class FeeStructureService
                 : $heads->firstWhere('code', strtoupper((string) ($line['head_code'] ?? '')));
 
             if ($head === null) {
-                throw DomainRefusal::forField('head_code', 'That fee head does not exist in this school.');
+                throw DomainRefusal::forField('head_code', __('That fee head does not exist in this school.'));
             }
 
             $amount = round((float) $line['amount'], 2);
 
             if ($amount < 0) {
-                throw DomainRefusal::forField('amount', "A fee cannot be negative. Use a concession to reduce {$head->name}.");
+                throw DomainRefusal::forField('amount', __('A fee cannot be negative. Use a concession to reduce :head.', ['head' => $head->name]));
             }
 
             $seq = $line['instalment_seq'] ?? null;
@@ -350,7 +653,7 @@ class FeeStructureService
 
             if ($categoryId === null && ! empty($scope['category_code'])) {
                 if (! in_array($scope['category_code'], $this->lookups->codes('category'), true)) {
-                    throw DomainRefusal::forField('category_code', "There is no category called \"{$scope['category_code']}\".");
+                    throw DomainRefusal::forField('category_code', __('There is no category called ":category".', ['category' => $scope['category_code']]));
                 }
 
                 $categoryId = $this->lookups->id('category', $scope['category_code']);
@@ -360,7 +663,7 @@ class FeeStructureService
 
             if ($streamId === null && ! empty($scope['stream_code'])) {
                 if (! in_array($scope['stream_code'], $this->lookups->codes('stream'), true)) {
-                    throw DomainRefusal::forField('stream_code', "There is no stream called \"{$scope['stream_code']}\".");
+                    throw DomainRefusal::forField('stream_code', __('There is no stream called ":stream".', ['stream' => $scope['stream_code']]));
                 }
 
                 $streamId = $this->lookups->id('stream', $scope['stream_code']);
@@ -405,13 +708,13 @@ class FeeStructureService
         }
 
         if ($version->lines()->count() === 0) {
-            throw new DomainRefusal('This version has no amounts on it yet, so there is nothing to publish.');
+            throw new DomainRefusal(__('This version has no amounts on it yet, so there is nothing to publish.'));
         }
 
         // An add-on has no scope on purpose; everything else without one is a
         // price list nobody can reach, which is the mistake this catches.
         if ($version->scopes()->count() === 0 && ! $version->structure->is_addon) {
-            throw new DomainRefusal('Say which classes this applies to before publishing it.');
+            throw new DomainRefusal(__('Say which classes this applies to before publishing it.'));
         }
 
         $version->update([
@@ -426,7 +729,7 @@ class FeeStructureService
     public function discardDraft(FeeStructureVersion $version): void
     {
         if (! $version->isDraft()) {
-            throw new DomainRefusal('This version has been published. Supersede it with a new version instead of deleting it.');
+            throw new DomainRefusal(__('This version has been published. Supersede it with a new version instead of deleting it.'));
         }
 
         $version->delete();
@@ -497,7 +800,7 @@ class FeeStructureService
                     $head = $heads->get((int) $headId);
 
                     if ($head === null) {
-                        throw DomainRefusal::forField('amounts', 'That fee head does not exist in this school.');
+                        throw DomainRefusal::forField('amounts', __('That fee head does not exist in this school.'));
                     }
 
                     $lines[] = [
@@ -545,7 +848,7 @@ class FeeStructureService
             }
 
             if ($published->isEmpty()) {
-                throw new DomainRefusal('Nothing to publish - no group has an amount on it yet.');
+                throw new DomainRefusal(__('Nothing to publish - no group has an amount on it yet.'));
             }
 
             if ($retireTheRest) {
@@ -566,6 +869,58 @@ class FeeStructureService
     public function planIsBilled(FeePlan $plan): bool
     {
         return $this->planIsInUse($plan);
+    }
+
+    /**
+     * The receipts that took money on this plan's instalments and still
+     * stand - a cancelled receipt's payment has been reversed and no longer
+     * counts. While there is one, the plan is locked (owner, 2026-10-03:
+     * "jab tak paid fees ko cancel nehi hota hai with reason tab tak
+     * instalment plan main kuch change nehi ho sakta").
+     *
+     * @return Collection<int, FeeReceipt>
+     */
+    public function receiptsOnPlan(FeePlan $plan): Collection
+    {
+        $demands = FeeDemand::query()
+            ->whereIn('fee_plan_instalment_id', $plan->instalments()->select('id'))
+            ->select('id');
+
+        // Every receipt names the bill lines it paid. Cancelling one reverses
+        // its payments and marks it cancelled, so only an issued one counts.
+        return FeeReceipt::query()
+            ->whereIn('id', FeeReceiptLine::query()->whereIn('fee_demand_id', $demands)->select('fee_receipt_id'))
+            ->where('status', FeeReceipt::ISSUED)
+            ->with('student')
+            ->orderBy('id')
+            ->get();
+    }
+
+    /** Has money been taken on this plan, and not given back by cancelling the receipt? */
+    public function planHasPayments(FeePlan $plan): bool
+    {
+        return $this->receiptsOnPlan($plan)->isNotEmpty();
+    }
+
+    /** Refused while a receipt on the plan stands: say which, and how to unlock it. */
+    private function refuseIfPaid(FeePlan $plan): void
+    {
+        $receipts = $this->receiptsOnPlan($plan);
+
+        if ($receipts->isEmpty()) {
+            return;
+        }
+
+        throw new DomainRefusal(__(
+            'Fees have been collected on “:plan” (:receipts), so the plan is locked. To change it, cancel :which with a reason on the student\'s fee record first.',
+            [
+                'plan' => $plan->name,
+                'receipts' => trans_choice('{1}receipt :list|[2,*]receipts :list', $receipts->count(), [
+                    'list' => $receipts->take(5)->pluck('receipt_no')->implode(', ').($receipts->count() > 5 ? ' '.__('and :count more', ['count' => $receipts->count() - 5]) : ''),
+                ]),
+                'which' => $receipts->count() === 1 ? __('that receipt') : __('those receipts'),
+            ],
+        ));
     }
 
     // ------------------------------------------------------------- resolving
@@ -619,10 +974,12 @@ class FeeStructureService
         if ($rival !== null
             && $rival['scope']->specificity === $best['scope']->specificity
             && $rival['version']->fee_structure_id !== $best['version']->fee_structure_id) {
-            throw new DomainRefusal(sprintf(
-                'Two fee structures claim this student equally - "%s" and "%s". Narrow one of them before billing.',
-                $best['version']->structure->name,
-                $rival['version']->structure->name,
+            throw new DomainRefusal(__(
+                'Two fee structures claim this student equally - ":first" and ":second". Narrow one of them before billing.',
+                [
+                    'first' => $best['version']->structure->name,
+                    'second' => $rival['version']->structure->name,
+                ],
             ));
         }
 
@@ -665,7 +1022,14 @@ class FeeStructureService
             ];
         }
 
-        foreach ($version->lines()->with('head')->get() as $line) {
+        // A version not yet saved is a question - "what would this bill?" - and
+        // its lines are the ones set on it in memory (HeadAssignmentService's
+        // preview). A saved one is always read fresh from the table.
+        $lines = $version->exists
+            ? $version->lines()->with('head')->get()
+            : $version->lines;
+
+        foreach ($lines as $line) {
             if (! $line->isAnnual()) {
                 // Pinned to one instalment: a once-a-year charge, owed by
                 // whoever is on the roll that year - see raiseDemands.
@@ -689,6 +1053,53 @@ class FeeStructureService
     }
 
     // -------------------------------------------------------------- internal
+
+    /**
+     * A head's amount as typed - "12,000", "₹12000" - or null to clear it.
+     * Above ₹0 and within what any school charges.
+     */
+    private function headAmount(mixed $typed, string $headName): ?float
+    {
+        if ($typed === null || (is_string($typed) && trim($typed) === '')) {
+            return null;
+        }
+
+        $value = Money::parse($typed);
+
+        if ($value === null) {
+            throw DomainRefusal::forField('amount', __('Type the amount for :head in rupees.', ['head' => $headName]));
+        }
+
+        if ($value <= 0) {
+            throw DomainRefusal::forField('amount', __('Type an amount above ₹0 for :head.', ['head' => $headName]));
+        }
+
+        if ($value > Money::MAX_FEE) {
+            throw DomainRefusal::forField('amount', __(':amount for :head is more than any school fee. Check the amount.', ['amount' => Money::rupees($value), 'head' => $headName]));
+        }
+
+        return $value;
+    }
+
+    /**
+     * The plan a head falls due on: an active plan of this school, or null to
+     * leave it unchosen. The school scope on FeePlan keeps another school's
+     * plan out.
+     */
+    private function headPlan(mixed $planId): ?int
+    {
+        if ($planId === null || $planId === '' || $planId === 0 || $planId === '0') {
+            return null;
+        }
+
+        $plan = is_numeric($planId) ? FeePlan::query()->where('is_active', true)->find((int) $planId) : null;
+
+        if ($plan === null) {
+            throw DomainRefusal::forField('fee_plan_id', __('Pick one of the school\'s instalment plans.'));
+        }
+
+        return (int) $plan->id;
+    }
 
     /**
      * Divide an amount into n whole-paise shares, the remainder on the first.
@@ -720,7 +1131,7 @@ class FeeStructureService
     {
         if ($version->isLocked()) {
             throw new DomainRefusal(
-                'Students have already been billed on this version, so it cannot change. Publish a new version from a later date instead.',
+                __('Students have already been billed on this version, so it cannot change. Publish a new version from a later date instead.'),
             );
         }
     }

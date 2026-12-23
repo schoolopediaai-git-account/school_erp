@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToSchool;
 use App\Models\Concerns\HasLookups;
+use App\Models\Concerns\RecordsActivity;
 use App\Models\Concerns\SoftDeletesKeepingKeys;
 use App\Support\Lookups\LookupCatalogue;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -12,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class StudentDocument extends Model
 {
-    use BelongsToSchool, HasFactory, HasLookups, SoftDeletesKeepingKeys;
+    use BelongsToSchool, HasFactory, HasLookups, RecordsActivity, SoftDeletesKeepingKeys;
 
     protected $guarded = [];
 
@@ -32,6 +33,27 @@ class StudentDocument extends Model
     public function isPhoto(): bool
     {
         return app(LookupCatalogue::class)->mapsTo('student_document_type', $this->type) === 'PHOTO';
+    }
+
+    /**
+     * What the activity log calls a document: its type, "Birth certificate".
+     * Uploads and removals show on Students -> Student change log against
+     * the student it belongs to.
+     */
+    public function activityLabel(): string
+    {
+        return $this->typeLabel();
+    }
+
+    /** "Added document Birth certificate", in the log's own words. */
+    public function activitySummary(string $event): ?string
+    {
+        return match ($event) {
+            'created' => 'Added document '.$this->typeLabel(),
+            'deleted' => 'Removed document '.$this->typeLabel(),
+            'restored' => 'Brought back document '.$this->typeLabel(),
+            default => null,
+        };
     }
 
     /** @return BelongsTo<Student, $this> */

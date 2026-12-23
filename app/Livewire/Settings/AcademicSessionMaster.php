@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Settings;
 
+use App\Livewire\Attributes\Can;
 use App\Livewire\Concerns\InteractsWithToasts;
 use App\Models\AcademicSession;
 use App\Services\AcademicStructureService;
@@ -74,6 +75,10 @@ class AcademicSessionMaster extends Component
 
     public function save(AcademicStructureService $structure): void
     {
+        if ($this->denies($this->editing ? 'settings.sessions:edit' : 'settings.sessions:add')) {
+            return;
+        }
+
         // A removed session does not hold its name against a new one.
         $unique = Rule::unique('academic_sessions', 'name')->ignore($this->editing)->whereNull('deleted_at');
 
@@ -88,9 +93,9 @@ class AcademicSessionMaster extends Component
         ], [
             'form.ends_on.after' => __('The session must end after it starts.'),
         ], [
-            'form.name' => 'session name',
-            'form.starts_on' => 'start date',
-            'form.ends_on' => 'end date',
+            'form.name' => __('session name'),
+            'form.starts_on' => __('start date'),
+            'form.ends_on' => __('end date'),
         ]);
 
         $session = $structure->saveSession(
@@ -102,6 +107,7 @@ class AcademicSessionMaster extends Component
         $this->toast(__('Session :name saved.', ['name' => $session->name]));
     }
 
+    #[Can('settings.sessions:edit')]
     public function makeDefault(AcademicStructureService $structure): void
     {
         $session = AcademicSession::findOrFail($this->confirmingDefault);
@@ -111,6 +117,7 @@ class AcademicSessionMaster extends Component
         $this->toast(__(':name is now the school default. Users who picked their own session keep it.', ['name' => $session->name]));
     }
 
+    #[Can('settings.sessions:delete')]
     public function delete(AcademicStructureService $structure): void
     {
         try {

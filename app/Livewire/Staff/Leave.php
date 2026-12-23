@@ -2,14 +2,21 @@
 
 namespace App\Livewire\Staff;
 
+use App\Exceptions\DomainRefusal;
+use App\Livewire\Attributes\Can;
 use App\Livewire\Concerns\InteractsWithToasts;
 use App\Models\LeaveRequest;
 use App\Models\LeaveType;
 use App\Models\Staff;
 use App\Services\LeaveService;
+use App\Support\Context\SessionDay;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Url;
 use Livewire\Component;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use Livewire\WithFileUploads;
 use RuntimeException;
 
 /**
@@ -21,13 +28,16 @@ use RuntimeException;
  */
 class Leave extends Component
 {
-    use InteractsWithToasts;
+    use InteractsWithToasts, WithFileUploads;
 
     /** requests | balances | types */
     #[Url(as: 'tab')]
     public string $tab = 'requests';
 
-    /** PENDING, APPROVED, REJECTED, CANCELLED or ALL. */
+    /**
+     * PENDING, APPROVED, REJECTED, CANCELLED or ALL - or AWAY_TODAY and
+     * THIS_MONTH, the slices the figures on top count.
+     */
     #[Url(as: 'show')]
     public string $show = LeaveRequest::PENDING;
 
@@ -50,6 +60,13 @@ class Leave extends Component
         'reason' => '',
     ];
 
+    /**
+     * The optional photo or PDF with the application - a doctor's note.
+     * Offered only to somebody with `leave.attach`; its kind and size are
+     * checked by LeaveService, the same as over the app.
+     */
+    public ?TemporaryUploadedFile $attachment = null;
+
     /** The application a decision is being written for. */
     public ?int $decidingId = null;
 
@@ -65,8 +82,9 @@ class Leave extends Component
     {
         abort_unless(auth()->check(), 403);
 
-        $this->form['from_date'] = now()->toDateString();
-        $this->form['to_date'] = now()->toDateString();
+        // A day inside the top bar session (owner, 2026-12-06).
+        $this->form['from_date'] = SessionDay::date();
+        $this->form['to_date'] = SessionDay::date();
         $this->balanceStaffId ??= $leave->staffOnRoll()->first()?->id;
     }
 
@@ -92,6 +110,7 @@ class Leave extends Component
         }
     }
 
+    #[Can('leave.manage:add')]
     public function apply(LeaveService $leave): void
     {
         try {
@@ -102,8 +121,14 @@ class Leave extends Component
                 'to_date' => $this->form['to_date'] ?: $this->form['from_date'],
                 'half_day' => $this->form['half_day'] ?: null,
                 'reason' => $this->form['reason'],
-            ], auth()->id());
-        } catch (RuntimeException $e) {
+            ], auth()->id(), $this->attachment);
+        } catch (DomainRefusal $e) {
+            $e->field === 'attachment'
+                ? $this->addError('attachment', $e->getMessage())
+                : $this->toastError($e->getMessage());
+
+            return;
+        } catch (RuntimeException|AuthorizationException $e) {
             $this->toastError($e->getMessage());
 
             return;
@@ -120,13 +145,22 @@ class Leave extends Component
         ]));
     }
 
+    /** Take the picked file off before sending. */
+    public function removeAttachment(): void
+    {
+        $this->attachment = null;
+        $this->resetErrorBag('attachment');
+    }
+
     private function resetForm(): void
     {
+        $this->attachment = null;
+        $this->resetErrorBag('attachment');
         $this->form = [
             'staff_id' => null,
             'leave_type_id' => null,
-            'from_date' => now()->toDateString(),
-            'to_date' => now()->toDateString(),
+            'from_date' => SessionDay::date(),
+            'to_date' => SessionDay::date(),
             'half_day' => '',
             'reason' => '',
         ];
@@ -141,18 +175,21 @@ class Leave extends Component
         $this->applyOpen = false;
     }
 
+    #[Can('leave.manage:edit')]
     public function approve(int $id, LeaveService $leave): void
     {
         $this->act($id, fn (LeaveRequest $r) => $leave->approve($r, auth()->id(), $this->decisionNote),
             __('Approved. The register is marked for the days already gone.'));
     }
 
+    #[Can('leave.manage:edit')]
     public function reject(int $id, LeaveService $leave): void
     {
         $this->act($id, fn (LeaveRequest $r) => $leave->reject($r, auth()->id(), $this->decisionNote),
             __('Refused. The days go back to their balance.'));
     }
 
+    #[Can('leave.manage:edit')]
     public function cancel(int $id, LeaveService $leave): void
     {
         $this->act($id, fn (LeaveRequest $r) => $leave->cancel($r, auth()->id()),
@@ -178,6 +215,7 @@ class Leave extends Component
 
     // ------------------------------------------------------------- balances
 
+    #[Can('leave.manage:edit')]
     public function allotYear(LeaveService $leave): void
     {
         $written = $leave->allotYear();
@@ -188,6 +226,7 @@ class Leave extends Component
     }
 
     /** The office changing one person's allotment by hand. */
+    #[Can('leave.manage:edit')]
     public function setAllotted(int $typeId, string $days, LeaveService $leave): void
     {
         if (! $this->balanceStaffId || ! is_numeric($days)) {
@@ -240,6 +279,10 @@ class Leave extends Component
 
     public function saveType(LeaveService $leave): void
     {
+        if ($this->denies($this->typeId ? 'leave.manage:edit' : 'leave.manage:add')) {
+            return;
+        }
+
         try {
             $leave->saveType($this->typeForm, $this->typeId ? LeaveType::findOrFail($this->typeId) : null);
         } catch (RuntimeException $e) {
@@ -252,6 +295,7 @@ class Leave extends Component
         $this->toast(__('Saved.'));
     }
 
+    #[Can('leave.manage:delete')]
     public function deleteType(int $id, LeaveService $leave): void
     {
         try {
@@ -273,16 +317,153 @@ class Leave extends Component
     {
         $people = $leave->staffOnRoll();
         $balanceStaff = $this->balanceStaffId ? $people->firstWhere('id', $this->balanceStaffId) : null;
+        $requests = $leave->requests($this->show, $this->staffId);
+        $user = auth()->user();
 
         return view('livewire.staff.leave', [
             'summary' => $leave->summary(),
-            'requests' => $leave->requests($this->show, $this->staffId),
+            'requests' => $requests,
+            // A signed, short-lived address for each file this person may open.
+            'fileUrls' => $requests->filter(fn (LeaveRequest $r) => $r->hasAttachment())
+                ->mapWithKeys(fn (LeaveRequest $r) => [$r->id => $leave->attachmentUrl($r, $user)])
+                ->all(),
+            'canAttach' => $leave->mayAttach($user),
+            'attachmentLimits' => $leave->attachmentRules($user)['limits'],
             'people' => $people,
             'types' => LeaveType::query()->ordered()->get(),
             'activeTypes' => LeaveType::query()->active()->ordered()->get(),
             'balanceStaff' => $balanceStaff,
             'balances' => $balanceStaff ? $leave->balances($balanceStaff) : collect(),
             'holidays' => $leave->pickerHolidays(),
+            'guideId' => match ($this->tab) {
+                'balances' => 'staff-leave-balances',
+                'types' => 'staff-leave-types',
+                default => 'staff-leave',
+            },
+            'guide' => $this->guideSteps(),
         ])->title(__('Leave'));
+    }
+
+    /**
+     * The "Show me how" walk-through, one for each tab - each tab is a
+     * different job, so each shows itself the first time it is opened.
+     * Each balloon names a real thing on the page (`data-guide`); one that is
+     * not on screen - Decide with nothing waiting, the form before it is
+     * opened - is skipped by x-guide, and a button somebody's role does not
+     * have is left out here.
+     *
+     * @return list<array{target?: string, title: string, body: string}>
+     */
+    private function guideSteps(): array
+    {
+        $canAdd = Gate::allows('leave.manage:add');
+        $canEdit = Gate::allows('leave.manage:edit');
+
+        $tabs = [
+            'target' => '[data-guide="leave-tabs"]',
+            'title' => __('Three tabs'),
+            'body' => __('Applications shows the leave asked for. What is left shows the days each person still has. Kinds of leave lists the leave the school gives.'),
+        ];
+
+        if ($this->tab === 'balances') {
+            return [
+                [
+                    'target' => '[data-guide="leave-balance-person"]',
+                    'title' => __('Pick a person'),
+                    'body' => __('Choose a person in the Person box to see their leave.'),
+                ],
+                [
+                    'target' => '[data-guide="leave-balance-list"]',
+                    'title' => __('Taken and left'),
+                    'body' => __('Each kind of leave shows the days given, the days Taken and the days Left. The bar fills up as the leave is used.'),
+                ],
+                ...($canEdit ? [
+                    [
+                        'target' => '[data-guide="leave-give"]',
+                        'title' => __('Change the days given'),
+                        'body' => __('For a new teacher who joined late, type fewer days in the Give box. It is saved as soon as you leave the box.'),
+                    ],
+                    [
+                        'target' => '[data-guide="leave-allot-year"]',
+                        'title' => __('Give everybody the year'),
+                        'body' => __('At the start of the year, press Give everybody the year. Everybody gets this year’s leave. People who already have it are left alone.'),
+                    ],
+                ] : []),
+                $tabs,
+            ];
+        }
+
+        if ($this->tab === 'types') {
+            return [
+                [
+                    'title' => __('Kinds of leave'),
+                    'body' => __('Casual, sick, earned, without pay - the leave the school gives, and how many days a year of each.'),
+                ],
+                [
+                    'target' => '[data-guide="leave-types"]',
+                    'title' => __('The list'),
+                    'body' => __('Each row is one kind of leave, with its days a year and whether it is paid.'),
+                ],
+                ...($canAdd ? [[
+                    'target' => '[data-guide="leave-type-add"]',
+                    'title' => __('Add a kind'),
+                    'body' => __('Press Add a kind to add a new kind of leave.'),
+                ]] : []),
+                ...($canAdd || $canEdit ? [[
+                    'target' => '[data-guide="leave-type-form"]',
+                    'title' => __('Fill it in'),
+                    'body' => __('Type a Short code like CL, the Name and the Days a year. Leave Days a year empty for leave without pay. Press Save.'),
+                ]] : []),
+                ...($canEdit ? [[
+                    'target' => '[data-guide="leave-type-edit"]',
+                    'title' => __('Edit'),
+                    'body' => __('Press Edit to change a kind. Untick Still given to stop giving it without losing its old records.'),
+                ]] : []),
+                ...(Gate::allows('leave.manage:delete') ? [[
+                    'target' => '[data-guide="leave-type-remove"]',
+                    'title' => __('Remove'),
+                    'body' => __('Press Remove to take a kind off the list.'),
+                ]] : []),
+                $tabs,
+            ];
+        }
+
+        return [
+            [
+                'target' => '[data-guide="leave-stats"]',
+                'title' => __('The four numbers'),
+                'body' => __('How many applications are waiting, who is away today, the days approved this month and the kinds of leave. Press a box to see that list.'),
+            ],
+            ...($canAdd ? [
+                [
+                    'target' => '[data-guide="leave-apply"]',
+                    'title' => __('Apply for leave'),
+                    'body' => __('A teacher gave you a leave slip? Press Apply for leave to enter it.'),
+                ],
+                [
+                    'target' => '[data-guide="leave-apply-form"]',
+                    'title' => __('Fill in the slip'),
+                    'body' => __('Choose Who, the Kind of leave, the First day and the Last day, and type the Reason. Press Send for approval.'),
+                ],
+            ] : []),
+            $tabs,
+            [
+                'target' => '[data-guide="leave-filter"]',
+                'title' => __('What to show'),
+                'body' => __('Showing is set to Waiting. Pick Approved, Refused or Everything to see other applications, and a Person to see only theirs.'),
+            ],
+            ...($canEdit ? [
+                [
+                    'target' => '[data-guide="leave-decide"]',
+                    'title' => __('Decide'),
+                    'body' => __('Press Decide, type a note if you want, then press Approve or Refuse. Approving marks the staff register by itself.'),
+                ],
+                [
+                    'target' => '[data-guide="leave-take-back"]',
+                    'title' => __('Take back'),
+                    'body' => __('Press Take back to cancel an application. The days go back to the person’s balance.'),
+                ],
+            ] : []),
+        ];
     }
 }

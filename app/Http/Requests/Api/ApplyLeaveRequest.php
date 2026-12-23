@@ -30,6 +30,10 @@ class ApplyLeaveRequest extends FormRequest
             'to_date' => ['nullable', 'date'],
             'half_day' => ['nullable', Rule::in(LeaveRequest::HALVES)],
             'reason' => ['nullable', 'string', 'max:1000'],
+            // One photo or PDF. Whether this person may attach at all, what
+            // the file really is and its limit (a photo 2 MB, a PDF 3 MB)
+            // are LeaveService's and Support\Files\Attachment's.
+            'attachment' => ['nullable', 'file'],
         ];
     }
 }

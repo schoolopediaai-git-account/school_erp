@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>School Store - how it works</title>
+<style>
+    @font-face { font-family: "Noto Sans"; src: url("../../../public/fonts/NotoSans-Regular.ttf"); font-weight: 400; font-style: normal; }
+    @font-face { font-family: "Noto Sans"; src: url("../../../public/fonts/NotoSans-Bold.ttf"); font-weight: 700; font-style: normal; }
+    @font-face { font-family: "Noto Sans"; src: url("../../../public/fonts/NotoSans-Italic.ttf"); font-weight: 400; font-style: italic; }
+    @font-face { font-family: "Poppins"; src: url("../../../public/fonts/Poppins-Regular.ttf"); font-weight: 400; }
+    @font-face { font-family: "Poppins"; src: url("../../../public/fonts/Poppins-SemiBold.ttf"); font-weight: 600; }
+
+    :root {
+        --copper: #9f6104;
+        --copper-deep: #7d4e03;
+        --ink: #1f1a14;
+        --ink-muted: #5f574c;
+        --line: #d9cfbf;
+        --paper: #f6f1e8;
+        --tint: #f3e6cf;
+        --dark: #2e2117;
+    }
+
+    @page {
+        size: A4;
+        margin: 16mm 15mm 18mm 15mm;
+        @bottom-left { content: "School Store - how it works"; font-family: "Noto Sans"; font-size: 8pt; color: #7a7064; }
+        @bottom-right { content: "Page " counter(page) " of " counter(pages); font-family: "Noto Sans"; font-size: 8pt; color: #7a7064; }
+    }
+    @page cover {
+        margin: 0;
+        @bottom-left { content: none; }
+        @bottom-right { content: none; }
+    }
+
+    * { box-sizing: border-box; }
+    html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body { margin: 0; font-family: "Noto Sans", sans-serif; font-size: 10.5pt; line-height: 1.5; color: var(--ink); }
+    h1, h2, h3 { font-family: "Poppins", sans-serif; font-weight: 600; line-height: 1.25; color: var(--ink); }
+    h2 { font-size: 19pt; margin: 0 0 3mm; padding-bottom: 2.5mm; border-bottom: 1px solid var(--line); }
+    h2 .num { color: var(--copper); margin-right: 3mm; }
+    h3 { font-size: 12.5pt; margin: 5mm 0 2mm; }
+    p { margin: 0 0 2.5mm; }
+    ol, ul { margin: 0 0 3mm; padding-left: 6mm; }
+    li { margin-bottom: 1.2mm; }
+    b { font-weight: 700; }
+
+    .cover {
+        page: cover;
+        height: 297mm; width: 210mm;
+        background: var(--dark);
+        color: #f6efe3;
+        padding: 30mm 22mm;
+        display: flex; flex-direction: column; justify-content: space-between;
+        break-after: page;
+    }
+    .cover .bar { width: 24mm; height: 2mm; background: #d99a2b; margin-bottom: 8mm; }
+    .cover h1 { color: #fff; font-size: 38pt; margin: 0 0 6mm; }
+    .cover .sub { font-size: 14pt; color: #e8dcc8; max-width: 140mm; }
+    .cover .boxes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4mm; max-width: 150mm; }
+    .cover .boxes div { border: 1px solid #6b5642; padding: 4mm 5mm; font-size: 10pt; color: #e8dcc8; }
+    .cover .boxes b { display: block; color: #fff; font-family: "Poppins"; font-weight: 600; font-size: 11pt; }
+    .cover .foot { font-size: 9pt; color: #bfae96; letter-spacing: 0.06em; text-transform: uppercase; }
+
+    section.chapter { break-before: page; }
+    .contents { break-before: page; }
+    .contents ol { list-style: none; padding: 0; margin: 0; }
+    .contents li { display: flex; align-items: baseline; gap: 3mm; padding: 2.4mm 0; border-bottom: 1px solid var(--line); font-size: 11pt; margin: 0; }
+    .contents .n { font-family: "Poppins"; font-weight: 600; color: var(--copper); width: 9mm; }
+    .contents .t { flex: 1; }
+    .contents .pg { font-family: "Poppins"; color: var(--ink-muted); }
+
+    .who { display: flex; flex-wrap: wrap; gap: 2mm; align-items: center; margin: 0 0 3mm; font-size: 9pt; }
+    .who .label { font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-muted); }
+    .chip { display: inline-block; padding: 0.6mm 2.4mm; border: 1px solid var(--copper); color: var(--copper-deep); background: var(--tint); font-size: 8.5pt; }
+    .tick { display: inline-block; padding: 0.3mm 1.8mm; background: #ece4d6; font-size: 9pt; border: 1px solid #d3c6b1; }
+
+    .steps-box { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; margin: 2mm 0 3mm; }
+    .steps-box.one { grid-template-columns: 1fr; }
+    .card { border: 1px solid var(--line); border-top: 2px solid var(--copper); padding: 3.5mm 4.5mm 2mm; background: #fff; break-inside: avoid; }
+    .card h3 { margin-top: 0; font-size: 11pt; text-transform: uppercase; letter-spacing: 0.05em; color: var(--copper-deep); }
+    .see { background: var(--paper); border-top-color: #b9a88f; }
+
+    .note { border-left: 3px solid var(--copper); background: var(--paper); padding: 2.5mm 4mm; margin: 3mm 0; font-size: 10pt; break-inside: avoid; }
+
+    figure { margin: 4mm 0 5mm; break-inside: avoid; text-align: center; }
+    figure img { max-width: 100%; max-height: 175mm; border: 1px solid #cfc4b3; display: inline-block; }
+    figure.small img { max-height: 125mm; }
+    figure.half img { max-width: 72%; }
+    figure.tall img { max-height: 225mm; }
+    figcaption { font-size: 8.8pt; color: var(--ink-muted); margin-top: 1.6mm; text-align: center; font-style: italic; }
+    .pair { display: block; }
+    .pair figure img { max-height: 150mm; }
+
+    table.plain { width: 100%; border-collapse: collapse; font-size: 9.5pt; margin: 2mm 0 4mm; break-inside: avoid; }
+    table.plain th { background: var(--copper); color: #fff; text-align: left; padding: 2mm 2.5mm; font-weight: 700; font-size: 8.8pt; text-transform: uppercase; letter-spacing: 0.04em; }
+    table.plain td { padding: 2mm 2.5mm; border-bottom: 1px solid var(--line); vertical-align: top; }
+
+    .flow { margin: 3mm 0 2mm; text-align: center; }
+    .legend { display: flex; flex-wrap: wrap; gap: 5mm; justify-content: center; font-size: 9pt; margin-bottom: 3mm; }
+    .legend span::before { content: ""; display: inline-block; width: 3.5mm; height: 3.5mm; margin-right: 1.5mm; vertical-align: -0.5mm; background: var(--c); }
+</style>
+</head>
+<body>
+
+<!-- ============ COVER ============ -->
+<div class="cover">
+    <div>
+        <div class="bar"></div>
+        <h1>School Store &mdash;<br>how it works</h1>
+        <p class="sub">A step-by-step guide to the Store pages of the School ERP: buying from a shop, keeping stock, giving things out, and what the accounts see.</p>
+    </div>
+    <div class="boxes">
+        <div><b>Store keeper</b>Orders, Stock in, gives things out, counts the stock.</div>
+        <div><b>Principal / approver</b>Passes or refuses big orders, damaged or lost entries and stock counts.</div>
+        <div><b>Teacher</b>Asks the store for what they need.</div>
+        <div><b>Accountant</b>Reads the store reports and the vouchers in Accounts.</div>
+    </div>
+    <div class="foot">Shown with the DEMO store data &middot; screens of 13/12/2026</div>
+</div>
+
+<!-- ============ CONTENTS ============ -->
+<div class="contents">
+    <h2>Contents</h2>
+    <p style="color:var(--ink-muted)">Every picture in this guide is a real screen, filled with the DEMO store data (every name starts with &ldquo;DEMO&rdquo;). Your own screens will show your own items and numbers.</p>
+    <ol>
+        <li><span class="n">1</span><span class="t">What the store does, and who does what</span><span class="pg" data-for="s1">3</span></li>
+        <li><span class="n">2</span><span class="t">Setup: store, categories, items with sizes, shops</span><span class="pg" data-for="s2">4</span></li>
+        <li><span class="n">3</span><span class="t">Order to a shop &rsaquo; Pass &rsaquo; Got the goods</span><span class="pg" data-for="s3">9</span></li>
+        <li><span class="n">4</span><span class="t">Stock in without a shop (cash)</span><span class="pg" data-for="s4">15</span></li>
+        <li><span class="n">5</span><span class="t">The Stock page: running low and out of stock</span><span class="pg" data-for="s5">18</span></li>
+        <li><span class="n">6</span><span class="t">Ask for items &rsaquo; Asked for &rsaquo; Give or Refuse</span><span class="pg" data-for="s6">21</span></li>
+        <li><span class="n">7</span><span class="t">Give to staff to bring back, and Returns</span><span class="pg" data-for="s7">26</span></li>
+        <li><span class="n">8</span><span class="t">Damaged or lost</span><span class="pg" data-for="s8">30</span></li>
+        <li><span class="n">9</span><span class="t">Stock count</span><span class="pg" data-for="s9">33</span></li>
+        <li><span class="n">10</span><span class="t">Pass or refuse, the dashboard and the phone</span><span class="pg" data-for="s10">36</span></li>
+        <li><span class="n">11</span><span class="t">Store reports and what reaches Accounts</span><span class="pg" data-for="s11">38</span></li>
+        <li><span class="n">12</span><span class="t">Permissions: which tick gives which job</span><span class="pg" data-for="s12">41</span></li>
+        <li><span class="n">13</span><span class="t">About the DEMO data</span><span class="pg" data-for="s13">43</span></li>
+    </ol>
+</div>
+
+<!-- ============ 1 ============ -->
+<section class="chapter" id="s1">
+    <h2><span class="num">1</span>What the store does, and who does what</h2>
+    <p>The Store pages keep a list of everything the school buys and keeps &mdash; notebooks, chalk, uniforms, lab things. Every time something comes in or goes out, somebody makes an entry. The computer then always knows <b>how much is left</b>, <b>what it is worth</b>, and <b>who has it</b>. Big or unusual entries wait until a senior person <b>passes</b> them.</p>
+
+    <div class="legend">
+        <span style="--c:#9f6104">Store keeper</span>
+        <span style="--c:#2e2117">Principal / approver</span>
+        <span style="--c:#4f7a5a">Teacher</span>
+        <span style="--c:#6d6a66">Accountant</span>
+    </div>
+    <div class="flow">
+        <svg viewBox="0 0 720 456" style="width:100%;max-height:92mm" xmlns="http://www.w3.org/2000/svg" font-family="Noto Sans, sans-serif">
+            <defs>
+                <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                    <path d="M0,0 L10,5 L0,10 z" fill="#5f574c"/>
+                </marker>
+            </defs>
+            <style>
+                .bx { stroke-width: 0; }
+                .t { fill: #fff; font-size: 13px; font-weight: 700; text-anchor: middle; }
+                .s { fill: #fff; font-size: 10.5px; text-anchor: middle; opacity: .92; }
+                .ln { stroke: #5f574c; stroke-width: 1.6; fill: none; marker-end: url(#ar); }
+                .dash { stroke-dasharray: 5 4; }
+                .lab { fill: #5f574c; font-size: 10.5px; }
+                .row { fill: #7a7064; font-size: 10px; letter-spacing: .08em; }
+            </style>
+            <!-- Row 1 -->
+            <text class="row" x="10" y="18">BUYING</text>
+            <rect class="bx" x="10"  y="28" width="150" height="58" fill="#9f6104"/><text class="t" x="85"  y="53">Setup</text><text class="s" x="85" y="71">items, sizes, shops</text>
+            <rect class="bx" x="195" y="28" width="150" height="58" fill="#9f6104"/><text class="t" x="270" y="53">Order to a shop</text><text class="s" x="270" y="71">ORD number</text>
+            <rect class="bx" x="380" y="28" width="150" height="58" fill="#2e2117"/><text class="t" x="455" y="53">Pass</text><text class="s" x="455" y="71">only above the limit</text>
+            <rect class="bx" x="565" y="28" width="150" height="58" fill="#9f6104"/><text class="t" x="640" y="53">Got the goods</text><text class="s" x="640" y="71">Stock in (full or part)</text>
+            <path class="ln" d="M160,57 L193,57"/><path class="ln" d="M345,57 L378,57"/><path class="ln" d="M530,57 L563,57"/>
+            <!-- down to row 2 -->
+            <path class="ln" d="M640,86 L640,112 L85,112 L85,134"/>
+            <!-- Row 2 -->
+                        <rect class="bx" x="10"  y="136" width="150" height="58" fill="#9f6104"/><text class="t" x="85"  y="161">Stock</text><text class="s" x="85" y="179">what is in the store</text>
+            <rect class="bx" x="195" y="136" width="150" height="58" fill="#4f7a5a"/><text class="t" x="270" y="161">Ask for items</text><text class="s" x="270" y="179">ASK number</text>
+            <rect class="bx" x="380" y="136" width="150" height="58" fill="#9f6104"/><text class="t" x="455" y="161">Give</text><text class="s" x="455" y="179">all, a part, or refuse</text>
+            <rect class="bx" x="565" y="136" width="150" height="58" fill="#9f6104"/><text class="t" x="640" y="161">Return</text><text class="s" x="640" y="179">things lent come back</text>
+            <path class="ln" d="M160,165 L193,165"/><path class="ln" d="M345,165 L378,165"/><path class="ln" d="M530,165 L563,165"/>
+            <text class="row" x="98" y="236">KEEPING IT RIGHT</text>
+            <path class="ln" d="M640,194 L640,220 L85,220 L85,242"/>
+            <!-- Row 3 -->
+            <rect class="bx" x="10"  y="244" width="150" height="58" fill="#9f6104"/><text class="t" x="85"  y="269">Damaged or lost</text><text class="s" x="85" y="287">WO number</text>
+            <rect class="bx" x="195" y="244" width="150" height="58" fill="#2e2117"/><text class="t" x="270" y="269">Pass</text><text class="s" x="270" y="287">only above the limit</text>
+            <rect class="bx" x="380" y="244" width="150" height="58" fill="#9f6104"/><text class="t" x="455" y="269">Stock count</text><text class="s" x="455" y="287">count the shelves</text>
+            <rect class="bx" x="565" y="244" width="150" height="58" fill="#2e2117"/><text class="t" x="640" y="269">Pass</text><text class="s" x="640" y="287">stock is put right</text>
+            <path class="ln" d="M160,273 L193,273"/><path class="ln" d="M345,273 L378,273"/><path class="ln" d="M530,273 L563,273"/>
+            <text class="row" x="10" y="340">AT THE END</text>
+            <path class="ln" d="M640,302 L640,328 L360,328 L360,350"/>
+            <!-- Row 4 -->
+            <rect class="bx" x="235" y="352" width="250" height="58" fill="#6d6a66"/><text class="t" x="360" y="377">Reports / Accounts</text><text class="s" x="360" y="395">store reports, PU and JV vouchers</text>
+            <!-- cash branch -->
+            <rect x="565" y="352" width="150" height="58" fill="#fff" stroke="#9f6104" stroke-width="1.5" class="dash"/>
+            <text x="640" y="377" text-anchor="middle" font-size="12.5" font-weight="700" fill="#7d4e03">Stock in for cash</text>
+            <text x="640" y="395" text-anchor="middle" font-size="10.5" fill="#7d4e03">no shop, no order</text>
+            <text class="lab" x="565" y="432">Cash buying skips the order and goes</text>
+            <text class="lab" x="565" y="446">straight into Stock (section 4).</text>
+        </svg>
+    </div>
+
+    <table class="plain">
+        <tr><th style="width:24%">Who</th><th>What they do on the Store pages</th><th style="width:30%">Tick on Permissions</th></tr>
+        <tr><td><b>Store keeper</b></td><td>Sets up items and shops, places orders to shops, enters Stock in when goods come, gives things out, takes things back, enters damaged or lost things, counts the stock.</td><td><span class="tick">Stock</span> <span class="tick">Stock in, Stock out and Store setup</span></td></tr>
+        <tr><td><b>Principal / approver</b></td><td>Passes or refuses orders above the order limit, damaged or lost entries above the limit, and every stock count. Can do it on the computer or on the phone app.</td><td><span class="tick">Stock</span> <span class="tick">Pass or refuse</span></td></tr>
+        <tr><td><b>Teacher</b></td><td>Asks the store for things (chalk, notebooks, lab items) and sees the answer.</td><td><span class="tick">Ask the store for items</span></td></tr>
+        <tr><td><b>Accountant</b></td><td>Reads the store reports and finds every store voucher in Accounts (Day Book).</td><td><span class="tick">Stock</span> <span class="tick">Store reports</span></td></tr>
+    </table>
+    <div class="note"><b>One rule to remember:</b> an entry is never deleted. If something was entered wrong, open it and press <b>Correct a mistake</b>. The computer adds a new entry that undoes the old one, so the history stays complete.</div>
+</section>
+
+<!-- ============ 2 ============ -->
+<section class="chapter" id="s2">
+    <h2><span class="num">2</span>Setup: store, categories, items with sizes, shops</h2>
+    <div class="who"><span class="label">Who does it</span><span class="chip">Store keeper</span> tick <span class="tick">Stock in, Stock out and Store setup</span> &middot; limits and settings: <span class="tick">Starting stock and store settings</span></div>
+    <div class="steps-box">
+        <div class="card">
+            <h3>Steps</h3>
+            <ol>
+                <li>Open <b>Store &rsaquo; Store setup</b>.</li>
+                <li><b>Stores</b> tab: add each place where things are kept (here, <i>DEMO Main Store</i>).</li>
+                <li><b>Categories</b> tab: make groups such as <i>DEMO Stationery</i>, <i>DEMO Uniform</i>, <i>DEMO Lab</i>.</li>
+                <li><b>Items</b> tab &rsaquo; <b>Add item</b>: type the name and what it is counted in (pcs, ream, box). For a uniform, type its <b>sizes</b> (S, M, L).</li>
+                <li>Fill <b>Remind me below</b>: when stock falls to this number the item shows as <b>Running low</b>.</li>
+                <li>Shops are the school&rsquo;s vendors: add them on <b>Accounts &rsaquo; Vendors</b> (<b>Add vendor</b>).</li>
+            </ol>
+        </div>
+        <div class="card see">
+            <h3>What you see</h3>
+            <p>The Items list shows every item with its category, unit, sizes, the <b>Remind me below</b> number and the buying and selling rates.</p>
+            <p>An item that is lent and brought back (like the <i>DEMO Microscope</i>) is marked <b>Comes back</b>.</p>
+            <p>The <b>Settings</b> tab (for those with the settings tick) shows the two limits: damaged or lost above <b>₹500</b> and orders above <b>₹10,000</b> must be passed.</p>
+        </div>
+    </div>
+    <figure>
+        <img src="img/02-setup-items.png" alt="Store setup, Items tab">
+        <figcaption>Store &rsaquo; Store setup &rsaquo; Items: the nine DEMO items, with their &ldquo;Remind below&rdquo; numbers. The DEMO School tie has the sizes S, M and L.</figcaption>
+    </figure>
+</section>
+<section class="cont">
+    <div class="pair">
+        <figure>
+            <img src="img/02-item-sizes.png" alt="Item form with sizes">
+            <figcaption>Edit an item: sizes are added one by one or with commas; &ldquo;Remind me below&rdquo; is at the bottom. (Opened only &mdash; not saved.)</figcaption>
+        </figure>
+        <figure>
+            <img src="img/02-setup-settings.png" alt="Store settings">
+            <figcaption>Store setup &rsaquo; Settings: the two limits and the letters each kind of entry is numbered with.</figcaption>
+        </figure>
+    </div>
+    <figure class="small">
+        <img src="img/02-shops-vendors.png" alt="Accounts Vendors list with the DEMO shops">
+        <figcaption>Accounts &rsaquo; Vendors: the shops. DEMO City Uniforms and DEMO Sharma Stationers each have an unpaid bill from the store (₹7,200 and ₹5,950).</figcaption>
+    </figure>
+</section>
+
+<!-- ============ 3 ============ -->
+<section class="chapter" id="s3">
+    <h2><span class="num">3</span>Order to a shop &rsaquo; Pass &rsaquo; Got the goods</h2>
+    <div class="who"><span class="label">Who does it</span><span class="chip">Store keeper</span> orders and enters the goods &middot; <span class="chip">Principal / approver</span> passes orders above the limit (<span class="tick">Pass or refuse</span>)</div>
+    <div class="steps-box">
+        <div class="card">
+            <h3>Steps</h3>
+            <ol>
+                <li><b>Store &rsaquo; Orders to shops &rsaquo; New order</b>. Pick the shop and the store, then add the items and how many.</li>
+                <li>Press <b>Place the order</b> (or <b>Save draft</b> to finish later).</li>
+                <li><b>Below the order limit</b> (ORD 0001, ₹5,950): it is passed at once. <b>Above the limit</b> (ORD 0002 ₹12,400, ORD 0003 ₹13,200): it shows <b>Waiting to be passed</b>.</li>
+                <li>The approver opens the order and presses <b>Pass</b> or <b>Refuse</b> (a reason is needed).</li>
+                <li>Press <b>Print</b>, give it to the shop, and mark it <b>Sent to the shop</b>.</li>
+                <li>When the goods come, open the order and press <b>Got the goods</b>. Type what really came. If only some came, the order shows <b>Some goods came</b> and waits for the rest (or press <b>No more is coming</b>).</li>
+            </ol>
+        </div>
+        <div class="card see">
+            <h3>What you see</h3>
+            <p>The list shows each order with its status: <b>Waiting to be passed</b>, <b>Some goods came</b> or <b>All goods came</b>. A yellow line on top says how many orders are waiting.</p>
+            <p>Inside an order: who made it, who passed it, when it was sent, and a table of <b>Ordered / Came / Still to come</b>.</p>
+            <p>Got the goods makes a <b>Stock in</b> entry (IN number) with the shop&rsquo;s bill number.</p>
+        </div>
+    </div>
+    <figure class="small">
+        <img src="img/03-orders-list.png" alt="Orders to shops list">
+        <figcaption>Store &rsaquo; Orders to shops: the three DEMO orders, one in each state.</figcaption>
+    </figure>
+</section>
+<section class="cont">
+    <div class="pair">
+        <figure>
+            <img src="img/03-new-order.png" alt="New order form">
+            <figcaption>New order: shop, store, dates and items. (Opened only &mdash; not saved.)</figcaption>
+        </figure>
+        <figure>
+            <img src="img/03-order-waiting-pass.png" alt="Order waiting to be passed">
+            <figcaption>ORD 0003 (₹13,200) opened by the approver: &ldquo;This order is waiting for you to pass or refuse it&rdquo;, with Pass and Refuse.</figcaption>
+        </figure>
+    </div>
+    <div class="pair">
+        <figure>
+            <img src="img/03-order-part-came.png" alt="Order with some goods">
+            <figcaption>ORD 0002: some goods came. 20 size-L ties and all 50 belts are still to come. &ldquo;Got the goods&rdquo; takes the next delivery.</figcaption>
+        </figure>
+        <figure>
+            <img src="img/03-shop-entry.png" alt="Stock in entry from the shop">
+            <figcaption>The Stock in made for ORD 0001 (IN 0001): the shop, its bill number DEMO-SS-1123, and the items with their value.</figcaption>
+        </figure>
+    </div>
+</section>
+
+<!-- ============ 4 ============ -->
+<section class="chapter" id="s4">
+    <h2><span class="num">4</span>Stock in without a shop (cash)</h2>
+    <div class="who"><span class="label">Who does it</span><span class="chip">Store keeper</span> tick <span class="tick">Stock in, Stock out and Store setup</span></div>
+    <div class="steps-box">
+        <div class="card">
+            <h3>Steps</h3>
+            <ol>
+                <li>Open <b>Store &rsaquo; Stock in</b> and press <b>Stock in (Maal aaya)</b>.</li>
+                <li>Leave <b>Shop</b> as <b>No shop (cash)</b>.</li>
+                <li>Type the bill number from the cash memo, the date and the store.</li>
+                <li>Add each item: how many and the rate. Boxes can be typed as boxes &mdash; the computer turns them into pieces.</li>
+                <li>Add a photo of the bill if you have one, then press <b>Save</b>.</li>
+            </ol>
+        </div>
+        <div class="card see">
+            <h3>What you see</h3>
+            <p>The entry gets an <b>IN</b> number. In the DEMO data, <b>IN 0003</b> is 2 boxes of 10 markers and 10 chalk boxes, ₹760, with the cash memo DEMO-CASH-01.</p>
+            <p>The stock goes up at once. In Accounts it is a Purchase voucher paid from <b>Cash</b> instead of owed to a shop.</p>
+            <p><b>Store &rsaquo; All entries</b> lists every entry of every kind.</p>
+        </div>
+    </div>
+    <div class="pair">
+        <figure>
+            <img src="img/04-stock-in-form.png" alt="Stock in form">
+            <figcaption>Stock in: with &ldquo;No shop (cash)&rdquo; it is a cash purchase. (Opened only &mdash; not saved.)</figcaption>
+        </figure>
+        <figure>
+            <img src="img/04-cash-entry.png" alt="Cash stock in entry">
+            <figcaption>IN 0003, bought for cash: 2 boxes = 20 markers, and 10 chalk boxes.</figcaption>
+        </figure>
+    </div>
+</section>
+<section class="cont">
+    <figure class="tall">
+        <img src="img/04-entries-all.png" alt="All entries list">
+        <figcaption>Store &rsaquo; All entries, 20/11/2026 to 13/12/2026: the whole DEMO story &mdash; starting stock, three Stock in, five Stock out, a return, a count correction and two damaged or lost entries.</figcaption>
+    </figure>
+</section>
+
+<!-- ============ 5 ============ -->
+<section class="chapter" id="s5">
+    <h2><span class="num">5</span>The Stock page: running low and out of stock</h2>
+    <div class="who"><span class="label">Who uses it</span><span class="chip">Store keeper</span> <span class="chip">Principal</span> <span class="chip">Accountant</span> tick <span class="tick">Stock</span> (values need <span class="tick">Store reports</span>)</div>
+    <div class="steps-box">
+        <div class="card">
+            <h3>Steps</h3>
+            <ol>
+                <li>Open <b>Store &rsaquo; Stock</b>.</li>
+                <li>Look at the cards on top. Click the <b>Running low</b> card to see only the items at or below their &ldquo;Remind me below&rdquo; number.</li>
+                <li>Click <b>Out of stock</b> to see only items with nothing left.</li>
+                <li>The list now says <b>Showing: Running low</b>. Press <b>Show all</b> to see every item again.</li>
+                <li>Press <b>Order these</b> to start an order for the low items, or click an item to see how it moved.</li>
+            </ol>
+        </div>
+        <div class="card see">
+            <h3>What you see</h3>
+            <p>DEMO data: <b>Running low 3</b> (Chalk box 15 of 20, Glue stick 0, School belt 0) and <b>Out of stock 2</b>. Low items are shown in red with a <b>LOW</b> label.</p>
+            <p>With the Store reports tick you also see <b>Stock value ₹39,209.50</b> and the value of each line.</p>
+            <p>The dashboard has a <b>Low stock</b> card with the same items.</p>
+        </div>
+    </div>
+    <figure>
+        <img src="img/05-stock-low.png" alt="Stock page showing running low">
+        <figcaption>Store &rsaquo; Stock after clicking the Running low card: &ldquo;Showing: Running low &middot; Show all&rdquo; and the three low DEMO items. (Store keeper&rsquo;s view.)</figcaption>
+    </figure>
+</section>
+<section class="cont">
+    <figure class="small">
+        <img src="img/05-stock-zero.png" alt="Stock page showing out of stock">
+        <figcaption>The Out of stock card: only the lines with nothing left.</figcaption>
+    </figure>
+    <figure class="small half">
+        <img src="img/05-dashboard-low.png" alt="Dashboard low stock card">
+        <figcaption>Dashboard &rsaquo; Low stock: the same three items, with &ldquo;See stock&rdquo;.</figcaption>
+    </figure>
+</section>
+
+<!-- ============ 6 ============ -->
+<section class="chapter" id="s6">
+    <h2><span class="num">6</span>Ask for items &rsaquo; Asked for &rsaquo; Give or Refuse</h2>
+    <div class="who"><span class="label">Who does it</span><span class="chip">Teacher</span> asks (<span class="tick">Ask the store for items</span>) &middot; <span class="chip">Store keeper</span> gives (<span class="tick">Stock in, Stock out and Store setup</span>)</div>
+    <div class="steps-box">
+        <div class="card">
+            <h3>Teacher: steps</h3>
+            <ol>
+                <li>Open <b>Store &rsaquo; Ask for items</b> and press <b>Ask for items</b>.</li>
+                <li>Type two letters of the item (for example &ldquo;ch&rdquo; for chalk) and add how many.</li>
+                <li>Pick the department, and the date you need it by (optional). Add a note.</li>
+                <li>Press <b>Send</b>. The store gets a bell message. You see the answer under <b>What I asked for</b> and in your bell.</li>
+            </ol>
+            <h3>Store keeper: steps</h3>
+            <ol>
+                <li>Open <b>Store &rsaquo; Asked for</b>. The <b>Waiting</b> tab has what is still to give.</li>
+                <li>Press <b>Give</b>. Check the store and how many. Give less if the store is short &mdash; the rest keeps waiting.</li>
+                <li>Or press <b>Refuse</b> and type why. The teacher sees the reason.</li>
+            </ol>
+        </div>
+        <div class="card see">
+            <h3>What you see</h3>
+            <p>DEMO data: <b>ASK 0001</b> given in full, <b>ASK 0002</b> part given (15 of 20 chalk boxes), <b>ASK 0003</b> refused with a reason, <b>ASK 0004</b> still waiting (glue sticks, which have run out).</p>
+            <p>A request past its &ldquo;needed by&rdquo; date shows <b>LATE</b> in red.</p>
+            <p><b>On the phone:</b> the School ERP website works in the phone&rsquo;s browser, so a teacher can ask from a phone. The store keeper can give or refuse from the phone app&rsquo;s <b>Store approvals</b> screen (section 10).</p>
+        </div>
+    </div>
+    <div class="note">On this school the Teacher role does not have <b>Ask the store for items</b> ticked yet. Tick it on Settings &rsaquo; Permissions for teachers to see the page.</div>
+</section>
+<section class="cont">
+    <div class="pair">
+        <figure>
+            <img src="img/06-ask-form.png" alt="Ask the store form">
+            <figcaption>Ask for items &rsaquo; &ldquo;What do you need?&rdquo;: find an item, department, needed by, note. (Opened only &mdash; not sent.)</figcaption>
+        </figure>
+        <figure>
+            <img src="img/06-asked-for-waiting.png" alt="Asked for, waiting">
+            <figcaption>Store &rsaquo; Asked for &rsaquo; Waiting (2): ASK 0002 part given and late, ASK 0004 waiting.</figcaption>
+        </figure>
+    </div>
+    <div class="pair">
+        <figure>
+            <img src="img/06-give-drawer.png" alt="Give drawer">
+            <figcaption>Give ASK 0002: the 5 chalk boxes still owed, from DEMO Main Store (15 in stock). (Opened only &mdash; not saved.)</figcaption>
+        </figure>
+        <figure>
+            <img src="img/06-asked-for-done.png" alt="Asked for, done">
+            <figcaption>The Done tab: ASK 0001 given, ASK 0003 refused with the reason shown in red.</figcaption>
+        </figure>
+    </div>
+</section>
+
+<!-- ============ 7 ============ -->
+<section class="chapter" id="s7">
+    <h2><span class="num">7</span>Give to staff to bring back, and Returns</h2>
+    <div class="who"><span class="label">Who does it</span><span class="chip">Store keeper</span> tick <span class="tick">Stock in, Stock out and Store setup</span></div>
+    <div class="steps-box">
+        <div class="card">
+            <h3>Steps</h3>
+            <ol>
+                <li><b>Store &rsaquo; Stock out</b> &rsaquo; <b>Give to department / staff</b>.</li>
+                <li>Choose <b>A member of staff</b> and type two letters of the name.</li>
+                <li>Add the item. For things that come back (lab or sports items) put the <b>due back</b> date. Press <b>Save</b>.</li>
+                <li>When it comes back: <b>Store &rsaquo; Returns</b> &rsaquo; <b>From staff / department</b>. The <b>Still out</b> list shows who has what.</li>
+                <li>Press <b>Take back</b>, check how many came back, and <b>Save</b>. If it is lost, press <b>Mark lost</b> instead.</li>
+            </ol>
+        </div>
+        <div class="card see">
+            <h3>What you see</h3>
+            <p>DEMO data: a microscope was given to each teacher on 04/12. Indrajeet Meena gave it back on 10/12 (<b>RET 0001</b>). Alveera Fatima still has hers, due back on <b>27/12/2026</b>.</p>
+            <p>The Stock page has a card <b>Still out past due date</b>, so nothing lent is forgotten.</p>
+        </div>
+    </div>
+    <div class="pair">
+        <figure>
+            <img src="img/07-stock-out-form.png" alt="Stock out form">
+            <figcaption>Stock out &rsaquo; Give to department / staff, to a member of staff. (Opened only &mdash; not saved.)</figcaption>
+        </figure>
+        <figure>
+            <img src="img/07-loan-entry.png" alt="Stock out entry with due date">
+            <figcaption>OUT 0002: the DEMO Microscope given to Alveera Fatima, &ldquo;Back by 27/12/2026&rdquo;.</figcaption>
+        </figure>
+    </div>
+</section>
+<section class="cont">
+    <figure class="small">
+        <img src="img/07-returns-still-out.png" alt="Returns, still out">
+        <figcaption>Store &rsaquo; Returns &rsaquo; From staff / department: the microscope still out, with Take back and Mark lost.</figcaption>
+    </figure>
+    <figure class="small">
+        <img src="img/07-take-back.png" alt="Take back form">
+        <figcaption>Take back from Alveera Fatima: the box starts with everything still out; change it for a part return. (Opened only &mdash; not saved.)</figcaption>
+    </figure>
+</section>
+
+<!-- ============ 8 ============ -->
+<section class="chapter" id="s8">
+    <h2><span class="num">8</span>Damaged or lost</h2>
+    <div class="who"><span class="label">Who does it</span><span class="chip">Store keeper</span> enters &middot; <span class="chip">Principal / approver</span> passes above the limit (<span class="tick">Pass or refuse</span>)</div>
+    <div class="steps-box">
+        <div class="card">
+            <h3>Steps</h3>
+            <ol>
+                <li>Open <b>Store &rsaquo; Damaged or lost</b> and press <b>Damaged or lost (kharab)</b>.</li>
+                <li>Pick the date and the store, add the items, how many, and why (broken, expired, lost&hellip;).</li>
+                <li>Add a photo if you can, then <b>Save</b>.</li>
+                <li><b>Small amount</b> (up to the ₹500 limit): it goes off the stock at once &mdash; status <b>Done</b>.</li>
+                <li><b>Above the limit</b>: status <b>Waiting to be passed</b>. Nothing leaves the stock until the approver passes it on <b>Pass or refuse</b>.</li>
+            </ol>
+        </div>
+        <div class="card see">
+            <h3>What you see</h3>
+            <p>DEMO data: <b>WO 0001</b> &mdash; 2 beakers broken, ₹220, below the limit, <b>Done</b>.</p>
+            <p><b>WO 0002</b> &mdash; 6 beakers damaged by water and pests, ₹660, above the limit, <b>Waiting to be passed</b>.</p>
+            <p>The approver gets a bell message (and a phone message when the app is on the phone).</p>
+        </div>
+    </div>
+    <figure class="small">
+        <img src="img/08-write-offs.png" alt="Damaged or lost list">
+        <figcaption>Store &rsaquo; Damaged or lost: WO 0002 waiting, WO 0001 done.</figcaption>
+    </figure>
+    <div class="pair">
+        <figure>
+            <img src="img/08-write-off-form.png" alt="Damaged or lost form">
+            <figcaption>&ldquo;What was damaged or lost&rdquo;. (Opened only &mdash; not saved.)</figcaption>
+        </figure>
+        <figure>
+            <img src="img/08-write-off-review.png" alt="Write-off review by approver">
+            <figcaption>The approver opens WO 0002 from Pass or refuse: the items, why, the value, and Pass / Refuse.</figcaption>
+        </figure>
+    </div>
+</section>
+
+<!-- ============ 9 ============ -->
+<section class="chapter" id="s9">
+    <h2><span class="num">9</span>Stock count</h2>
+    <div class="who"><span class="label">Who does it</span><span class="chip">Store keeper</span> counts &middot; <span class="chip">Principal / approver</span> passes (<span class="tick">Pass or refuse</span>)</div>
+    <div class="steps-box">
+        <div class="card">
+            <h3>Steps</h3>
+            <ol>
+                <li>Open <b>Store &rsaquo; Stock count</b> and press <b>Start a count</b>. Pick the store and the date, then <b>Start counting</b>. Count with the store shut.</li>
+                <li>The sheet lists everything the store should have. Type what is really on the shelf. Where it differs, type <b>why</b>.</li>
+                <li>Your typing is kept when you close the sheet, so you can count over several visits.</li>
+                <li>Press <b>Submit</b>. The count shows <b>Waiting to be passed</b>; nothing changes in the stock yet.</li>
+                <li>The approver opens it on <b>Pass or refuse</b> and presses <b>Pass</b>. The stock is put right to match the count.</li>
+            </ol>
+        </div>
+        <div class="card see">
+            <h3>What you see</h3>
+            <p>DEMO data: the count of <b>10/12</b> is <b>Passed</b>: 2 notebooks short (&ldquo;found torn and thrown away&rdquo;). Passing it made the <b>Count correction</b> entry ADJ 0001.</p>
+            <p>The count of <b>13/12</b> is <b>Waiting to be passed</b>: 1 A4 ream short.</p>
+            <p>The <b>Difference</b> column says how many more or less, in red when less.</p>
+        </div>
+    </div>
+    <figure class="small">
+        <img src="img/09-counts-list.png" alt="Stock count list">
+        <figcaption>Store &rsaquo; Stock count: one count waiting, one passed.</figcaption>
+    </figure>
+    <figure class="small half">
+        <img src="img/09-start-count.png" alt="Start a count">
+        <figcaption>Start a count: pick the store and the date. (Opened only &mdash; not started.)</figcaption>
+    </figure>
+</section>
+<section class="cont">
+    <div class="pair">
+        <figure>
+            <img src="img/09-count-sheet.png" alt="Count waiting to be passed">
+            <figcaption>The 13/12 count: &ldquo;Sent to be passed. Nothing in the stock changes until it is passed.&rdquo;</figcaption>
+        </figure>
+        <figure>
+            <img src="img/09-count-passed.png" alt="Count passed">
+            <figcaption>The 10/12 count, passed: &ldquo;The stock is put right to match the count.&rdquo;</figcaption>
+        </figure>
+    </div>
+    <figure class="small">
+        <img src="img/09-count-review.png" alt="Count review by approver">
+        <figcaption>The approver&rsquo;s view of the 13/12 count: Computer 20, Counted 19, 1 less, and why &mdash; with Pass and Refuse.</figcaption>
+    </figure>
+</section>
+
+<!-- ============ 10 ============ -->
+<section class="chapter" id="s10">
+    <h2><span class="num">10</span>Pass or refuse, the dashboard and the phone</h2>
+    <div class="who"><span class="label">Who does it</span><span class="chip">Principal / approver</span> tick <span class="tick">Pass or refuse</span> (School ERP tab) / <span class="tick">Store approvals</span> (Mobile app tab)</div>
+    <div class="steps-box">
+        <div class="card">
+            <h3>Steps</h3>
+            <ol>
+                <li>Watch the <b>bell</b> at the top. A message comes when an order above the limit, a damaged or lost entry above the limit, or a stock count is waiting for you. With the phone app signed in, the same message comes to the <b>phone</b>.</li>
+                <li>On the <b>Dashboard</b>, the card <b>Store: waiting for you</b> shows <b>Orders to pass</b>, <b>Items asked for</b> and <b>Entries to pass</b>, oldest first.</li>
+                <li>Open <b>Store &rsaquo; Pass or refuse</b>. Press <b>Review</b> on a line.</li>
+                <li>Read it, then press <b>Pass</b>, or <b>Refuse</b> and type why. Orders are passed from <b>Orders to shops</b> (section 3).</li>
+                <li><b>On the phone app:</b> tap <b>Store approvals</b> (or the phone message). It has four lists &mdash; Orders to shops, Asked for, Write-offs and Stock counts. Open one and tap <b>Pass</b> / <b>Give</b> / <b>Approve</b>, or <b>Refuse</b> / <b>Reject</b> with a reason.</li>
+            </ol>
+        </div>
+        <div class="card see">
+            <h3>What you see</h3>
+            <p>DEMO data on <b>Pass or refuse</b>: <b>WO 0002</b> (₹660) and the <b>count of DEMO Main Store</b>.</p>
+            <p>Dashboard: Orders to pass <b>1</b>, Items asked for <b>2</b>, Entries to pass <b>2</b>.</p>
+            <p>The person who made an entry never gets the message for it. The teacher who asked gets a bell message when the store gives or refuses.</p>
+            <p>The DEMO data itself sent no messages, so the bell and the phone show nothing for it.</p>
+        </div>
+    </div>
+    <figure class="small">
+        <img src="img/10-approvals.png" alt="Pass or refuse page">
+        <figcaption>Store &rsaquo; Pass or refuse: the two DEMO entries waiting, each with Review.</figcaption>
+    </figure>
+</section>
+<section class="cont">
+    <figure>
+        <img src="img/10-dashboard-store.png" alt="Dashboard store waiting card">
+        <figcaption>Dashboard &rsaquo; &ldquo;Store: waiting for you&rdquo;: one order to pass, two requests, two entries to pass &mdash; each with who and when.</figcaption>
+    </figure>
+    <div class="note"><b>The phone app&rsquo;s &ldquo;Store approvals&rdquo; screen</b> (not pictured): a list of what is waiting, in four groups &mdash; <b>Orders to shops</b> (Pass / Refuse), <b>Asked for</b> (Give / Refuse), <b>Write-offs</b> (Approve / Reject) and <b>Stock counts</b> (Approve / Reject). Tapping a line shows its items and amount; refusing asks for a reason. Tapping a store message on the phone opens that item straight away. The screen shows only what the person&rsquo;s ticks allow: <b>Store approvals</b> for orders, write-offs and counts; <b>Give items asked for</b> for requests.</div>
+</section>
+
+<!-- ============ 11 ============ -->
+<section class="chapter" id="s11">
+    <h2><span class="num">11</span>Store reports and what reaches Accounts</h2>
+    <div class="who"><span class="label">Who uses it</span><span class="chip">Accountant</span> <span class="chip">Principal</span> <span class="chip">Store keeper</span> tick <span class="tick">Stock</span>; money columns need <span class="tick">Store reports</span> &middot; Day Book needs the Day Book tick in Accounts</div>
+    <div class="steps-box">
+        <div class="card">
+            <h3>Store reports: steps</h3>
+            <ol>
+                <li>Open <b>Store &rsaquo; Store reports</b>.</li>
+                <li>Pick a tab: <b>Stock now</b>, <b>Running low</b>, <b>One item&rsquo;s story</b>, <b>Bought</b>, <b>Given out</b>, <b>Sold to students</b>, <b>What each department used</b>.</li>
+                <li>Pick the dates (or Today / This month / Last month / This year), the store and the category.</li>
+                <li>Click a line to see the entries behind it. <b>Download Excel</b> or <b>Print</b>.</li>
+            </ol>
+            <h3>Accounts: steps</h3>
+            <ol>
+                <li>Open <b>Accounts &rsaquo; Display &rsaquo; Day Book</b>.</li>
+                <li>Check the <b>Company</b> at the top (Alt+F3 to change). The store&rsquo;s vouchers are in the company picked on each store entry (&ldquo;School accounts&rdquo;).</li>
+                <li>Set the dates and choose the ledger <b>Stock</b> to see only store vouchers.</li>
+            </ol>
+        </div>
+        <div class="card see">
+            <h3>What reaches Accounts, in plain words</h3>
+            <p><b>Buying stock adds to Stock.</b> Each Stock in is a <b>Purchase (PU)</b> voucher: Stock goes up; the shop is owed the money (or Cash goes down for a cash bill).</p>
+            <p><b>Using or losing stock moves it out of Stock.</b> Each Stock out, Damaged or lost, and Count correction is a <b>Journal (JV)</b> voucher: Stock goes down, and the cost goes to <i>Stores consumed</i>, <i>Stock damaged or lost</i> or <i>Stock count difference</i>.</p>
+            <p>A return is the other way round: back into Stock.</p>
+            <p>DEMO data: <b>11 vouchers</b> &mdash; 3 PU and 8 JV. The starting stock posts no voucher (it is the opening balance of Stock).</p>
+        </div>
+    </div>
+    <figure class="tall">
+        <img src="img/11-reports-stock.png" alt="Store reports, stock now">
+        <figcaption>Store &rsaquo; Store reports &rsaquo; Stock now, as on 13/12/2026, grouped by category.</figcaption>
+    </figure>
+</section>
+<section class="cont">
+    <figure class="tall">
+        <img src="img/11-day-book.png" alt="Day Book with the DEMO store vouchers">
+        <figcaption>Accounts &rsaquo; Day Book, company SJPS(Barrage), 23/11/2026 to 13/12/2026, ledger Stock: the 11 DEMO vouchers &mdash; PU 0001-0003 (&ldquo;Stock in &hellip;&rdquo;) and JV 0001-0008 (&ldquo;Stock out &hellip;&rdquo;, &ldquo;Damaged or lost &hellip;&rdquo;, &ldquo;Returned &hellip;&rdquo;, &ldquo;Count correction &hellip;&rdquo;).</figcaption>
+    </figure>
+</section>
+
+<!-- ============ 12 ============ -->
+<section class="chapter" id="s12">
+    <h2><span class="num">12</span>Permissions: which tick gives which job</h2>
+    <div class="who"><span class="label">Who does it</span><span class="chip">Admin / Principal</span> on <b>Settings &rsaquo; Permissions</b></div>
+    <div class="steps-box">
+        <div class="card">
+            <h3>Steps</h3>
+            <ol>
+                <li>Open <b>Settings &rsaquo; Permissions</b> (System menu).</li>
+                <li>Pick the <b>Role</b> (for example <i>Store keeper</i>).</li>
+                <li>Under <b>Where</b>, keep <b>School ERP</b> and open the <b>Store</b> group. Tick what the role may do. A change works from their next click.</li>
+                <li>Click <b>Mobile app</b> to see the same ticks as they appear on the phone app. Ticking on one side ticks it on the other.</li>
+            </ol>
+        </div>
+        <div class="card see">
+            <h3>What you see</h3>
+            <p>The Store group has six ticks. The Store keeper role here has <b>Stock</b> and <b>Stock in, Stock out and Store setup</b> (2 of 6).</p>
+            <p>On the Mobile app tab, the store ticks are in <b>Home tiles and the More list</b>.</p>
+        </div>
+    </div>
+    <table class="plain">
+        <tr><th style="width:33%">Tick (School ERP tab)</th><th style="width:16%">Inside name</th><th>What it gives</th><th style="width:20%">Mobile app tab</th></tr>
+        <tr><td>Stock</td><td>inventory.view</td><td>The Stock page, All entries, What to order, and Store reports (counts only, no money).</td><td>&mdash;</td></tr>
+        <tr><td>Stock in, Stock out and Store setup</td><td>inventory.entry</td><td>Orders, Stock in, Stock out, Returns, Damaged or lost, Stock count, Asked for (give / refuse), Store setup.</td><td>Give items asked for</td></tr>
+        <tr><td>Pass or refuse</td><td>inventory.approve</td><td>Pass or refuse page; passing orders, damaged or lost entries and stock counts. Needs Stock as well.</td><td>Store approvals</td></tr>
+        <tr><td>Ask the store for items</td><td>inventory.request</td><td>The Ask for items page.</td><td>&mdash;</td></tr>
+        <tr><td>Store reports (inside Stock)</td><td>inventory.reports</td><td>Money: the stock value and the value columns on Stock and Store reports. Needs Stock as well.</td><td>&mdash;</td></tr>
+        <tr><td>Starting stock and store settings</td><td>inventory.settings</td><td>Starting stock import and the Settings tab (limits, numbering).</td><td>&mdash;</td></tr>
+    </table>
+    <div class="pair">
+        <figure>
+            <img src="img/12-permissions-web.png" alt="Permissions, Store group, School ERP">
+            <figcaption>Settings &rsaquo; Permissions, role Store keeper, School ERP tab, Store group open.</figcaption>
+        </figure>
+        <figure>
+            <img src="img/12-permissions-app.png" alt="Permissions, Mobile app tab">
+            <figcaption>Role Principal, Mobile app tab, Home tiles and the More list: Store approvals and Give items asked for.</figcaption>
+        </figure>
+    </div>
+</section>
+
+<!-- ============ 13 ============ -->
+<section class="chapter" id="s13">
+    <h2><span class="num">13</span>About the DEMO data</h2>
+    <p>The pictures in this guide use <b>DEMO store data</b>: made-up items, shops, orders, requests, counts and vouchers that walk through the whole store process on the real screens. Every name starts with <b>DEMO</b> (DEMO Main Store, DEMO Chalk box, DEMO Sharma Stationers&hellip;), so it is easy to tell apart from real data. The same DEMO data can be put on the live site for training, and taken out again when the school is ready to start for real. Two files do this, in <b>database/updates/</b>: <b>demo-store-data-2026-12-13.sql</b> puts it in, and <b>demo-store-data-remove-2026-12-13.sql</b> takes every DEMO row out again. Always take a backup first. The full steps are in <b>docs/guides/demo-store-data.md</b>.</p>
+    <div class="note">The DEMO data uses a login called <b>DEMO Store keeper</b> when the school has no store keeper yet. Nobody knows its password: set one on the Users page if you want to sign in as the store keeper.</div>
+</section>
+
+</body>
+</html>

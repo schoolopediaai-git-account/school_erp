@@ -33,7 +33,31 @@ trait ReportsTheYear
             'yearWorking' => array_sum(array_column($months, 'working')),
             'yearAbsences' => $year['total']['absent'],
             'yearLowCount' => $rows->filter(fn ($r) => AttendanceStatus::isLow($r['year']['percent']))->count(),
+            'yearAbsentCount' => $rows->filter(fn ($r) => $r['year']['absent'] > 0)->count(),
+            'yearCardLinks' => [
+                // The year's average is made of its rows: lowest first puts
+                // the ones pulling it down on top.
+                'average' => $this->reportLink(['report' => 'year', 'sort' => 'lowest']),
+                // Working days are days: the calendar of the latest month
+                // under way, Sundays and holidays greyed with their reason.
+                'working' => $this->reportLink(['report' => 'month', 'month' => $this->latestMonth($months), 'view' => 'calendar']),
+                'absences' => $this->reportLink(['report' => 'year', 'absent' => 1]),
+                'low' => $this->reportLink(['report' => 'year', 'low' => 1]),
+            ],
         ];
+    }
+
+    /**
+     * The session's latest month that has begun - this month in the current
+     * session, March in a closed one.
+     *
+     * @param  list<array<string, mixed>>  $months
+     */
+    private function latestMonth(array $months): string
+    {
+        $begun = array_values(array_filter($months, fn ($m) => ! $m['future']));
+
+        return $begun !== [] ? end($begun)['key'] : now()->format('Y-m');
     }
 
     /** The year as CSV lines: [file name, heading, lines]. */

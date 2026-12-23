@@ -11,6 +11,7 @@ use App\Support\Context\SchoolContext;
 use App\Support\Fees\Money;
 use App\Support\Lookups\LookupCatalogue;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -33,6 +34,9 @@ use Illuminate\Support\Facades\DB;
  */
 class FeeConcessionService
 {
+    /** The columns the register can be sorted by (orderRegister()). */
+    public const REGISTER_SORTS = ['student', 'concession', 'reason', 'from', 'amount', 'status'];
+
     public function __construct(
         private readonly SchoolContext $context,
         private readonly LookupCatalogue $lookups,
@@ -50,13 +54,13 @@ class FeeConcessionService
         $reasonCode = $data['reason_code'] ?? 'PRINCIPAL';
 
         if (! in_array($reasonCode, $this->lookups->codes('concession_reason'), true)) {
-            throw DomainRefusal::forField('reason_code', "There is no concession reason called \"{$reasonCode}\".");
+            throw DomainRefusal::forField('reason_code', __('There is no concession reason called ":reason".', ['reason' => $reasonCode]));
         }
 
         $amount = round((float) $data['amount'], 2);
 
         if ($amount <= 0) {
-            throw DomainRefusal::forField('amount', 'A concession of nothing is not a concession.');
+            throw DomainRefusal::forField('amount', __('A concession of nothing is not a concession.'));
         }
 
         $attributes = [
@@ -117,7 +121,7 @@ class FeeConcessionService
         $session = $this->context->session();
 
         if ($session === null) {
-            throw new DomainRefusal('Pick an academic session before granting a concession.');
+            throw new DomainRefusal(__('Pick an academic session before granting a concession.'));
         }
 
         $existing = FeeConcessionGrant::where('student_id', $student->id)
@@ -126,10 +130,12 @@ class FeeConcessionService
             ->first();
 
         if ($existing && $existing->status !== FeeConcessionGrant::REVOKED) {
-            throw new DomainRefusal(sprintf(
-                '%s already has the %s concession this session.',
-                $student->fullName(),
-                $concession->name,
+            throw new DomainRefusal(__(
+                ':student already has the :concession concession this session.',
+                [
+                    'student' => $student->fullName(),
+                    'concession' => $concession->name,
+                ],
             ));
         }
 
@@ -182,7 +188,7 @@ class FeeConcessionService
         }
 
         if ($grant->status === FeeConcessionGrant::REVOKED) {
-            throw new DomainRefusal('That concession was revoked. Grant it again rather than approving it.');
+            throw new DomainRefusal(__('That concession was revoked. Grant it again rather than approving it.'));
         }
 
         $grant->update([
@@ -213,10 +219,10 @@ class FeeConcessionService
      * never deleted - so the student's statement shows the concession, the
      * reversal, and why.
      */
-    public function revoke(FeeConcessionGrant $grant, string $reason): FeeConcessionGrant
+    public function revoke(FeeConcessionGrant $grant, string $reason, bool $refresh = true): FeeConcessionGrant
     {
         if (trim($reason) === '') {
-            throw DomainRefusal::forField('reason', 'Say why this concession is being taken away.');
+            throw DomainRefusal::forField('reason', __('Say why this concession is being taken away.'));
         }
 
         $grant->update([
@@ -235,7 +241,11 @@ class FeeConcessionService
             $grant,
         );
 
-        $this->calculator->refresh($grant->student);
+        // The RTE conversion (fees:rte-sync) unwinds the entries itself, in
+        // the grant's own session and without a fine run in between.
+        if ($refresh) {
+            $this->calculator->refresh($grant->student);
+        }
 
         return $grant->refresh();
     }
@@ -252,6 +262,9 @@ class FeeConcessionService
      * footer that changed as you turned the page would be worse than no footer,
      * and a register that loads every grant to add up four numbers stops being
      * openable in the year a school has four thousand of them.
+     *
+     * `sort` (one of REGISTER_SORTS) and `dir` order the rows; without them
+     * the grant made last comes first.
      *
      * @return array{rows: LengthAwarePaginator<int, FeeConcessionGrant>, by_reason: array<string, array{count: int, total: float}>, total: float, pending: int, live: int}
      */
@@ -270,7 +283,7 @@ class FeeConcessionService
 
         $rows = $base()
             ->with(['concession.reason', 'student', 'approvedBy'])
-            ->latest('fee_concession_grants.id')
+            ->tap(fn (Builder $query) => $this->orderRegister($query, $filters['sort'] ?? null, $filters['dir'] ?? 'asc'))
             ->paginate($perPage)
             ->withQueryString();
 
@@ -300,5 +313,46 @@ class FeeConcessionService
             'pending' => $base()->where('fee_concession_grants.status', FeeConcessionGrant::PENDING)->count(),
             'live' => $base()->where('fee_concession_grants.status', FeeConcessionGrant::ACTIVE)->count(),
         ];
+    }
+
+    /**
+     * The register's rows in the order a heading asks for. Everything is read
+     * through subqueries, so the filters are untouched; a blank goes last
+     * either way, and the grant made last breaks every tie.
+     *
+     * @param  Builder<FeeConcessionGrant>  $query
+     */
+    private function orderRegister(Builder $query, ?string $sort, string $dir): void
+    {
+        $dir = $dir === 'desc' ? 'desc' : 'asc';
+
+        $blankLast = fn ($sub): Builder => $query
+            ->orderByRaw('('.$sub->toSql().') IS NULL', $sub->getBindings())
+            ->orderBy($sub, $dir);
+
+        $rule = fn (string $column) => FeeConcession::query()
+            ->selectRaw($column)
+            ->whereColumn('fee_concessions.id', 'fee_concession_grants.fee_concession_id')
+            ->limit(1);
+
+        $student = fn (string $column) => Student::withTrashed()
+            ->select($column)
+            ->whereColumn('students.id', 'fee_concession_grants.student_id')
+            ->limit(1);
+
+        match (in_array($sort, self::REGISTER_SORTS, true) ? $sort : null) {
+            'student' => $blankLast($student('first_name'))->orderBy($student('last_name'), $dir),
+            'concession' => $blankLast($rule('name')),
+            // In the order the school keeps its reasons, not A to Z.
+            'reason' => $blankLast($rule('(select sort_order from lookups where lookups.id = fee_concessions.reason_id)')),
+            'from' => $query->orderBy('fee_concession_grants.valid_from', $dir),
+            // Money as a number.
+            'amount' => $blankLast($rule('amount')),
+            // Waiting first: the grants somebody still has to act on.
+            'status' => $query->orderByRaw("FIELD(fee_concession_grants.status, 'PENDING', 'ACTIVE', 'REVOKED') {$dir}"),
+            default => null,
+        };
+
+        $query->orderByDesc('fee_concession_grants.id');
     }
 }

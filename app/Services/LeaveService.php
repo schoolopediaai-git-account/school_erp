@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Exceptions\DomainRefusal;
+use App\Models\Holiday;
 use App\Models\LeaveBalance;
 use App\Models\LeaveRequest;
 use App\Models\LeaveType;
@@ -10,13 +11,21 @@ use App\Models\Staff;
 use App\Models\User;
 use App\Notifications\LeaveApplied;
 use App\Notifications\LeaveDecided;
+use App\Support\Access\Abilities;
 use App\Support\Attendance\AttendanceStatus;
 use App\Support\Context\SchoolContext;
+use App\Support\Files\Attachment;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\URL;
+use Laravel\Sanctum\PersonalAccessToken;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Staff leave: the kinds the school gives, what each person has left, and
@@ -25,7 +34,7 @@ use Illuminate\Support\Facades\Notification;
  * The one writer (G-3), and the only place these rules live:
  *
  *   - leave counts the days the school was open. A Sunday or a declared
- *     holiday inside a leave is not leave;
+ *     staff holiday (applies to staff or both) inside a leave is not leave;
  *   - two leaves cannot cover the same day for one person, whether the
  *     other is waiting or already approved;
  *   - a kind of leave with a yearly limit cannot be overdrawn - the check
@@ -42,15 +51,19 @@ use Illuminate\Support\Facades\Notification;
 class LeaveService
 {
     /**
-     * Roles that may approve leave. A role list rather than a Gate because
-     * the abilities (ADR-004) are not wired yet; when they are, this becomes
-     * `Gate::allows('leave.approve')` and nothing else changes.
+     * Who decides leave, and so who hears of a new one: super admin and
+     * whoever holds this tick (owner, 2026-12-11 - it was four roles by name,
+     * so a coordinator given it was never told).
      */
-    private const APPROVER_ROLES = ['super_admin', 'admin', 'principal', 'vice_principal'];
+    public const APPROVE = 'leave.approve';
+
+    /** Attaching a photo or a PDF to an application (owner, 2026-11-12). */
+    public const ATTACH = 'leave.attach';
 
     public function __construct(
         private readonly SchoolContext $context,
         private readonly AttendanceService $attendance,
+        private readonly Attachment $files,
     ) {}
 
     // -------------------------------------------------------------- types
@@ -217,7 +230,7 @@ class LeaveService
         $days = 0.0;
 
         for ($day = $from; $day->lte($to); $day = $day->addDay()) {
-            if ($this->attendance->closedReason($day) === null) {
+            if ($this->attendance->closedReason($day, Holiday::APPLIES_STAFF) === null) {
                 $days++;
             }
         }
@@ -231,7 +244,7 @@ class LeaveService
         $days = [];
 
         for ($day = CarbonImmutable::parse($request->from_date); $day->lte($request->to_date); $day = $day->addDay()) {
-            if ($this->attendance->closedReason($day) === null) {
+            if ($this->attendance->closedReason($day, Holiday::APPLIES_STAFF) === null) {
                 $days[] = $day;
             }
         }
@@ -242,10 +255,18 @@ class LeaveService
     /**
      * Apply for leave.
      *
+     * One photo or PDF may go with it - only from somebody with `leave.attach`
+     * (whoever is applying: the person, or the office for them). Without it
+     * a file is refused outright, never quietly dropped.
+     *
      * @param  array{staff_id: int, leave_type_id: int, from_date: string, to_date: string, half_day?: ?string, reason?: ?string}  $data
      */
-    public function apply(array $data, ?int $userId = null): LeaveRequest
+    public function apply(array $data, ?int $userId = null, ?UploadedFile $attachment = null): LeaveRequest
     {
+        if ($attachment && ! $this->mayAttach($userId ? User::find($userId) : null)) {
+            throw new AuthorizationException(__('You are not allowed to attach a document to a leave. Send it without the file, or ask the school.'));
+        }
+
         $staff = Staff::findOrFail($data['staff_id']);
         $type = LeaveType::findOrFail($data['leave_type_id']);
         $from = CarbonImmutable::parse($data['from_date'])->startOfDay();
@@ -287,21 +308,92 @@ class LeaveService
         $this->assertFree($staff, $from, $to);
         $this->assertWithinBalance($staff, $type, $days);
 
-        $request = LeaveRequest::create([
-            'staff_id' => $staff->id,
-            'leave_type_id' => $type->id,
-            'from_date' => $from->toDateString(),
-            'to_date' => $to->toDateString(),
-            'half_day' => $half,
-            'days' => $days,
-            'reason' => trim((string) ($data['reason'] ?? '')) ?: null,
-            'status' => LeaveRequest::PENDING,
-            'applied_by' => $userId,
-        ]);
+        // Stored last, once every rule has passed, so a refused application leaves no file behind.
+        $stored = $attachment ? $this->files->storeWithTypeLimits(
+            $attachment,
+            'leave-files/'.$this->context->schoolId(),
+            LeaveRequest::ATTACHMENT_MIMES,
+            __('Attach a photo or a PDF.'),
+        ) : [];
+
+        try {
+            $request = LeaveRequest::create([
+                'staff_id' => $staff->id,
+                'leave_type_id' => $type->id,
+                'from_date' => $from->toDateString(),
+                'to_date' => $to->toDateString(),
+                'half_day' => $half,
+                'days' => $days,
+                'reason' => trim((string) ($data['reason'] ?? '')) ?: null,
+                'status' => LeaveRequest::PENDING,
+                'applied_by' => $userId,
+            ] + $stored);
+        } catch (\Throwable $e) {
+            $this->files->forget($stored['attachment_disk'] ?? null, $stored['attachment_path'] ?? null);
+
+            throw $e;
+        }
 
         Notification::send($this->approvers($userId), new LeaveApplied($request));
 
         return $request;
+    }
+
+    // -------------------------------------------------------------- the file
+
+    /** Whether this person may send a file with an application. */
+    public function mayAttach(?User $user): bool
+    {
+        return Abilities::allows($user, self::ATTACH);
+    }
+
+    /**
+     * What a client needs before offering the file box: whether this person
+     * may attach, and the limit per kind (Attachment::limits).
+     *
+     * @return array{can_attach: bool, limits: list<array{kind: string, label: string, types: list<string>, max_kb: int, max_label: string}>}
+     */
+    public function attachmentRules(?User $user): array
+    {
+        return [
+            'can_attach' => $this->mayAttach($user),
+            'limits' => Attachment::limits(LeaveRequest::ATTACHMENT_MIMES),
+        ];
+    }
+
+    /**
+     * Whether this person may open an application's file: their own
+     * application, or anybody's with `leave.manage` or `leave.approve`.
+     */
+    public function mayViewAttachment(?User $user, LeaveRequest $request): bool
+    {
+        return $user !== null && (
+            $this->actsFor($user, $request) || Abilities::allows($user, self::APPROVE)
+        );
+    }
+
+    /**
+     * A short-lived signed address for the file, as a leave note's - handed
+     * only to somebody who may open it; null for anybody else, or no file.
+     */
+    public function attachmentUrl(LeaveRequest $request, ?User $user, int $minutes = 30): ?string
+    {
+        if (! $request->hasAttachment() || ! $this->mayViewAttachment($user, $request)) {
+            return null;
+        }
+
+        return URL::temporarySignedRoute('leave.attachment', now()->addMinutes($minutes), ['leaveRequest' => $request->id]);
+    }
+
+    public function download(LeaveRequest $request): StreamedResponse
+    {
+        return $this->files->download(
+            $request->attachment_disk,
+            $request->attachment_path,
+            $request->attachment_name,
+            $request->attachment_mime,
+            'leave-document',
+        );
     }
 
     /**
@@ -317,9 +409,12 @@ class LeaveService
     public function approvers(?int $except = null): Collection
     {
         return User::query()
-            ->whereHas('role', fn ($q) => $q->whereIn('code', self::APPROVER_ROLES))
+            ->whereHas('role', fn ($q) => $q->whereIn('scope', ['system', 'staff']))
             ->when($except, fn ($q) => $q->whereKeyNot($except))
-            ->get();
+            ->with('role')
+            ->get()
+            ->filter(fn (User $user) => $user->role->isSuperAdmin() || Abilities::allows($user, self::APPROVE))
+            ->values();
     }
 
     /** Tell the person who asked what became of it, if they have a login. */
@@ -376,13 +471,73 @@ class LeaveService
         return $request->fresh();
     }
 
+    /** Whether an application can still be taken back: not refused, not already taken back. */
+    public function cancellable(LeaveRequest $request): bool
+    {
+        return ! in_array($request->status, [LeaveRequest::REJECTED, LeaveRequest::CANCELLED], true);
+    }
+
+    /**
+     * Whether this person acts for the applicant: it is their own, or they
+     * have `leave.manage` and act for the whole school.
+     */
+    public function actsFor(?User $user, LeaveRequest $request): bool
+    {
+        if (! $user) {
+            return false;
+        }
+
+        return Abilities::allows($user, 'leave.manage')
+            || ($user->staff !== null && (int) $user->staff->id === (int) $request->staff_id);
+    }
+
+    /**
+     * Whether this person may approve or refuse this application now - what
+     * `can_decide` says: it is still waiting and they hold `leave.approve`
+     * (over the app, their token must carry it too, as the route asks).
+     * Deciding one's own application is not barred, as on the Leave page.
+     */
+    public function mayDecide(?User $user, LeaveRequest $request): bool
+    {
+        if (! $user || ! $request->isPending() || ! Abilities::allows($user, self::APPROVE)) {
+            return false;
+        }
+
+        $token = $user->currentAccessToken();
+
+        return ! $token instanceof PersonalAccessToken || $user->tokenCan(self::APPROVE);
+    }
+
+    /** Whether this person may take this application back - what `can_cancel` says. */
+    public function mayCancel(?User $user, LeaveRequest $request): bool
+    {
+        return $this->cancellable($request) && $this->actsFor($user, $request);
+    }
+
+    /**
+     * The parts of a day one may ask for, with their words: the whole day
+     * (no `half_day` sent), or one half of it (LeaveRequest::HALVES).
+     *
+     * @return list<array{code: ?string, label: string}>
+     */
+    public function halfDayOptions(): array
+    {
+        return [
+            ['code' => null, 'label' => __('Full day')],
+            ...array_map(fn (string $half) => [
+                'code' => $half,
+                'label' => $half === 'FIRST' ? __('First half') : __('Second half'),
+            ], LeaveRequest::HALVES),
+        ];
+    }
+
     /**
      * Take an application back. A leave that has already started keeps the
      * days it has run - the register for those days stays as it is.
      */
     public function cancel(LeaveRequest $request, ?int $userId = null): LeaveRequest
     {
-        if (in_array($request->status, [LeaveRequest::REJECTED, LeaveRequest::CANCELLED], true)) {
+        if (! $this->cancellable($request)) {
             throw new DomainRefusal(__('This application is already closed.'));
         }
 
@@ -478,16 +633,24 @@ class LeaveService
     /**
      * Applications, newest first, for the queue.
      *
-     * @param  string  $status  one of the statuses, or "ALL"
+     * Besides a status, $status takes AWAY_TODAY and THIS_MONTH - the slices
+     * the screen's figures count, read with the same conditions as summary()
+     * and onLeaveOn(), so a figure and the list it opens always agree.
+     *
+     * @param  string  $status  one of the statuses, "ALL", "AWAY_TODAY" or "THIS_MONTH"
      * @return Collection<int, LeaveRequest>
      */
     public function requests(string $status = LeaveRequest::PENDING, ?int $staffId = null): Collection
     {
+        $today = CarbonImmutable::today();
+
         return LeaveRequest::query()
             ->where('academic_session_id', $this->context->sessionId())
-            ->when($status !== 'ALL', fn ($q) => $q->where('status', $status))
+            ->when($status === 'AWAY_TODAY', fn ($q) => $q->approved()->covering($today->toDateString()))
+            ->when($status === 'THIS_MONTH', fn ($q) => $this->approvedThisMonth($q, $today))
+            ->when(! in_array($status, ['ALL', 'AWAY_TODAY', 'THIS_MONTH'], true), fn ($q) => $q->where('status', $status))
             ->when($staffId, fn ($q) => $q->where('staff_id', $staffId))
-            ->with(['staff', 'leaveType', 'decidedBy'])
+            ->with(['staff.photo', 'leaveType', 'decidedBy'])
             ->orderByRaw("field(status, 'PENDING', 'APPROVED', 'REJECTED', 'CANCELLED')")
             ->orderByDesc('from_date')
             ->get();
@@ -503,18 +666,27 @@ class LeaveService
             'waiting' => LeaveRequest::query()->where('academic_session_id', $sessionId)->pending()->count(),
             'waiting_days' => (float) LeaveRequest::query()->where('academic_session_id', $sessionId)->pending()->sum('days'),
             'away_today' => count($this->onLeaveOn($today)),
-            'this_month' => (float) LeaveRequest::query()
-                ->where('academic_session_id', $sessionId)
-                ->approved()
-                ->whereBetween('from_date', [$today->startOfMonth()->toDateString(), $today->endOfMonth()->toDateString()])
+            'this_month' => (float) $this->approvedThisMonth(LeaveRequest::query()->where('academic_session_id', $sessionId), $today)
                 ->sum('days'),
         ];
+    }
+
+    /**
+     * Approved, and starting in this calendar month.
+     *
+     * @param  Builder<LeaveRequest>  $query
+     * @return Builder<LeaveRequest>
+     */
+    private function approvedThisMonth(Builder $query, CarbonImmutable $today): Builder
+    {
+        return $query->approved()
+            ->whereBetween('from_date', [$today->startOfMonth()->toDateString(), $today->endOfMonth()->toDateString()]);
     }
 
     /** Days the school is shut, for the date picker to paint. */
     public function pickerHolidays(): array
     {
-        return $this->attendance->pickerHolidays();
+        return $this->attendance->pickerHolidays(Holiday::APPLIES_STAFF);
     }
 
     /** Everybody who can take leave, in name order. */

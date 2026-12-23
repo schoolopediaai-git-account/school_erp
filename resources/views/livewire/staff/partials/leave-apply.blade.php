@@ -1,7 +1,7 @@
 {{-- Applying on somebody's behalf: the office does this from a paper slip, so
      the fields run in the order the slip is filled in. --}}
 {{-- A form panel: amber, with its title inside like every card on the page. --}}
-<x-card :lift="false" :title="__('Apply for leave')" tone="raised" accent="amber" aria-label="{{ __('Apply for leave') }}">
+<x-card :lift="false" :title="__('Apply for leave')" tone="raised" accent="amber" aria-label="{{ __('Apply for leave') }}" data-guide="leave-apply-form">
     <div class="flex flex-col gap-5">
         <p class="-mt-2 text-sm text-ink-muted">{{ __('Sundays and holidays inside the dates are not counted.') }}</p>
 
@@ -68,8 +68,41 @@
             :helper="__('What the application says. Kept with the record.')"
         />
 
+        {{-- One optional photo or PDF - a doctor's note. Only for somebody
+             with "Attach a document to their own leave"; the app-wide size
+             guard stops a too-big file in the browser, and LeaveService
+             checks the kind and size again on Send. --}}
+        @if ($canAttach)
+            <div class="flex min-w-0 flex-col gap-2 sm:max-w-xl" wire:key="leave-file">
+                <span class="t-overline text-ink-muted">{{ __('Document (optional)') }}</span>
+
+                <input
+                    type="file"
+                    wire:model="attachment"
+                    accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf"
+                    aria-label="{{ __('Leave document') }}"
+                    aria-describedby="leave-attachment-helper"
+                    class="max-w-full text-body file:mr-3 file:border file:border-line-strong file:bg-transparent file:px-3 file:py-1.5 file:font-mono file:text-sm file:tracking-[0.04em] file:text-ink file:uppercase"
+                    dusk="leave-attachment"
+                />
+                <p id="leave-attachment-helper" class="font-mono text-sm tracking-[0.06em] text-ink-muted">
+                    {{ __('A photo or a PDF, like a doctor’s note.') }}
+                    {{ collect($attachmentLimits)->map(fn ($l) => __(':kind up to :max', ['kind' => $l['label'], 'max' => $l['max_label']]))->join(', ') }}.
+                </p>
+                <p class="font-mono text-sm tracking-[0.06em] text-ink-muted" wire:loading wire:target="attachment">{{ __('Reading file…') }}</p>
+                @error('attachment')
+                    <p class="font-mono text-sm tracking-[0.06em] text-error" role="alert">{{ $message }}</p>
+                @enderror
+
+                @if ($attachment && ! $errors->has('attachment'))
+                    <x-form.pending-file :file="$attachment" />
+                    <button type="button" wire:click="removeAttachment" class="t-label self-start text-sm text-error hover:underline">{{ __('Remove file') }}</button>
+                @endif
+            </div>
+        @endif
+
         <div class="flex flex-wrap gap-3">
-            <x-button wire:click="apply" wire:loading.attr="disabled">{{ __('Send for approval') }}</x-button>
+            <x-button wire:click="apply" wire:loading.attr="disabled" wire:target="apply,attachment">{{ __('Send for approval') }}</x-button>
             <x-button variant="ghost" wire:click="closeApply">{{ __('Cancel') }}</x-button>
         </div>
     </div>

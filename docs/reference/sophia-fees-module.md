@@ -138,6 +138,34 @@ Submit → `POST /fees-assign-store`. There is no per-student amount here; every
 ticked student gets the master amount. Overriding comes later, one student at a
 time, on the collect screen.
 
+**Re-read on live, 2026-11-01 (read only: login, GETs and the page's own
+search; nothing saved).** Group 44 is `CLASS (I-V) FEE`, four quarters of
+₹11,374 each.
+
+* The list is **every student of the class** (section, category and house narrow
+  it), and **the tick shows who has the group now**:
+  * Class I under group 44 listed 123 students, all 123 ticked;
+  * Class II listed 122, all ticked;
+  * Nursery under the KG group listed 76, all ticked;
+  * Class I under `ADMISSION FEE` listed 123, but only 3 were ticked, the new
+    admissions.
+* The header **All** box ticks and unticks the whole list.
+* The real save is the button `#btn-assign-fees-group` (public/backEnd/js/custom.js).
+  It sends an AJAX `GET /btn-assign-fees-group` with:
+  * `checked_ids[]`, the ticked students;
+  * `students[]`, every student on the list;
+  * `fees_group_id`.
+
+  So the save makes the list match the ticks: a ticked student without the
+  group gets it, and an unticked student who had it loses it. One button does
+  both assign and unassign. A hidden `assigned_status = 1` lets it save with
+  nothing ticked, so a whole class can be unassigned. Toast: "Operation
+  successful".
+* The fee types and amounts of the group sit above the list as a read-only
+  table, so the clerk sees what is being assigned.
+* Not checked (it would need a write): what happens to an unticked student who
+  has already paid.
+
 ---
 
 ## 4. Collect Fees — the heart of the module

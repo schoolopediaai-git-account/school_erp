@@ -162,6 +162,23 @@ it('shows the log, filtered by person and by area', function () {
         ->assertDontSee('Meera');
 });
 
+it('shows only the rows written in the session picked in the top bar', function () {
+    SchoolClass::create(['school_id' => $this->school->id, 'code' => 'V', 'name' => 'Class V', 'sequence' => 50]);
+
+    $old = AcademicSession::create([
+        'school_id' => $this->school->id, 'name' => '2025-26',
+        'starts_on' => '2025-04-01', 'ends_on' => '2026-03-31', 'is_current' => false,
+    ]);
+    $this->admin->forceFill(['academic_session_id' => $old->id])->save();
+    app(SchoolContext::class)->forget();
+
+    SchoolClass::create(['school_id' => $this->school->id, 'code' => 'IX', 'name' => 'Class IX', 'sequence' => 90]);
+
+    Livewire::test(ActivityLogScreen::class)
+        ->assertSee('Class IX')
+        ->assertDontSee('Class V');
+});
+
 it('opens one row to show field-by-field what changed', function () {
     $class = SchoolClass::create(['school_id' => $this->school->id, 'code' => 'V', 'name' => 'Class V', 'sequence' => 50]);
     $class->update(['name' => 'Class Five']);

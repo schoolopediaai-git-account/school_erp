@@ -1,3 +1,6 @@
+import { appConfirm, guardNavigation } from './app-confirm';
+import { readTyped, tidyTyped, typedMessage } from './typed-box';
+
 // Marks entry: a spreadsheet-like list that saves each changed row by itself.
 //
 // The boxes live here, in the browser (ADR-007). A change marks its row as
@@ -16,6 +19,12 @@
 // case) or AB for absent - A may be a grade, so it is not absent here. For
 // marks shown as a grade, `bands` turns the total into the grade beside it.
 //
+// A part brought in from earlier tests, with its tests typed here: `tests` are
+// the keys of those test boxes in `cols` ("<part id>-<test exam id>"). They are
+// saved into the tests, never added to the total; the part's worked-out value
+// comes back in `carried`, and `needs` (those part ids) must have one before a
+// row is done. `shown` holds a test's total where it has no single box.
+//
 //   x-data="marksGrid({ values: {12: {5: '32'}}, carried: {12: {7: 8.5}}, cols: [5], max: {5: 80}, pass: 33, order: [12],
 //                       students: [{id: 12, roll: '1', name: 'Aarav Sharma', missed: false, find: 'aarav sharma 1 2026/001'}], readOnly: false, messages: {...},
 //                       graded: false, bands: [{grade: 'A1', min: 91, remark: 'Outstanding', fail: false}], outOf: 100 })"
@@ -24,7 +33,7 @@ const SAVE_DELAY = 900;
 const RETRY_DELAY = 4000;
 const ABSENT = 'AB';
 
-export default function marksGrid({ values, carried, cols, max, pass, order, readOnly, messages, graded = false, bands = [], outOf = 0, missed = [], sat = [], students = [] }) {
+export default function marksGrid({ values, carried, cols, max, pass, order, readOnly, messages, graded = false, bands = [], outOf = 0, missed = [], sat = [], students = [], tests = [], needs = [], shown = {} }) {
     return {
         values,
         // What each row shows besides its marks - id, roll, name, missed, find -
@@ -38,6 +47,9 @@ export default function marksGrid({ values, carried, cols, max, pass, order, rea
         outOf,
         carried,
         cols,
+        tests,
+        needs,
+        shown,
         max,
         pass,
         order,
@@ -64,11 +76,10 @@ export default function marksGrid({ values, carried, cols, max, pass, order, rea
                     event.returnValue = '';
                 }
             };
-            this.onNavigate = (event) => {
-                if ((this.isDirty || this.saving) && !window.confirm(this.$root.dataset.leaveWarning)) {
-                    event.preventDefault();
-                }
-            };
+            // A wire:navigate away asks in the app's dialog (app-confirm.js);
+            // tab close / reload keeps the browser's beforeunload prompt above.
+            const warning = this.$root.dataset.leaveWarning;
+            this.onNavigate = guardNavigation(() => this.isDirty || this.saving, () => warning);
 
             window.addEventListener('beforeunload', this.onUnload);
             document.addEventListener('livewire:navigate', this.onNavigate);
@@ -94,6 +105,19 @@ export default function marksGrid({ values, carried, cols, max, pass, order, rea
             }
 
             return /^a[a-z]*$/i.test(v) ? ABSENT : v;
+        },
+
+        // A Grade subject's box, read as the server reads it (typed-box.js).
+        readTyped(value, opts) {
+            return readTyped(value, opts);
+        },
+
+        tidyTyped(value) {
+            return tidyTyped(value, this.bands);
+        },
+
+        typedMessage(read, max = null) {
+            return typedMessage(read, this.messages.typed || {}, max);
         },
 
         bandOf(grade) {
@@ -142,16 +166,29 @@ export default function marksGrid({ values, carried, cols, max, pass, order, rea
 
         // ---- what a row adds up to --------------------------------------------
 
+        // The boxes that are this exam's own marks - not the tests typed here.
+        get markCols() {
+            return this.tests.length ? this.cols.filter((cid) => !this.tests.includes(cid)) : this.cols;
+        },
+
         complete(sid) {
-            return this.cols.every((cid) => this.values[sid][cid] !== '' && !this.errors[sid]?.[cid]);
+            return this.markCols.every((cid) => this.values[sid][cid] !== '' && !this.errors[sid]?.[cid])
+                && this.tests.every((cid) => !this.errors[sid]?.[cid])
+                && this.needs.every((pid) => this.carried[sid]?.[pid] !== null && this.carried[sid]?.[pid] !== undefined);
         },
 
         isAbsent(sid) {
-            return this.cols.length > 0 && this.cols.every((cid) => this.values[sid][cid] === ABSENT);
+            const own = this.markCols;
+            return own.length > 0 && own.every((cid) => this.values[sid][cid] === ABSENT);
+        },
+
+        shownText(sid, key) {
+            const v = this.shown[sid]?.[key];
+            return v === undefined || v === '' ? '—' : v;
         },
 
         total(sid) {
-            let sum = this.cols.reduce((t, cid) => t + this.numberOf(this.values[sid][cid]), 0);
+            let sum = this.markCols.reduce((t, cid) => t + this.numberOf(this.values[sid][cid]), 0);
             Object.values(this.carried[sid] || {}).forEach((v) => {
                 sum += v === null ? 0 : Number(v);
             });
@@ -159,7 +196,7 @@ export default function marksGrid({ values, carried, cols, max, pass, order, rea
         },
 
         totalText(sid) {
-            const typed = this.cols.some((cid) => this.values[sid][cid] !== '');
+            const typed = this.markCols.some((cid) => this.values[sid][cid] !== '');
             const brought = Object.values(this.carried[sid] || {}).some((v) => v !== null);
             return typed || brought ? String(this.total(sid)) : '—';
         },
@@ -427,10 +464,13 @@ export default function marksGrid({ values, carried, cols, max, pass, order, rea
                         // Typed again while it was on its way: keep it changed.
                         if (JSON.stringify(this.payloadFor(sid)) === sent[sid]) delete this.dirty[sid];
                         this.carried[sid] = row.carried || {};
+                        if (typeof this.afterSaved === 'function') this.afterSaved(sid, row);
                     });
 
                     Object.entries(result.errors || {}).forEach(([sid, cells]) => {
-                        this.errors[sid] = { ...(this.errors[sid] || {}), ...cells };
+                        // A key the server names that is not a box here (`value`) goes on its box.
+                        const mapped = typeof this.mapErrors === 'function' ? this.mapErrors(cells) : cells;
+                        this.errors[sid] = { ...(this.errors[sid] || {}), ...mapped };
                     });
 
                     this.savedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -459,7 +499,7 @@ export default function marksGrid({ values, carried, cols, max, pass, order, rea
         // Back, or on to the next list - after whatever is typed is stored.
         async leave(action) {
             if (this.isDirty) await this.save();
-            if (this.isDirty && !window.confirm(this.$root.dataset.leaveWarning)) return;
+            if (this.isDirty && !(await appConfirm({ message: this.$root.dataset.leaveWarning, leave: true }))) return;
             action();
         },
     };

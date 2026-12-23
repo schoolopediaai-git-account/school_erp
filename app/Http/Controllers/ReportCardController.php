@@ -7,6 +7,7 @@ use App\Models\Result;
 use App\Models\ResultSetup;
 use App\Services\ReportCardTemplateService;
 use App\Services\ResultService;
+use App\Support\Access\TeachingScope;
 use App\Support\Printing\Letterhead;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
@@ -26,6 +27,9 @@ class ReportCardController extends Controller
 {
     public function show(Result $result, ResultService $results): Response
     {
+        // A teacher of the class, or the student's own parent.
+        abort_unless(app(TeachingScope::class)->allowsRecord(auth()->user(), (int) $result->student_id, (int) $result->school_class_id, $result->section_id, $result->setup?->academic_session_id), 403);
+
         $card = $results->reportCard($result);
 
         return $this->pdf([$card], Str::slug($card['setup']->name.' '.$card['student']->fullName()).'.pdf');
@@ -35,6 +39,7 @@ class ReportCardController extends Controller
     {
         $classId = $request->integer('class');
         abort_unless($classId > 0, 404);
+        $this->authorizeClass($classId, $request->integer('section') ?: null, $setup->academic_session_id);
 
         $cards = $results->reportCards($setup, $classId, $request->integer('section') ?: null);
         abort_if($cards === [], 404);
@@ -52,6 +57,7 @@ class ReportCardController extends Controller
     {
         $classId = $request->integer('class');
         abort_unless($classId > 0, 404);
+        $this->authorizeClass($classId, $request->integer('section') ?: null, $setup->academic_session_id);
 
         $sheet = $results->tabulation($setup, $classId, $request->integer('section') ?: null);
         abort_if($sheet['rows'] === [], 404);
@@ -67,11 +73,21 @@ class ReportCardController extends Controller
     {
         $classId = $request->integer('class');
         abort_unless($classId > 0, 404);
+        $this->authorizeClass($classId, $request->integer('section') ?: null);
 
         $sheet = $results->consolidated($classId, $request->integer('section') ?: null);
         abort_if($sheet['setups'] === [], 404);
 
         return $this->sheet('pdf.consolidated', $sheet, 'consolidated '.$this->label($sheet));
+    }
+
+    /**
+     * A teacher prints only their own class-sections; a whole class only if
+     * they teach all of it (TeachingScope).
+     */
+    private function authorizeClass(int $classId, ?int $sectionId, ?int $sessionId = null): void
+    {
+        abort_unless(app(TeachingScope::class)->allowsSection(auth()->user(), $classId, $sectionId, $sessionId), 403);
     }
 
     /**
@@ -104,7 +120,7 @@ class ReportCardController extends Controller
         return Pdf::loadView($view, [
             'sheet' => $sheet,
             'letterhead' => Letterhead::for($sheet['school'] ?? null),
-        ])->setPaper('a4', 'landscape')->stream(Str::slug($name).'.pdf');
+        ])->setPaper('a4', 'landscape')->printView(Str::slug($name).'.pdf');
     }
 
     /** @param array<string, mixed> $sheet */
@@ -117,6 +133,6 @@ class ReportCardController extends Controller
     private function pdf(array $cards, string $filename): Response
     {
         // In the result's own design (M12-06).
-        return app(ReportCardTemplateService::class)->pdf($cards)->stream($filename);
+        return app(ReportCardTemplateService::class)->pdf($cards)->printView($filename);
     }
 }

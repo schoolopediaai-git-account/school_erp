@@ -383,3 +383,175 @@ it('still shows a notice the reader was told about after it has come down', func
         ->assertSee('Old news')
         ->assertSee('no longer on the board');
 });
+
+// ------------------------------------------------------ figures as links
+
+it('narrows the list in place from each figure, and a second click shows all again', function () {
+    $board = Livewire::actingAs($this->principal)->test(NoticeBoard::class);
+
+    // Each tile keeps its address as the no-script fallback and filters in place.
+    foreach (['LIVE', 'UPCOMING', 'DRAFT', 'EXPIRING'] as $show) {
+        $board->assertSeeHtml('href="'.e(route('communication.notices', ['show' => $show])).'" wire:click.prevent="$set(&#039;status&#039;, &#039;'.$show.'&#039;)"');
+    }
+
+    // Picked: the tile is marked, and clicking it again goes back to everything.
+    $board->set('status', 'LIVE')
+        ->assertSeeHtml('wire:click.prevent="$set(&#039;status&#039;, &#039;ALL&#039;)"')
+        ->assertSeeHtml('aria-current="true"');
+});
+
+it('narrows the board to exactly what each figure counts', function () {
+    post(['title' => 'Uniform from Monday']);
+    post(['title' => 'Fee window closes', 'expires_on' => '2026-09-12']);
+    // Put up for later: published, but not on the board yet.
+    post(['title' => 'Sports day', 'kind' => 'EVENT', 'event_on' => '2026-09-20', 'publish_on' => '2026-09-15']);
+    // Published once, and past its end date: not on the board any more.
+    post(['title' => 'Old circular', 'publish_on' => '2026-09-01', 'expires_on' => '2026-09-05']);
+    $this->notices->save(['title' => 'Still being written']);
+
+    expect($this->notices->summary())->toMatchArray(['live' => 2, 'upcoming' => 1, 'drafts' => 1, 'expiring' => 1]);
+
+    $board = fn (string $show) => $this->notices->board($show)->pluck('title')->sort()->values()->all();
+
+    expect($board('LIVE'))->toBe(['Fee window closes', 'Uniform from Monday'])
+        ->and($board('UPCOMING'))->toBe(['Sports day'])
+        ->and($board('DRAFT'))->toBe(['Still being written'])
+        ->and($board('EXPIRING'))->toBe(['Fee window closes'])
+        ->and($board('PUBLISHED'))->toHaveCount(4)
+        ->and($board('ALL'))->toHaveCount(5);
+
+    // And the screen reads the same slice from its address.
+    Livewire::actingAs($this->principal)->withQueryParams(['show' => 'EXPIRING'])->test(NoticeBoard::class)
+        ->assertSet('status', 'EXPIRING')
+        ->assertSee('Fee window closes')
+        ->assertDontSee('Uniform from Monday')
+        ->assertDontSee('Old circular');
+
+    // A slice with nothing in it is not an empty board.
+    Livewire::actingAs($this->principal)->withQueryParams(['show' => 'UPCOMING', 'kind' => 'NOTICE'])->test(NoticeBoard::class)
+        ->assertSee('No notice matches what is chosen under Showing, Kind and the dates.')
+        ->assertDontSee('Write the first notice.');
+});
+
+it('opens a new notice at its own address with the form filled in, as the button does', function () {
+    // ?notice=0 - a reload, or a link somebody shared. "Show from" was blank.
+    Livewire::actingAs($this->principal)
+        ->withQueryParams(['notice' => 0])
+        ->test(NoticeBoard::class)
+        ->assertSet('editingId', 0)
+        ->assertSet('form.publish_on', now()->toDateString())
+        ->assertSet('form.audience', 'ALL');
+});
+
+it('shows the board ten notices a page, with Rows a page as on every list', function () {
+    foreach (range(1, 11) as $n) {
+        post(['title' => 'Notice number '.str_pad((string) $n, 2, '0', STR_PAD_LEFT)]);
+    }
+
+    $page = Livewire::actingAs($this->principal)->test(NoticeBoard::class)
+        ->assertSee('11 notices')
+        ->assertSee('Rows a page');
+
+    expect($page->viewData('notices')->count())->toBe(10);
+
+    $page->call('nextPage');
+    expect($page->viewData('notices')->count())->toBe(1);
+
+    // A filter goes back to the first page.
+    $page->set('status', 'PUBLISHED');
+    expect($page->viewData('notices')->currentPage())->toBe(1);
+
+    $page->set('perPage', 25);
+    expect($page->viewData('notices')->count())->toBe(11);
+
+    // A size the dropdown does not offer is the default.
+    $page->set('perPage', 7)->assertSet('perPage', 10);
+});
+
+// ------------------------------------------------- whose notices, and when
+
+it('shows a sender only their own notices, and an admin every notice', function () {
+    $mine = $this->notices->save(['title' => 'Teacher’s own notice', 'audience' => 'ALL', 'publish_on' => '2026-09-09'], null, $this->teacher->id);
+    $theirs = post(['title' => 'Principal’s notice']);
+
+    expect($this->notices->sentList($this->teacher)->pluck('id')->all())->toBe([$mine->id])
+        ->and($this->notices->sentList($this->principal)->pluck('id')->sort()->values()->all())->toBe([$mine->id, $theirs->id])
+        ->and($this->notices->summary($this->teacher)['drafts'])->toBe(1)
+        ->and($this->notices->summary($this->teacher)['live'])->toBe(0);
+
+    // A notice they put up counts as theirs too.
+    $this->notices->publish($mine, $this->teacher->id);
+    expect($this->notices->summary($this->teacher)['live'])->toBe(1);
+});
+
+it('shows the admin who sent each notice, to the minute', function () {
+    post(['title' => 'Sports day']);
+
+    Livewire::actingAs($this->principal)->test(NoticeBoard::class)
+        ->assertSee('Sent by')
+        ->assertSee('09/09/2026 10:00 AM')
+        ->assertDontSee('only the notices you sent');
+});
+
+it('filters the board by the day a notice was sent', function () {
+    post(['title' => 'Sent on the ninth']);
+    $this->travelTo(Carbon::parse('2026-09-12 11:00'));
+    post(['title' => 'Sent on the twelfth', 'publish_on' => '2026-09-12']);
+
+    $page = Livewire::actingAs($this->principal)->test(NoticeBoard::class)
+        ->assertSee('Sent on the ninth')
+        ->set('from', '2026-09-10')
+        ->assertDontSee('Sent on the ninth')
+        ->assertSee('Sent on the twelfth')
+        ->set('from', null)
+        ->set('to', '2026-09-09')
+        ->assertSee('Sent on the ninth')
+        ->assertDontSee('Sent on the twelfth')
+        ->set('to', 'not a date')
+        ->assertSet('to', null)
+        ->assertSee('Sent on the twelfth');
+
+    $page->set('from', '2026-09-12')->call('clearDates')
+        ->assertSet('from', null)
+        ->assertSee('Sent on the ninth');
+});
+
+it('opens who a notice was sent to from the count on its card', function () {
+    $notice = post(['title' => 'Staff meeting', 'audience' => 'TEACHING']);
+
+    Livewire::actingAs($this->principal)->test(NoticeBoard::class)
+        ->assertSeeHtml('wire:click="showSentTo('.$notice->id.')"')
+        ->call('showSentTo', $notice->id)
+        ->assertSet('sentToId', $notice->id)
+        ->assertSee('Designation');
+});
+
+it('lists the newest notice sent first', function () {
+    post(['title' => 'Oldest notice', 'is_pinned' => true]);
+    $this->travelTo(Carbon::parse('2026-09-10 09:00'));
+    post(['title' => 'Middle notice', 'publish_on' => '2026-09-10']);
+    $this->travelTo(Carbon::parse('2026-09-11 09:00'));
+    $this->notices->save(['title' => 'Newest draft', 'audience' => 'ALL'], null, $this->principal->id);
+
+    expect($this->notices->boardQuery(viewer: $this->principal)->pluck('title')->all())
+        ->toBe(['Newest draft', 'Middle notice', 'Oldest notice']);
+});
+
+it('lists and counts only the notices of the session picked in the top bar', function () {
+    $this->actingAs($this->principal);
+    post();
+    $this->notices->save(['title' => 'Still being written', 'audience' => 'ALL', 'publish_on' => '2026-09-09']);
+
+    expect($this->notices->boardQuery('ALL', null, $this->principal)->count())->toBe(2)
+        ->and($this->notices->summary($this->principal))->toMatchArray(['live' => 1, 'drafts' => 1]);
+
+    $old = AcademicSession::create([
+        'school_id' => $this->school->id,
+        'name' => '2025-26', 'starts_on' => '2025-04-01', 'ends_on' => '2026-03-31', 'is_current' => false,
+    ]);
+    $this->principal->forceFill(['academic_session_id' => $old->id])->save();
+    app(SchoolContext::class)->forget();
+
+    expect($this->notices->boardQuery('ALL', null, $this->principal)->count())->toBe(0)
+        ->and($this->notices->summary($this->principal))->toBe(['live' => 0, 'drafts' => 0, 'upcoming' => 0, 'expiring' => 0]);
+});

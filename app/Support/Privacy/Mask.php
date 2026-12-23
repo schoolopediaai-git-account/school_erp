@@ -27,4 +27,12 @@ final class Mask
 
         return strlen($pan) === 10 ? 'XXXXX'.substr($pan, 5) : null;
     }
+
+    /** A bank account number as "XXXXXX1234" - the last four only - or null. */
+    public static function account(?string $number): ?string
+    {
+        $number = preg_replace('/\s+/', '', (string) $number);
+
+        return strlen($number) >= 4 ? 'XXXXXX'.substr($number, -4) : null;
+    }
 }

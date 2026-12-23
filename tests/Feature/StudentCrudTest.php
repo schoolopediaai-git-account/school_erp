@@ -6,6 +6,7 @@ use App\Livewire\StudentList;
 use App\Models\AcademicSession;
 use App\Models\Family;
 use App\Models\Guardian;
+use App\Models\Role;
 use App\Models\School;
 use App\Models\SchoolClass;
 use App\Models\Section;
@@ -13,6 +14,9 @@ use App\Models\Student;
 use App\Models\User;
 use App\Services\StudentService;
 use App\Support\Context\SchoolContext;
+use App\Support\Lookups\LookupCatalogue;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Laravel\Sanctum\Sanctum;
 use Livewire\Livewire;
 
@@ -39,7 +43,8 @@ beforeEach(function () {
 
     app(SchoolContext::class)->forget();
 
-    $this->user = User::factory()->create();
+    // The office: every class (a teacher sees only their own - TeachingScope).
+    $this->user = User::factory()->create(['role_id' => Role::where('code', 'admin')->value('id')]);
 });
 
 /** @return array<string, mixed> */
@@ -61,7 +66,7 @@ function validStudent(array $overrides = []): array
         'mother_name' => 'Sunita Sharma',
         'permanent_address' => '14 Rajouri Garden',
         'permanent_city' => 'New Delhi',
-        'permanent_district' => 'West Delhi',
+        'permanent_district_id' => builtInDistrictId('DL', 'West Delhi'),
         'permanent_state_code' => 'DL',
         'permanent_pin' => '110027',
         'emergency_name' => 'Rakesh Sharma',
@@ -145,6 +150,42 @@ it('refuses a future date of birth on the server, not only in the picker', funct
         ->assertHasErrors(['form.dob' => 'before_or_equal']);
 });
 
+it('takes an old student admitted years ago, as long as they were born first', function () {
+    Livewire::actingAs($this->user)
+        ->test(StudentForm::class)
+        ->set('form', validStudent(['dob' => '2015-06-01', 'admission_date' => '2019-04-01']))
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect(Student::firstOrFail()->admission_date->toDateString())->toBe('2019-04-01');
+
+    // Admitted before they were born: both dates are checked, with a toast saying how to fix it.
+    Livewire::actingAs($this->user)
+        ->test(StudentForm::class)
+        ->set('form', validStudent(['first_name' => 'Riya', 'dob' => '2019-06-01', 'admission_date' => '2019-04-01']))
+        ->call('save')
+        ->assertHasErrors('form.dob')
+        ->assertSee('The date of birth is after the date of admission')
+        ->assertDispatched('toast', variant: 'error');
+});
+
+it('says why an admission date is refused, and what to do', function () {
+    Livewire::actingAs($this->user)
+        ->test(StudentForm::class)
+        ->set('form', validStudent(['admission_date' => now()->subYears(31)->toDateString()]))
+        ->call('save')
+        ->assertHasErrors(['form.admission_date' => 'after_or_equal'])
+        ->assertSee('for an old student, enter the day they first joined this school')
+        ->assertDispatched('toast', variant: 'error');
+
+    Livewire::actingAs($this->user)
+        ->test(StudentForm::class)
+        ->set('form', validStudent(['admission_date' => now()->addYears(2)->toDateString()]))
+        ->call('save')
+        ->assertHasErrors(['form.admission_date' => 'before_or_equal'])
+        ->assertSee('up to a year ahead');
+});
+
 it('refuses a future TC date', function () {
     Livewire::actingAs($this->user)
         ->test(StudentForm::class)
@@ -161,7 +202,7 @@ it('demands the previous school and TC for a transfer', function () {
         ->assertHasErrors(['form.prev_school_name', 'form.tc_number']);
 });
 
-it('demands a UDID once a student is marked CWSN', function () {
+it('demands a UDISE number once a student is marked CWSN', function () {
     Livewire::actingAs($this->user)
         ->test(StudentForm::class)
         ->set('form', validStudent(['is_cwsn' => true]))
@@ -359,6 +400,44 @@ it('lists students and filters by search, class and status', function () {
         ->set('status', 'INACTIVE')
         ->assertSee('Kabir')
         ->assertDontSee('Zoya');
+});
+
+it('shows only RTE students, students with siblings, or students with a concession', function () {
+    $lookups = app(LookupCatalogue::class);
+
+    $elder = admittedSibling(['first_name' => 'Elder']);
+    admittedSibling(['first_name' => 'Younger', 'sibling_ids' => [$elder->id]]);
+    admittedSibling(['first_name' => 'Onlychild', 'father_mobile' => '9999900000', 'emergency_mobile' => '9999900000']);
+    Student::factory()->create(['school_id' => $this->school->id, 'first_name' => 'Ticked', 'is_rte' => true]);
+    Student::factory()->create(['school_id' => $this->school->id, 'first_name' => 'Rtefee', 'concession_type_id' => $lookups->id('concession_type', 'RTE')]);
+    Student::factory()->create(['school_id' => $this->school->id, 'first_name' => 'Staffward', 'concession_type_id' => $lookups->id('concession_type', 'STAFF_WARD')]);
+
+    Livewire::actingAs($this->user)
+        ->test(StudentList::class)
+        ->set('list', 'RTE')
+        ->assertSee('Ticked')->assertSee('Rtefee')
+        ->assertDontSee('Staffward')->assertDontSee('Elder')
+        ->set('list', 'SIBLINGS')
+        ->assertSee('Elder')->assertSee('Younger')
+        ->assertDontSee('Onlychild')->assertDontSee('Ticked')
+        ->set('list', 'CONCESSION')
+        ->assertSee('Rtefee')->assertSee('Staffward')
+        ->assertDontSee('Ticked')->assertDontSee('Elder')
+        ->call('clearFilters')
+        ->assertSet('list', '')
+        ->assertSee('Onlychild');
+});
+
+it('marks RTE students with a badge in the whole list, no filter needed', function () {
+    $lookups = app(LookupCatalogue::class);
+    Student::factory()->create(['school_id' => $this->school->id, 'first_name' => 'Ticked', 'is_rte' => true]);
+    Student::factory()->create(['school_id' => $this->school->id, 'first_name' => 'Rtefee', 'concession_type_id' => $lookups->id('concession_type', 'RTE')]);
+    Student::factory()->create(['school_id' => $this->school->id, 'first_name' => 'Plain', 'is_rte' => false]);
+
+    $html = Livewire::actingAs($this->user)->test(StudentList::class)->html();
+
+    // One badge per RTE student, and none for the plain one.
+    expect(substr_count($html, 'data-rte'))->toBe(2);
 });
 
 it('soft deletes a student rather than erasing them', function () {
@@ -619,7 +698,7 @@ it('sets the prefix on School details, in capitals, and refuses a symbol', funct
     expect($this->school->fresh()->admission_prefix)->toBe('SPH');
 });
 
-it('offers the chosen class\'s sections, and clears one the new class does not run', function () {
+it('offers the chosen class\'s sections, and clears the section whenever the class changes', function () {
     $b = Section::create(['school_id' => $this->school->id, 'name' => 'B']);
     $this->class2->sections()->attach($b->id, ['school_id' => $this->school->id, 'is_active' => true]);
 
@@ -633,9 +712,9 @@ it('offers the chosen class\'s sections, and clears one the new class does not r
         ->set('form.school_class_id', $this->class->id)
         ->assertSet('form.section_id', null)
         ->set('form.section_id', $this->section->id)
-        // A runs in both classes, so it stays.
+        // A runs in both classes, but a new class still starts with no section.
         ->set('form.school_class_id', $this->class2->id)
-        ->assertSet('form.section_id', $this->section->id);
+        ->assertSet('form.section_id', null);
 });
 
 // ---------------------------------------------------------------- drafts
@@ -717,4 +796,124 @@ it('gives a child who leaves the family a copy of the parents', function () {
         ->and($younger->fresh()->father?->name)->toBe('Rakesh Sharma')
         ->and($elder->fresh()->father?->name)->toBe('Rakesh Sharma')
         ->and(Guardian::count())->toBe(4);
+});
+
+/*
+ | District: a dropdown that follows the state, with "+ Add a district".
+ */
+it('offers the districts of the chosen state, and none before a state', function () {
+    $form = Livewire::actingAs($this->user)
+        ->withQueryParams(['step' => 4])
+        ->test(StudentForm::class);
+
+    expect($form->viewData('districts')['permanent'])->toBe([]);
+    $form->assertSee('Choose the state first')->assertDontSee('Add a district');
+
+    $form->set('form.permanent_state_code', 'RJ');
+
+    $districts = $form->viewData('districts')['permanent'];
+
+    expect($districts)->toContain('Kota')->toContain('Jaipur')
+        ->and($districts)->not->toContain('West Delhi')
+        ->and(array_keys($districts))->toContain(builtInDistrictId('RJ', 'Kota'));
+    $form->assertSee('Choose the district')->assertSee('Add a district');
+});
+
+it('clears the district and the address errors when the state changes', function () {
+    $form = Livewire::actingAs($this->user)
+        ->test(StudentForm::class)
+        ->set('form', validStudent(['permanent_state_code' => '', 'permanent_district_id' => null]))
+        ->call('save')
+        ->assertHasErrors(['form.permanent_state_code']);
+
+    // The bug this fixes: "The state field is required" stayed under a filled state.
+    $form->set('form.permanent_state_code', 'DL')
+        ->assertHasNoErrors(['form.permanent_state_code', 'form.permanent_district_id'])
+        ->set('form.permanent_district_id', builtInDistrictId('DL', 'West Delhi'))
+        ->set('form.permanent_state_code', 'RJ')
+        ->assertSet('form.permanent_district_id', null);
+});
+
+it('saves the district picked from the list', function () {
+    Livewire::actingAs($this->user)
+        ->test(StudentForm::class)
+        ->set('form', validStudent(['permanent_state_code' => 'RJ', 'permanent_district_id' => builtInDistrictId('RJ', 'Kota')]))
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect(Student::firstOrFail()->permanent_district_id)->toBe(builtInDistrictId('RJ', 'Kota'));
+});
+
+it('adds a district under the chosen state and chooses it', function () {
+    $form = Livewire::actingAs($this->user)
+        ->withQueryParams(['step' => 4])
+        ->test(StudentForm::class)
+        ->set('form.permanent_state_code', 'RJ')
+        ->set('newDistrict.permanent', 'Neemrana Town')
+        ->call('addDistrict', 'permanent')
+        ->assertHasNoErrors()
+        ->assertSet('newDistrict.permanent', '')
+        ->assertDispatched('district-added', field: 'form.permanent_district_id')
+        ->assertDispatched('toast', message: '“Neemrana Town” added to Rajasthan and chosen.', variant: 'success');
+
+    $id = $form->get('form.permanent_district_id');
+
+    expect($id)->not->toBeNull()
+        ->and($form->viewData('districts')['permanent'][$id] ?? null)->toBe('Neemrana Town');
+});
+
+it('says under the new name why a district is refused', function () {
+    $form = Livewire::actingAs($this->user)
+        ->withQueryParams(['step' => 4])
+        ->test(StudentForm::class)
+        ->set('form.permanent_state_code', 'RJ')
+        ->set('newDistrict.permanent', 'Kota')
+        ->call('addDistrict', 'permanent')
+        ->assertHasErrors(['newDistrict.permanent'])
+        ->assertSet('form.permanent_district_id', null);
+
+    $form->set('newDistrict.permanent', '   ')
+        ->call('addDistrict', 'permanent')
+        ->assertHasErrors(['newDistrict.permanent']);
+
+    expect(DB::table('districts')->where('school_id', '<>', 0)->count())->toBe(0);
+});
+
+it('hides "+ Add a district" from somebody who may not add to the lists, and refuses the call', function () {
+    Gate::before(fn ($user, string $ability) => $ability === 'settings.lists:add' ? false : null);
+
+    Livewire::actingAs($this->user)
+        ->withQueryParams(['step' => 4])
+        ->test(StudentForm::class)
+        ->set('form.permanent_state_code', 'RJ')
+        ->assertSee('Choose the district')
+        ->assertDontSee('Add a district')
+        ->set('newDistrict.permanent', 'Neemrana Town')
+        ->call('addDistrict', 'permanent')
+        ->assertSet('form.permanent_district_id', null)
+        ->assertDispatched('toast', variant: 'error');
+
+    expect(DB::table('districts')->where('name', 'Neemrana Town')->exists())->toBeFalse();
+});
+
+it('refuses an address the form does not have', function () {
+    Livewire::actingAs($this->user)
+        ->test(StudentForm::class)
+        ->call('addDistrict', 'office')
+        ->assertStatus(404);
+});
+
+it('says what an old record typed when it has no district from the list', function () {
+    Livewire::actingAs($this->user)->test(StudentForm::class)
+        ->set('form', validStudent())->call('save')->assertHasNoErrors();
+
+    $student = Student::firstOrFail();
+    DB::table('students')->where('id', $student->id)
+        ->update(['permanent_district_id' => null, 'permanent_district' => 'Old Delhi Town']);
+
+    Livewire::actingAs($this->user)
+        ->withQueryParams(['step' => 4])
+        ->test(StudentForm::class, ['student' => $student->fresh()])
+        ->assertSet('form.permanent_district_id', null)
+        ->assertSee('Was saved as “Old Delhi Town” - pick it from the list.');
 });

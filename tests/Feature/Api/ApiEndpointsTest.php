@@ -2,6 +2,7 @@
 
 use App\Livewire\Staff\Leave as LeaveScreen;
 use App\Models\AcademicSession;
+use App\Models\ClassTeacher;
 use App\Models\Enrollment;
 use App\Models\Holiday;
 use App\Models\LeaveRequest;
@@ -20,9 +21,15 @@ use App\Services\ExamService;
 use App\Services\LeaveService;
 use App\Services\MarkDistributionService;
 use App\Services\NoticeService;
+use App\Services\StaffService;
+use App\Support\Access\Abilities;
+use App\Support\Auth\SignInScreen;
+use App\Support\Content\UiTextStore;
 use App\Support\Context\SchoolContext;
 use App\Support\Lookups\LookupCatalogue;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use Livewire\Livewire;
 
@@ -80,6 +87,12 @@ beforeEach(function () {
     $this->teacher = User::factory()->create(['name' => 'Asha Rao', 'role_id' => $teacherRole->id]);
     $this->teacherStaff->update(['user_id' => $this->teacher->id]);
 
+    // Asha is VI A's class teacher: a teacher reads and marks her own class.
+    ClassTeacher::create([
+        'school_id' => $this->school->id, 'academic_session_id' => $this->session->id,
+        'school_class_id' => $this->class->id, 'section_id' => $this->sectionA->id, 'staff_id' => $this->teacherStaff->id,
+    ]);
+
     $this->principal = User::factory()->create(['name' => 'Head', 'role_id' => $principalRole->id]);
 
     $this->leave = app(LeaveService::class);
@@ -121,6 +134,60 @@ it('says the same thing for a wrong address as for a wrong password', function (
     expect($wrongPassword->json('errors.email'))->toBe($noSuchUser->json('errors.email'));
 });
 
+it('gives the app its sign-in screen from Settings, before anybody has signed in', function () {
+    Storage::fake('public');
+    Storage::disk('public')->put('logos/school.webp', 'webp-bytes');
+    $this->school->update([
+        'name' => 'St. Sophia School', 'affiliation_no' => '1730123', 'city' => 'Pune',
+        'logo_disk' => 'public', 'logo_path' => 'logos/school.webp',
+    ]);
+    app(SchoolContext::class)->forget();
+
+    // No token: there is none yet on a sign-in screen.
+    $response = $this->getJson('/api/v1/sign-in')
+        ->assertOk()
+        ->assertJsonPath('data.school.name', 'St. Sophia School')
+        ->assertJsonPath('data.school.initial', 'S')
+        // The same facts, in the same order, as under the name on the web.
+        ->assertJsonPath('data.school.facts', $this->school->fresh()->identityFacts())
+        ->assertJsonPath('data.texts', SignInScreen::texts())
+        ->assertJsonStructure(['data' => ['look' => ['brand', 'mode', 'sizes']]]);
+
+    // The logo is served under /api, so a browser client is not stopped by CORS.
+    $logo = $response->json('data.school.logo_url');
+    expect($logo)->toContain('/api/v1/sign-in/logo?v=');
+    $this->get($logo)->assertOk();
+});
+
+it('says the school’s own words on the app’s sign-in screen once it rewords them', function () {
+    // Settings → Content: the same rewording the web's sign-in page picks up.
+    app(UiTextStore::class)->set('Use the account your school gave you.', 'Sign in with the email the office gave you.');
+
+    $this->getJson('/api/v1/sign-in')
+        ->assertOk()
+        ->assertJsonPath('data.texts.lead', 'Sign in with the email the office gave you.');
+
+    $this->get('/login')->assertSee('Sign in with the email the office gave you.');
+});
+
+it('sends the school’s own wording in API messages the app shows', function () {
+    // Settings -> Content / the pencil: one JSON file for the web and the app.
+    app(UiTextStore::class)->set('Those details do not match any account.', 'Wrong email or password.');
+
+    $this->postJson('/api/v1/auth/login', [
+        'email' => 'ghost@school.test', 'password' => 'nope', 'device_name' => 'phone',
+    ])->assertStatus(422)->assertJsonPath('errors.email.0', 'Wrong email or password.');
+});
+
+it('gives a school with no logo its initial and no address to fetch', function () {
+    $this->getJson('/api/v1/sign-in')
+        ->assertOk()
+        ->assertJsonPath('data.school.logo_url', null)
+        ->assertJsonPath('data.school.initial', 'T');
+
+    $this->get('/api/v1/sign-in/logo')->assertNotFound();
+});
+
 it('signs out one device without touching the others', function () {
     $this->teacher->createToken('tablet', ['students.view']);
     Sanctum::actingAs($this->teacher, ['students.view']);
@@ -137,7 +204,7 @@ it('signs out one device without touching the others', function () {
 // -------------------------------------------------------------- attendance
 
 it('marks a section through the API exactly as the screen does', function () {
-    Sanctum::actingAs($this->teacher, ['attendance.mark']);
+    Sanctum::actingAs($this->teacher, ['attendance.mark', 'attendance.mark:edit']);
 
     $this->postJson('/api/v1/attendance/section', [
         'class' => 'VI',
@@ -155,7 +222,7 @@ it('marks a section through the API exactly as the screen does', function () {
 });
 
 it('refuses a Sunday over the API in the same words as on the screen', function () {
-    Sanctum::actingAs($this->teacher, ['attendance.mark']);
+    Sanctum::actingAs($this->teacher, ['attendance.mark', 'attendance.mark:edit']);
 
     $this->postJson('/api/v1/attendance/section', [
         'class' => 'VI', 'section' => 'A', 'date' => '2026-09-06', 'marks' => [],
@@ -170,12 +237,17 @@ it('refuses a Sunday over the API in the same words as on the screen', function 
 it('reads a roll with the marks already taken, and says why a day is shut', function () {
     Holiday::create(['school_id' => $this->school->id, 'date' => '2026-09-08', 'name' => 'Ganesh Chaturthi']);
 
-    Sanctum::actingAs($this->teacher, ['attendance.mark']);
+    Sanctum::actingAs($this->teacher, ['attendance.mark', 'attendance.mark:edit']);
 
     $this->getJson('/api/v1/attendance/section?class=VI&section=A&date=2026-09-09')
         ->assertOk()
         ->assertJsonPath('data.refusal', null)
         ->assertJsonCount(2, 'data.roster')
+        // The codes, and the word for each: a client that had to keep its own
+        // dictionary of them would drift from ours the first time one changed.
+        ->assertJsonPath('data.statuses.0', 'P')
+        ->assertJsonPath('data.status_labels.P', 'Present')
+        ->assertJsonPath('data.status_labels.LV', 'Leave')
         ->assertJsonPath('data.roster.0.student.name', fn ($name) => str_contains($name, 'Aarav'));
 
     $this->getJson('/api/v1/attendance/section?class=VI&section=A&date=2026-09-08')
@@ -184,7 +256,7 @@ it('reads a roll with the marks already taken, and says why a day is shut', func
 });
 
 it('will not let a teacher token mark the staff register', function () {
-    Sanctum::actingAs($this->teacher, ['attendance.mark']);
+    Sanctum::actingAs($this->teacher, ['attendance.mark', 'attendance.mark:edit']);
 
     $this->getJson('/api/v1/attendance/staff')->assertForbidden();
     $this->postJson('/api/v1/attendance/staff', ['date' => '2026-09-09', 'marks' => []])->assertForbidden();
@@ -264,6 +336,39 @@ it('lets only somebody who may approve decide a leave', function () {
         ->assertOk()
         ->assertJsonPath('data.status', 'APPROVED')
         ->assertJsonPath('data.decision.note', 'Manage karenge.');
+});
+
+it('says on each application whether the caller may take it back, and sends the half-day choices', function () {
+    $mine = $this->leave->apply([
+        'staff_id' => $this->teacherStaff->id, 'leave_type_id' => $this->casual->id,
+        'from_date' => '2026-09-11', 'to_date' => '2026-09-11',
+    ]);
+    $refused = $this->leave->apply([
+        'staff_id' => $this->teacherStaff->id, 'leave_type_id' => $this->casual->id,
+        'from_date' => '2026-09-15', 'to_date' => '2026-09-15',
+    ]);
+    $this->leave->reject($refused, $this->principal->id, 'Exam week.');
+    $theirs = $this->leave->apply([
+        'staff_id' => $this->otherStaff->id, 'leave_type_id' => $this->casual->id,
+        'from_date' => '2026-09-11', 'to_date' => '2026-09-11',
+    ]);
+
+    // LeaveService's rule, not the status: own, and not refused or taken back.
+    Sanctum::actingAs($this->teacher, ['leave.apply']);
+    $rows = collect($this->getJson('/api/v1/leave/requests')->assertOk()->json('data'))->keyBy('id');
+    expect($rows[$mine->id]['can_cancel'])->toBeTrue()
+        ->and($rows[$refused->id]['can_cancel'])->toBeFalse();
+
+    $this->getJson('/api/v1/leave/types')->assertOk()->assertJsonPath('half_days', [
+        ['code' => null, 'label' => 'Full day'],
+        ['code' => 'FIRST', 'label' => 'First half'],
+        ['code' => 'SECOND', 'label' => 'Second half'],
+    ]);
+
+    // The office may take back anybody's.
+    Sanctum::actingAs($this->principal, ['leave.apply', 'leave.approve', 'leave.manage']);
+    $all = collect($this->getJson('/api/v1/leave/requests?status=ALL')->assertOk()->json('data'))->keyBy('id');
+    expect($all[$theirs->id]['can_cancel'])->toBeTrue();
 });
 
 it('enforces the balance over the API, and again when it is approved', function () {
@@ -428,7 +533,7 @@ it('lets the office read every role’s access over the API, and never change it
 
 // ------------------------------------------------------------------- exams
 
-it('gives a teacher the date sheet once it is out, and nothing still in draft', function () {
+it('gives a teacher an exam once it has subjects, and nothing still without', function () {
     $structure = app(AcademicStructureService::class);
     $exams = app(ExamService::class);
 
@@ -442,6 +547,8 @@ it('gives a teacher the date sheet once it is out, and nothing still in draft', 
         ['title' => 'Test paper', 'source' => 'WRITTEN', 'marks' => '30'],
         ['title' => 'Notebook', 'source' => 'INTERNAL', 'marks' => '10'],
     ]);
+    // Pass marks are the subject's, from Settings -> Subjects (owner, 2026-09-30).
+    $english->update(['theory_pass_marks' => 14]);
     $exams->savePaper($out, $this->class, $english, ['exam_on' => '2026-09-14', 'starts_at' => '09:00', 'ends_at' => '10:30']);
     $exams->savePaper($out, $this->class, $art, ['exam_on' => '2026-09-15']);
     $exams->publish($out);
@@ -464,17 +571,489 @@ it('gives a teacher the date sheet once it is out, and nothing still in draft', 
         ->assertJsonPath('data.papers.0.marks.total', 40)
         ->assertJsonPath('data.papers.0.marks.parts.0', ['title' => 'Test paper', 'source' => 'WRITTEN', 'max' => 30])
         ->assertJsonPath('data.papers.0.marks.parts.1.max', 10)
-        // 33% of 40, rounded up.
+        // The subject's own pass marks.
         ->assertJsonPath('data.papers.0.marks.pass', 14)
         // A graded paper has no marks block, not zeros.
         ->assertJsonPath('data.papers.1.marks', null);
 
+    // Nothing is put out first: an exam with no subjects yet has none to list.
     $this->getJson("/api/v1/exams/{$draft->id}/date-sheet?class=VI")
-        ->assertStatus(422)->assertJson(['code' => 'domain_refusal']);
+        ->assertOk()->assertJsonCount(0, 'data.papers');
 
     $this->getJson("/api/v1/exams/{$out->id}/date-sheet")
         ->assertStatus(422)->assertJsonPath('errors.class.0', 'Say which class — ?class=VIII.');
 
     // Setting exams up has no endpoint at all.
     $this->postJson('/api/v1/exams', ['name' => 'From a phone'])->assertStatus(405);
+});
+// ------------------------------------------------ the app's home, and "me"
+
+it('gives a teacher a dashboard of their own classes, in one request', function () {
+    // A class she does not teach, with a child on its roll: neither may
+    // appear anywhere below. TeachingScope decides that, not the controller.
+    $eight = SchoolClass::create(['school_id' => $this->school->id, 'code' => 'VIII', 'name' => 'Class VIII', 'sequence' => 80]);
+    $stranger = Student::factory()->create(['school_id' => $this->school->id, 'first_name' => 'Chirag']);
+    Enrollment::create([
+        'school_id' => $this->school->id, 'academic_session_id' => $this->session->id,
+        'student_id' => $stranger->id, 'school_class_id' => $eight->id, 'section_id' => $this->sectionA->id,
+        'roll_no' => 1, 'status' => 'ACTIVE',
+    ]);
+
+    // The board and the diary come through the same NoticeService the board
+    // screen reads, so a notice she may not see cannot appear here either.
+    $notices = app(NoticeService::class);
+    $notices->publish($notices->save([
+        'title' => 'School closes at 12:30', 'audience' => 'ALL', 'publish_on' => '2026-09-09',
+    ]), $this->principal->id);
+    $notices->publish($notices->save([
+        'title' => 'Affiliation file review', 'audience' => 'HEADS', 'publish_on' => '2026-09-09',
+    ]), $this->principal->id);
+    $notices->publish($notices->save([
+        'title' => 'Sports day', 'kind' => 'EVENT', 'event_on' => '2026-09-20',
+        'audience' => 'ALL', 'publish_on' => '2026-09-09',
+    ]), $this->principal->id);
+
+    Sanctum::actingAs($this->teacher, Abilities::for($this->teacher));
+
+    $response = $this->getJson('/api/v1/dashboard')
+        ->assertOk()
+        ->assertJsonPath('data.events.0.title', 'Sports day')
+        ->assertJsonPath('data.events.0.event.on', '2026-09-20')
+        ->assertJsonPath('data.me.name', 'Asha Rao')
+        ->assertJsonPath('data.me.staff_id', $this->teacherStaff->id)
+        // Wednesday: the school is open, and the server says so.
+        ->assertJsonPath('data.today.date', '2026-09-09')
+        ->assertJsonPath('data.today.closed', null)
+        // Her two children in VI A, never Chirag in VIII.
+        ->assertJsonPath('data.roll.students', 2)
+        ->assertJsonPath('data.attendance.pending', 1)
+        ->assertJsonCount(1, 'data.attendance.sections')
+        ->assertJsonPath('data.attendance.sections.0.class', 'VI')
+        ->assertJsonPath('data.attendance.sections.0.section', 'A')
+        ->assertJsonPath('data.attendance.sections.0.total', 2)
+        ->assertJsonPath('data.attendance.sections.0.marked', 0)
+        // Nothing published: false and an empty list, not a refusal - the
+        // rest of the dashboard is still worth drawing.
+        ->assertJsonPath('data.periods.published', false);
+
+    // The board is NoticeService's answer, so the heads-only notice is not
+    // on the phone either.
+    expect($response->json('data.notices.*.title'))->toContain('School closes at 12:30')
+        ->and($response->json('data.notices.*.title'))->not->toContain('Affiliation file review')
+        ->and($response->getContent())->not->toContain('Chirag')
+        ->and($response->getContent())->not->toContain('VIII');
+});
+
+it('counts the register as marked on the dashboard once the roll is taken', function () {
+    foreach ([$this->aarav, $this->bela] as $student) {
+        StudentAttendance::create([
+            'school_id' => $this->school->id, 'academic_session_id' => $this->session->id,
+            'student_id' => $student->id, 'school_class_id' => $this->class->id, 'section_id' => $this->sectionA->id,
+            'date' => '2026-09-09', 'status' => $student->is($this->bela) ? 'A' : 'P',
+        ]);
+    }
+
+    Sanctum::actingAs($this->teacher, Abilities::for($this->teacher));
+
+    $this->getJson('/api/v1/dashboard')
+        ->assertOk()
+        ->assertJsonPath('data.attendance.pending', 0)
+        ->assertJsonPath('data.attendance.marked', 2)
+        // One of two present - the same figure the register shows.
+        ->assertJsonPath('data.attendance.percent', 50)
+        ->assertJsonPath('data.attendance.sections.0.marked_at', '10:00');
+});
+
+it('puts the school own sentence on a day nobody may mark', function () {
+    // Sunday.
+    $this->travelTo(Carbon::parse('2026-09-13 09:00'));
+
+    Sanctum::actingAs($this->teacher, Abilities::for($this->teacher));
+
+    $this->getJson('/api/v1/dashboard')
+        ->assertOk()
+        ->assertJsonPath('data.today.closed', __('Sunday — the weekly holiday'));
+});
+
+it('sends the school logo on the dashboard, the same address as the sign-in screen', function () {
+    Sanctum::actingAs($this->teacher, ['dashboard.view']);
+
+    // No logo uploaded: no address, the app draws the initial.
+    $this->getJson('/api/v1/dashboard')
+        ->assertOk()
+        ->assertJsonPath('data.school.logo_url', null);
+
+    Storage::fake('public');
+    Storage::disk('public')->put('logos/school.webp', 'webp-bytes');
+    $this->school->update(['logo_disk' => 'public', 'logo_path' => 'logos/school.webp']);
+    app(SchoolContext::class)->forget();
+
+    $logo = $this->getJson('/api/v1/dashboard')->assertOk()->json('data.school.logo_url');
+
+    expect($logo)->toContain('/api/v1/sign-in/logo?v=')
+        ->and($logo)->toBe($this->getJson('/api/v1/sign-in')->json('data.school.logo_url'));
+    $this->get($logo)->assertOk();
+});
+
+it('leaves out the blocks a token may not have, rather than emptying them', function () {
+    // A deliberately narrow token: the dashboard and nothing else.
+    Sanctum::actingAs($this->teacher, ['dashboard.view']);
+
+    $data = $this->getJson('/api/v1/dashboard')->assertOk()->json('data');
+
+    // `sections` is always sent: what the home may draw (DashboardSections);
+    // `license` too, for the app's licence banner (Support\License).
+    expect(array_keys($data))->toBe(['greeting', 'me', 'today', 'school', 'license', 'sections'])
+        ->and($data)->not->toHaveKey('attendance')
+        ->and($data)->not->toHaveKey('notices');
+});
+
+it('lets a person read their own staff file without the staff directory', function () {
+    $this->teacherStaff->update([
+        'aadhaar' => '123412341234', 'pan' => 'ABCDE1234F',
+        'gross_salary' => 61000, 'bank_account_no' => '00112233445566', 'pf_uan' => '100200300400',
+    ]);
+
+    Sanctum::actingAs($this->teacher, Abilities::for($this->teacher));
+
+    // A teacher never carries staff.view - that is everybody else's file.
+    $this->getJson("/api/v1/staff/{$this->teacherStaff->id}")
+        ->assertForbidden()
+        ->assertJson(['code' => 'missing_ability']);
+
+    $response = $this->getJson('/api/v1/auth/profile')
+        ->assertOk()
+        ->assertJsonPath('data.id', $this->teacherStaff->id)
+        ->assertJsonPath('data.name.full', 'Asha Rao')
+        ->assertJsonPath('data.employee_code', $this->teacherStaff->employee_code)
+        ->assertJsonPath('data.joined_on', '2020-06-01')
+        // What the school actually gave her this session, from the same rows
+        // TeachingScope reads - not the free text on the staff form.
+        ->assertJsonPath('data.teaching.assignments.0.role', 'class_teacher')
+        // Worded by the server, so the app writes no "Class teacher" itself.
+        ->assertJsonPath('data.teaching.assignments.0.role_label', 'Class teacher')
+        ->assertJsonPath('data.teaching.assignments.0.class', 'VI')
+        ->assertJsonPath('data.teaching.assignments.0.section', 'A')
+        // Masked even for the person themselves: the app never holds them.
+        ->assertJsonPath('data.aadhaar_masked', 'XXXX XXXX 1234');
+
+    // No payroll, ever - not even your own, on a phone in a staff room.
+    expect($response->getContent())->not->toContain('61000')
+        ->and($response->getContent())->not->toContain('00112233445566')
+        ->and($response->getContent())->not->toContain('100200300400')
+        ->and($response->getContent())->not->toContain('123412341234');
+});
+
+it('tells a login with no staff record why there is no profile to show', function () {
+    // The principal here was never given a staff file.
+    Sanctum::actingAs($this->principal, Abilities::for($this->principal));
+
+    $this->getJson('/api/v1/auth/profile')
+        ->assertStatus(422)
+        ->assertJson(['code' => 'domain_refusal'])
+        ->assertJsonPath('message', 'This account is not linked to a staff record.');
+});
+
+it('serves a person their own photograph, and nobody elses', function () {
+    Sanctum::actingAs($this->teacher, Abilities::for($this->teacher));
+
+    // Nothing uploaded yet.
+    $this->getJson('/api/v1/auth/profile/photo')->assertNotFound();
+    $this->getJson('/api/v1/auth/profile')->assertOk()->assertJsonPath('data.photo_url', null);
+
+    app(StaffService::class)->attachDocument(
+        $this->teacherStaff,
+        app(LookupCatalogue::class)->firstMappedTo('staff_document_type', 'PHOTO'),
+        UploadedFile::fake()->image('asha.jpg', 300, 375),
+    );
+
+    $url = $this->getJson('/api/v1/auth/profile')->assertOk()->json('data.photo_url');
+
+    // No id in the address at all: it is this token's own photo or nothing,
+    // so there is nothing for anybody to tamper with.
+    expect($url)->toContain('/api/v1/auth/profile/photo');
+
+    $this->get('/api/v1/auth/profile/photo')->assertOk();
+});
+
+// ------------------------------------------- the office, on the same phone
+
+it('gives the office the desk blocks a teacher never sees', function () {
+    // Both children were taken in this session, one of them today.
+    $this->aarav->update(['admission_date' => '2026-04-08']);
+    $this->bela->update(['admission_date' => '2026-09-09']);
+
+    // Bikram is away today, approved; Asha has an application waiting.
+    $this->leave->approve($this->leave->apply([
+        'staff_id' => $this->otherStaff->id, 'leave_type_id' => $this->casual->id,
+        'from_date' => '2026-09-09', 'to_date' => '2026-09-09', 'reason' => 'Family work',
+    ]), $this->principal->id);
+    $this->leave->apply([
+        'staff_id' => $this->teacherStaff->id, 'leave_type_id' => $this->casual->id,
+        'from_date' => '2026-09-11', 'to_date' => '2026-09-11', 'reason' => 'Bank',
+    ]);
+
+    Sanctum::actingAs($this->principal, Abilities::for($this->principal));
+
+    $data = $this->getJson('/api/v1/dashboard')->assertOk()->json('data');
+
+    // Two on the roll, and one of them away on approved leave - which the
+    // approval already entered on the register, so one is still to mark.
+    expect($data['staff'])->toMatchArray([
+        'total' => 2, 'marked' => 1, 'pending' => 1, 'present' => 0, 'on_leave' => 1,
+    ])
+        // Admissions this session: the two children in the setup.
+        ->and($data['admissions']['session'])->toBe(2)
+        ->and($data['admissions']['this_month'])->toBe(1)
+        ->and($data['admissions']['recent'][0]['name'])->toBe($this->bela->fullName())
+        // The date comes written - "Today", "8 Apr" - never formatted on a phone.
+        ->and($data['admissions']['recent'][0]['admitted_label'])->toBe('Today')
+        ->and($data['admissions']['recent'][0]['class'])->toBe('VI')
+        // One application waiting, and it is named.
+        ->and($data['leave']['waiting'])->toBe(1)
+        ->and($data['leave']['away_today'])->toBe(1)
+        ->and($data['leave']['list'][0]['staff'])->toBe('Asha Rao');
+
+    // The same request from a teacher's token carries none of the three.
+    Sanctum::actingAs($this->teacher, Abilities::for($this->teacher));
+    $teacher = $this->getJson('/api/v1/dashboard')->assertOk()->json('data');
+
+    expect($teacher)->not->toHaveKey('staff')
+        ->and($teacher)->not->toHaveKey('admissions')
+        ->and($teacher)->not->toHaveKey('leave');
+});
+
+it('counts the staff register on the dashboard once the office has taken it', function () {
+    StaffAttendance::create([
+        'school_id' => $this->school->id, 'academic_session_id' => $this->session->id,
+        'staff_id' => $this->teacherStaff->id, 'date' => '2026-09-09', 'status' => 'P',
+    ]);
+    StaffAttendance::create([
+        'school_id' => $this->school->id, 'academic_session_id' => $this->session->id,
+        'staff_id' => $this->otherStaff->id, 'date' => '2026-09-09', 'status' => 'A',
+    ]);
+
+    Sanctum::actingAs($this->principal, Abilities::for($this->principal));
+
+    $this->getJson('/api/v1/dashboard')
+        ->assertOk()
+        ->assertJsonPath('data.staff.marked', 2)
+        ->assertJsonPath('data.staff.pending', 0)
+        ->assertJsonPath('data.staff.present', 1)
+        ->assertJsonPath('data.staff.absent', 1)
+        ->assertJsonPath('data.staff.percent', 50);
+});
+
+// ---------------------------------------------------- admitting on a phone
+
+/**
+ * The short admission a phone sends: who the child is, which class, their
+ * parents and where they live. Everything else is the office's, on the web.
+ *
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function phoneAdmission(array $overrides = []): array
+{
+    return array_merge([
+        'school_class_id' => test()->class->id,
+        'section_id' => test()->sectionA->id,
+        'roll_no' => '7',
+        'first_name' => 'Ishaan',
+        'last_name' => 'Bandyopadhyay',
+        'dob' => '2014-06-11',
+        'gender' => 'M',
+        'category_code' => 'GEN',
+        'father_name' => 'Rakesh Bandyopadhyay',
+        'father_mobile' => '9810012345',
+        'mother_name' => 'Sunita Bandyopadhyay',
+        'permanent_address' => '14 Rajouri Garden',
+        'permanent_city' => 'New Delhi',
+        'permanent_district' => 'West Delhi',
+        'permanent_state_code' => 'DL',
+        'permanent_pin' => '110027',
+    ], $overrides);
+}
+
+it('admits a child from a phone through the service the admission form uses', function () {
+    Sanctum::actingAs($this->principal, Abilities::for($this->principal));
+
+    $response = $this->postJson('/api/v1/students', phoneAdmission())
+        ->assertCreated()
+        ->assertJsonPath('data.name.full', 'Ishaan Bandyopadhyay')
+        ->assertJsonPath('data.enrolment.class', 'VI')
+        ->assertJsonPath('data.enrolment.section', 'A');
+
+    $student = Student::where('first_name', 'Ishaan')->firstOrFail();
+
+    expect($student->admission_no)->not->toBeEmpty()
+        // The defaults the blank form opens with, filled on the server so a
+        // phone does not have to know them.
+        ->and($student->admission_date->toDateString())->toBe('2026-09-09')
+        ->and($student->nationality)->toBe('IN')
+        // The emergency contact is the father, taken from the Parents step
+        // rather than typed a second time (StudentRequest).
+        ->and($student->emergency_name)->toBe('Rakesh Bandyopadhyay')
+        ->and($student->emergency_mobile)->toBe('9810012345')
+        // The enrolment and the guardians came with it, in one transaction.
+        ->and($student->currentEnrollment->school_class_id)->toBe($this->class->id)
+        ->and($student->currentEnrollment->roll_no)->toBe('7')
+        ->and($student->father?->name)->toBe('Rakesh Bandyopadhyay')
+        ->and($student->mother?->name)->toBe('Sunita Bandyopadhyay')
+        ->and($response->json('data.admission_no'))->toBe($student->admission_no);
+});
+
+it('refuses an admission the form would refuse, in the same words', function () {
+    Sanctum::actingAs($this->principal, Abilities::for($this->principal));
+
+    $this->postJson('/api/v1/students', phoneAdmission([
+        'first_name' => '',
+        // Tomorrow: a child cannot be born tomorrow, and the sentence that
+        // says so is StudentRequest's, not this controller's.
+        'dob' => '2026-09-10',
+        'father_mobile' => '1234567890',
+    ]))
+        ->assertStatus(422)
+        ->assertJson(['code' => 'validation_failed'])
+        ->assertJsonPath('errors.dob.0', 'Date of birth cannot be in the future.')
+        ->assertJsonPath('errors.father_mobile.0', 'An Indian mobile number starts with 6, 7, 8 or 9.')
+        ->assertJsonStructure(['errors' => ['first_name', 'dob', 'father_mobile']]);
+
+    expect(Student::where('first_name', 'Ishaan')->exists())->toBeFalse();
+});
+
+it('will not let a token without Add admit a child', function () {
+    // A teacher's token carries students.view and never students.view:add.
+    Sanctum::actingAs($this->teacher, Abilities::for($this->teacher));
+
+    $this->postJson('/api/v1/students', phoneAdmission())
+        ->assertForbidden()
+        ->assertJson(['code' => 'missing_ability'])
+        ->assertJsonPath('message', fn ($m) => str_contains($m, 'students.view:add'));
+
+    $this->getJson('/api/v1/students/form')->assertForbidden();
+
+    expect(Student::count())->toBe(2);
+});
+
+it('gives the admission form the classes it may admit into and the school own lists', function () {
+    $this->class->sections()->attach($this->sectionA->id, ['school_id' => $this->school->id, 'is_active' => true]);
+
+    Sanctum::actingAs($this->principal, Abilities::for($this->principal));
+
+    $data = $this->getJson('/api/v1/students/form')->assertOk()->json('data');
+
+    expect($data['classes'][0]['code'])->toBe('VI')
+        ->and($data['classes'][0]['sections'][0]['name'])->toBe('A')
+        ->and($data['admission_no_preview'])->toBeString()
+        ->and($data['admission_date'])->toBe('2026-09-09')
+        // The vocabularies are the school's own lists, as ordered pairs -
+        // never a list written into the app (ADR-017).
+        ->and(collect($data['lists']['gender'])->pluck('code')->all())->toContain('M')
+        ->and(collect($data['lists']['category'])->pluck('code')->all())->toContain('GEN')
+        ->and(collect($data['lists']['state'])->pluck('code')->all())->toContain('DL')
+        ->and($data['defaults']['emergency_source'])->toBe('FATHER');
+});
+
+// -------------------------------------------- picking the day, then the class
+
+it('says on the calendar how far each day has got', function () {
+    // Tuesday the 8th: both children marked, so that day is done. Monday the
+    // 7th: one of the two, so it is only part done.
+    foreach ([[$this->aarav, '2026-09-08'], [$this->bela, '2026-09-08'], [$this->aarav, '2026-09-07']] as [$student, $date]) {
+        StudentAttendance::create([
+            'school_id' => $this->school->id, 'academic_session_id' => $this->session->id,
+            'student_id' => $student->id, 'school_class_id' => $this->class->id, 'section_id' => $this->sectionA->id,
+            'date' => $date, 'status' => 'P',
+        ]);
+    }
+
+    Sanctum::actingAs($this->teacher, Abilities::for($this->teacher));
+
+    $days = collect($this->getJson('/api/v1/attendance/calendar?month=2026-09')
+        ->assertOk()
+        ->assertJsonPath('data.roll', 2)
+        ->json('data.days'))
+        ->keyBy('date');
+
+    expect($days['2026-09-08']['state'])->toBe('done')
+        ->and($days['2026-09-08']['marked'])->toBe(2)
+        ->and($days['2026-09-07']['state'])->toBe('part')
+        ->and($days['2026-09-09']['state'])->toBe('none')
+        // A Sunday and a day still to come are neither marked nor unmarked.
+        ->and($days['2026-09-13']['state'])->toBe('closed')
+        ->and($days['2026-09-13']['closed'])->toBe(__('Sunday'))
+        ->and($days['2026-09-30']['state'])->toBe('future');
+});
+
+it('reads the staff register on the same calendar, for a token that may', function () {
+    StaffAttendance::create([
+        'school_id' => $this->school->id, 'academic_session_id' => $this->session->id,
+        'staff_id' => $this->teacherStaff->id, 'date' => '2026-09-08', 'status' => 'P',
+    ]);
+
+    Sanctum::actingAs($this->principal, Abilities::for($this->principal));
+
+    $days = collect($this->getJson('/api/v1/attendance/calendar?month=2026-09&register=staff')
+        ->assertOk()
+        ->assertJsonPath('data.register', 'staff')
+        ->assertJsonPath('data.roll', 2)
+        ->json('data.days'))
+        ->keyBy('date');
+
+    // One of the two on the staff roll.
+    expect($days['2026-09-08']['state'])->toBe('part');
+
+    // A teacher's token reads the children's calendar and not this one.
+    Sanctum::actingAs($this->teacher, Abilities::for($this->teacher));
+    $this->getJson('/api/v1/attendance/calendar?month=2026-09&register=staff')->assertForbidden();
+    $this->getJson('/api/v1/attendance/calendar?month=2026-09')->assertOk();
+});
+
+it('offers the registers of one day, class by class, with how far each has got', function () {
+    // A class this teacher does not teach, so it may not be on her list.
+    $eight = SchoolClass::create(['school_id' => $this->school->id, 'code' => 'VIII', 'name' => 'Class VIII', 'sequence' => 80]);
+    $stranger = Student::factory()->create(['school_id' => $this->school->id, 'first_name' => 'Chirag']);
+    Enrollment::create([
+        'school_id' => $this->school->id, 'academic_session_id' => $this->session->id,
+        'student_id' => $stranger->id, 'school_class_id' => $eight->id, 'section_id' => $this->sectionA->id,
+        'roll_no' => 1, 'status' => 'ACTIVE',
+    ]);
+
+    StudentAttendance::create([
+        'school_id' => $this->school->id, 'academic_session_id' => $this->session->id,
+        'student_id' => $this->aarav->id, 'school_class_id' => $this->class->id, 'section_id' => $this->sectionA->id,
+        'date' => '2026-09-09', 'status' => 'P',
+    ]);
+
+    Sanctum::actingAs($this->teacher, Abilities::for($this->teacher));
+
+    $response = $this->getJson('/api/v1/attendance/registers?date=2026-09-09')
+        ->assertOk()
+        ->assertJsonPath('data.refusal', null)
+        ->assertJsonCount(1, 'data.classes')
+        ->assertJsonPath('data.classes.0.code', 'VI')
+        ->assertJsonPath('data.classes.0.registers.0.section', 'A')
+        ->assertJsonPath('data.classes.0.registers.0.total', 2)
+        ->assertJsonPath('data.classes.0.registers.0.marked', 1)
+        // Half the roll: not finished, so there is no time on it yet.
+        ->assertJsonPath('data.classes.0.registers.0.marked_at', null);
+
+    expect($response->getContent())->not->toContain('VIII');
+
+    // The office gets both classes on the same call.
+    Sanctum::actingAs($this->principal, Abilities::for($this->principal));
+    $this->getJson('/api/v1/attendance/registers?date=2026-09-09')
+        ->assertOk()
+        ->assertJsonCount(2, 'data.classes');
+});
+
+it('says why a day cannot be taken before it offers a class on it', function () {
+    Sanctum::actingAs($this->teacher, Abilities::for($this->teacher));
+
+    // The Sunday just gone. (A Sunday still to come refuses for the other
+    // reason - the day has not happened.)
+    $this->getJson('/api/v1/attendance/registers?date=2026-09-06')
+        ->assertOk()
+        ->assertJsonPath('data.refusal', __('Sunday — the weekly holiday'));
 });

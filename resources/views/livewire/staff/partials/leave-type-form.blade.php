@@ -2,7 +2,7 @@
      two copies of a form drift. --}}
 {{-- It sits edge to edge inside the Kinds of leave card, so its padding
      matches the card's rows (px-6). --}}
-<div class="flex flex-col gap-5 border-y border-line bg-surface-tint px-6 py-5" wire:key="type-form-{{ $typeId }}">
+<div class="flex flex-col gap-5 border-y border-line bg-surface-tint px-6 py-5" wire:key="type-form-{{ $typeId }}" data-guide="leave-type-form">
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <x-form.field
             name="typeForm.code"

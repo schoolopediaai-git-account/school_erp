@@ -4,7 +4,7 @@
         :subtitle="__('Read-only. One section by the month, the whole year month by month, who is below the line, and how each section is doing. Marking happens on the attendance screen.')"
     >
         <x-slot:actions>
-            <x-button variant="ghost" wire:click="export">{{ __('Export CSV') }}</x-button>
+            <x-button variant="ghost" wire:click="export">{{ __('Export to Excel') }}</x-button>
         </x-slot:actions>
     </x-page-header>
 
@@ -29,8 +29,12 @@
                     <x-form.date name="to" :label="__('To')" :value="$to" range="past" wire:model.live="to" />
                 </div>
                 @if ($report === 'defaulters')
-                    <div class="w-full sm:w-56">
+                    <div class="w-full sm:w-44">
                         <x-form.select name="classId" :label="__('Class')" :options="$classes" keyed :placeholder="__('All classes')" wire:model.live="classId" />
+                    </div>
+                    <div class="w-full sm:w-44">
+                        <x-form.select name="sectionId" :label="__('Section')" :options="$sections" keyed
+                            :placeholder="$classId ? __('All sections') : __('Pick a class first')" :disabled="! $classId" wire:model.live="sectionId" />
                     </div>
                     <div class="w-full sm:w-36">
                         <x-form.select name="below" :label="__('Below')" :options="[60 => '60%', 65 => '65%', 70 => '70%', 75 => '75%', 80 => '80%', 85 => '85%', 90 => '90%']" keyed wire:model.live="below" />
@@ -51,7 +55,12 @@
             </div>
         @else
             <p class="mb-4 text-sm text-ink-muted">
-                {{ trans_choice('{1}1 student is below :n%, lowest first.|[2,*]:count students are below :n%, lowest first.', $defaulters->count(), ['count' => $defaulters->count(), 'n' => $below]) }}
+                {{-- "Lowest first" only while it is. --}}
+                @if ($defaultersBy === 'percent' && $defaultersDir === 'asc')
+                    {{ trans_choice('{1}1 student is below :n%, lowest first.|[2,*]:count students are below :n%, lowest first.', $defaulters->count(), ['count' => $defaulters->count(), 'n' => $below]) }}
+                @else
+                    {{ trans_choice('{1}1 student is below :n%.|[2,*]:count students are below :n%.', $defaulters->count(), ['count' => $defaulters->count(), 'n' => $below]) }}
+                @endif
             </p>
             {{-- From 768 up the table runs to the card's edges; below it the rows
                  stack into cards of their own and keep the card's padding. --}}
@@ -59,18 +68,18 @@
                 <table class="w-full min-w-[40rem] border-collapse text-body" data-stack>
                     <thead>
                         <tr class="bg-surface-sunk text-left">
-                            <th class="t-overline px-6 py-3 font-medium text-ink-muted">{{ __('Student') }}</th>
-                            <th class="t-overline px-4 py-3 font-medium text-ink-muted">{{ __('Class') }}</th>
-                            <th class="t-overline px-4 py-3 text-right font-medium text-ink-muted">{{ __('Days marked') }}</th>
-                            <th class="t-overline px-4 py-3 text-right font-medium text-ink-muted">{{ __('Absent') }}</th>
-                            <th class="t-overline px-6 py-3 font-medium text-ink-muted">{{ __('Attendance') }}</th>
+                            <x-sort-header column="name" :label="__('Student')" :sort="$defaultersBy" :dir="$defaultersDir" class="px-6 py-3 text-ink-muted" />
+                            <x-sort-header column="class" :label="__('Class')" :sort="$defaultersBy" :dir="$defaultersDir" class="px-4 py-3 text-ink-muted" />
+                            <x-sort-header column="marked" :label="__('Days marked')" :sort="$defaultersBy" :dir="$defaultersDir" align="right" class="px-4 py-3 text-right text-ink-muted" />
+                            <x-sort-header column="absent" :label="__('Absent')" :sort="$defaultersBy" :dir="$defaultersDir" align="right" class="px-4 py-3 text-right text-ink-muted" />
+                            <x-sort-header column="percent" :label="__('Attendance')" :sort="$defaultersBy" :dir="$defaultersDir" class="px-6 py-3 text-ink-muted" />
                         </tr>
                     </thead>
                     <tbody>
                         @foreach ($defaulters as $row)
                             <tr wire:key="def-{{ $row['student']->id }}" class="u-row border-b border-line-soft last:border-0">
                                 <td class="px-6 py-3" data-cell="identity">
-                                    <span class="block font-medium text-ink">{{ $row['student']->fullName() }}</span>
+                                    <span class="block font-medium text-ink">{{ $row['student']->fullName() }} <x-rte-badge :student="$row['student']" class="ml-1" /></span>
                                     <span class="t-num block text-sm text-ink-muted">{{ $row['student']->admission_no }}</span>
                                 </td>
                                 <td class="px-4 py-3 text-ink-soft" data-label="{{ __('Class') }}">{{ $row['class'] }}</td>

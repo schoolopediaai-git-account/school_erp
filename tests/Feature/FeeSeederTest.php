@@ -28,6 +28,10 @@ use Database\Seeders\StudentSeeder;
 */
 
 beforeEach(function () {
+    // Fee seeding is not happening for now (owner, 2026-10-22): kept out of
+    // every run until the owner turns it back on. Remove this line then.
+    $this->markTestSkipped('Fee seeding is off for now (owner, 2026-10-22).');
+
     $this->seed([SchoolSeeder::class, AcademicStructureSeeder::class, StudentSeeder::class]);
 
     app(SchoolContext::class)->forget();

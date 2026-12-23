@@ -29,6 +29,9 @@ class StaffAttendanceReports extends Component
 
     public const REPORTS = ['month', 'year'];
 
+    /** The route, and the ability that guards it (routes/web.php). */
+    protected const ROUTE = 'reports.attendance.staff';
+
     #[Url(as: 'report')]
     public string $report = 'month';
 
@@ -44,6 +47,12 @@ class StaffAttendanceReports extends Component
     public function show(string $report): void
     {
         $this->report = in_array($report, self::REPORTS, true) ? $report : 'month';
+    }
+
+    /** The staff are one group: a link carries nothing more. */
+    protected function linkContext(): array
+    {
+        return [];
     }
 
     private function register(AttendanceService $attendance): array

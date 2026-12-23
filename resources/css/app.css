@@ -2,6 +2,7 @@
 
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';
+@source '../../packages/insidedigit/erp-licence/resources/views/**/*.blade.php';
 @source '../**/*.blade.php';
 @source '../**/*.js';
 
@@ -40,6 +41,25 @@
     /* ---------- warm neutrals ---------- */
     --color-stone: #67665f;
     --color-stone-deep: #4e4d48;
+
+    /* ---------- categorical chart colours ----------
+       For charts that split a figure into unrelated groups (gender, category,
+       class) - <x-chart> with palette 'categorical'. Slot 1 is the theme's
+       copper; the rest are fixed hues, ordered so neighbours never look
+       alike. A theme whose copper is green (forest) or blue (royal) swaps the
+       one slot that would clash with it for the copper brown. Dark mode
+       brightens them all. "Not filled" slices use --color-stone, not a slot.
+       Status colour still ships with a text label (legend, tooltip). */
+    --color-chart-1: var(--color-copper);
+    --color-chart-2: #1f7a8c;
+    --color-chart-3: #8e3b78;
+    --color-chart-4: #5b7f2a;
+    --color-chart-5: #3b5fc0;
+    --color-chart-6: #b5452f;
+    --color-chart-7: #c48a0a;
+    --color-chart-8: #6a4fb3;
+    --color-chart-9: #c2477a;
+    --color-chart-10: #8b6f47;
 
     /* ---------- surfaces ----------
        Depth is a tone step, never a shadow:
@@ -92,6 +112,11 @@
     --color-warning: #8a6a12;
     --color-warning-fill: #f5edda;
 
+    /* Staff chat's "read" ticks (staff-chat-plan.md 6.1, owner 2026-11-13):
+       the theme's own dark brand colour (copper-text = dark brown in the
+       default theme), never blue. Never alone: the ticks' shape and title say it too. */
+    --color-tick-read: var(--color-copper-text);
+
     /* ---------- rgb channels (alpha compositing only) ---------- */
     --rgb-copper: 159, 97, 4;
     --rgb-ink: 25, 25, 24;
@@ -134,10 +159,22 @@
     --radius-card: 0px;
     --radius-pill: 999px;
     --radius-avatar: 50%;
+    /* The chat widget only (owner, 2026-10-04): a messenger window floating
+       over the page is the one rounded, shadowed surface - u-chat-window. */
+    --radius-widget: 12px;
+    --shadow-widget:
+        0 24px 48px -16px rgba(var(--rgb-ink), 0.32),
+        0 4px 12px -4px rgba(var(--rgb-ink), 0.12);
 
     /* ---------- type ---------- */
-    --font-sans: 'Geist', 'Helvetica Neue', Arial, sans-serif;
-    --font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+    /* Two fonts in the whole ERP (owner, 2026-12-04: "max 2 font", standard
+       Google fonts that look the same on screen and in print): Noto Sans for
+       reading - body, tables, figures - and Poppins for headings, labels and
+       buttons. The PDFs use the same two from public/fonts (PrintFonts).
+       --font-mono keeps its name for the classes that use it; it is Poppins. */
+    --font-sans: 'Noto Sans', Arial, sans-serif;
+    --font-head: 'Poppins', 'Noto Sans', Arial, sans-serif;
+    --font-mono: var(--font-head);
 
     /* ---------- type sizes ----------
        One property a kind of text. Project settings -> Theme & fonts can
@@ -247,6 +284,8 @@
     --color-surface-dark: #1d2e25;
     --rgb-copper: 47, 107, 79;
     --gradient-dark: linear-gradient(135deg, #2a4535 0%, #0f1a14 100%);
+    /* Slot 4 is green - too close to this theme's copper. */
+    --color-chart-4: #9f6104;
 }
 
 [data-brand='royal'] {
@@ -265,6 +304,8 @@
     --color-surface-dark: #1b2436;
     --rgb-copper: 45, 93, 168;
     --gradient-dark: linear-gradient(135deg, #26375a 0%, #0e1320 100%);
+    /* Slot 5 is blue - too close to this theme's copper. */
+    --color-chart-5: #9f6104;
 }
 
 [data-mode='dark'] {
@@ -295,6 +336,18 @@
     --color-success-fill: #1c3021;
     --color-warning: #e0bb62;
     --color-warning-fill: #352b15;
+    --color-tick-read: var(--color-copper-text);
+
+    /* Categorical chart colours, brightened for the dark page. */
+    --color-chart-2: #4fb3c4;
+    --color-chart-3: #c77bb3;
+    --color-chart-4: #95c063;
+    --color-chart-5: #7f9cf0;
+    --color-chart-6: #e8826c;
+    --color-chart-7: #e8b84a;
+    --color-chart-8: #a58ce8;
+    --color-chart-9: #ef8fb6;
+    --color-chart-10: #c4a77d;
 
     /* Shadows and the scrim stay black, not the light ink. */
     --rgb-ink: 0, 0, 0;
@@ -342,6 +395,7 @@
     --color-surface-dark: #15251c;
     --rgb-copper: 92, 184, 131;
     --gradient-dark: linear-gradient(135deg, #1f3328 0%, #080d0a 100%);
+    --color-chart-4: #d8932f;
 }
 
 [data-mode='dark'][data-brand='royal'],
@@ -355,6 +409,7 @@
     --color-surface-dark: #151d2d;
     --rgb-copper: 111, 162, 238;
     --gradient-dark: linear-gradient(135deg, #1f2b45 0%, #080b12 100%);
+    --color-chart-5: #d8932f;
 }
 
 /* Expose tokens to Tailwind so utilities read the same source of truth */
@@ -393,6 +448,7 @@
     --color-success-fill: var(--color-success-fill);
     --color-warning: var(--color-warning);
     --color-warning-fill: var(--color-warning-fill);
+    --color-tick-read: var(--color-tick-read);
 
     /* Sizes, from the --fs-* properties, so Theme & fonts moves them. The
        named ones replace the hand-set text-[15px] of old views. */
@@ -427,6 +483,15 @@
         display: none !important;
     }
 
+    /* Tailwind 4 leaves buttons on the arrow cursor; anything that can be
+       clicked shows the hand. A disabled one keeps its not-allowed cursor. */
+    button:not(:disabled),
+    [role="button"]:not([aria-disabled="true"]),
+    label:has(> input[type="checkbox"]:not(:disabled)),
+    label:has(> input[type="radio"]:not(:disabled)) {
+        cursor: pointer;
+    }
+
     html {
         -webkit-text-size-adjust: 100%;
     }
@@ -438,6 +503,8 @@
         font-family: var(--font-sans);
         font-size: var(--fs-base);
         line-height: 1.5;
+        /* Figures line up down a column. */
+        font-variant-numeric: tabular-nums;
         -webkit-font-smoothing: antialiased;
         -moz-osx-font-smoothing: grayscale;
         /* The body never scrolls sideways - ADR-018. */
@@ -448,7 +515,7 @@
     h2,
     h3,
     h4 {
-        font-family: var(--font-sans);
+        font-family: var(--font-head);
         font-weight: 500;
         color: var(--color-ink);
         letter-spacing: -0.01em;
@@ -519,9 +586,12 @@
         font-size: var(--fs-nav);
     }
 
-    /* A tile's big figure, a little smaller on a narrow screen. */
+    /* A tile's big figure: one size on every tile in the project, shrinking
+       only when the tile itself is too narrow for it (a lakh in a drawer).
+       cqi is the tile's width when the tile is a container (x-stat is); with
+       no container it reads the viewport, so the figure stays at full size. */
     .t-figure {
-        font-size: clamp(calc(var(--fs-figure) * 0.78), 2.6vw, var(--fs-figure));
+        font-size: min(var(--text-figure-sm), 13cqi);
     }
 
     /* Underlined input, in every state (reference .field__input).
@@ -664,6 +734,10 @@
        down when pressed. The primary's shadow is copper-tinted so it reads
        as a glow of the button rather than a grey smudge under it. */
     .u-btn {
+        /* A button's label stays on one line. Buttons have a fixed height
+           (h-9 / h-12), so a wrapped label ("GIVE / LOGIN") spills out of
+           the box in a narrow table column. */
+        white-space: nowrap;
         transition:
             color var(--dur-fast) var(--ease-out),
             background-color var(--dur-fast) var(--ease-out),
@@ -742,6 +816,50 @@
         .u-lift:hover {
             transform: translateY(-3px);
             box-shadow: var(--shadow-card);
+        }
+    }
+
+    /* The school assistant's chat window (livewire/chatbot/chat-drawer): a
+       deliberate exception to sharp, flat panels - owner, 2026-10-04. Below
+       sm it is the whole screen, so it drops the corners and the shadow. */
+    .u-chat-window {
+        border-radius: 0;
+    }
+
+    @media (min-width: 640px) {
+        .u-chat-window {
+            border-radius: var(--radius-widget);
+            box-shadow: var(--shadow-widget);
+        }
+    }
+
+    /* "typing…": three dots rising in turn. Still for reduced motion. */
+    .u-typing-dots > span {
+        display: inline-block;
+        width: 6px;
+        height: 6px;
+        border-radius: var(--radius-avatar);
+        background-color: currentColor;
+        animation: u-typing-dot 1s ease-in-out infinite;
+    }
+
+    .u-typing-dots > span:nth-child(2) {
+        animation-delay: 0.15s;
+    }
+
+    .u-typing-dots > span:nth-child(3) {
+        animation-delay: 0.3s;
+    }
+
+    @keyframes u-typing-dot {
+        0%, 60%, 100% { opacity: 0.3; transform: translateY(0); }
+        30% { opacity: 1; transform: translateY(-3px); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .u-typing-dots > span {
+            animation: none;
+            opacity: 0.6;
         }
     }
 
@@ -932,6 +1050,13 @@
         animation-delay: calc(var(--dur-grow) + var(--i, 0) * var(--stagger));
     }
 
+    /* The busy cover's bar for a step with nothing to count (the AI
+       reading a form): a third of the bar sweeping across, so it reads as
+       "working" and never as a number. */
+    .u-busy-sweep {
+        animation: busy-sweep 1.4s var(--ease-out) infinite;
+    }
+
     /* Chart tooltip: hidden until its mark is hovered or focused. Values are
        also in the table beside the chart, so this only ever adds. */
     .u-tip {
@@ -966,7 +1091,8 @@
 
         .u-grow-x,
         .u-grow-y,
-        .u-fade-in {
+        .u-fade-in,
+        .u-busy-sweep {
             animation: none;
             transition: none;
         }
@@ -1074,6 +1200,16 @@
 @keyframes grow-y {
     from {
         transform: scaleY(0);
+    }
+}
+
+@keyframes busy-sweep {
+    from {
+        transform: translateX(-100%);
+    }
+
+    to {
+        transform: translateX(300%);
     }
 }
 
@@ -1192,6 +1328,21 @@
         justify-content: flex-start;
     }
 
+    /* A cell the card already carries elsewhere - in the identity line, or in
+       a money row the actions cell closes the card with - is left out of the
+       card instead of saying it twice (Fee setup -> Who pays what). */
+    table[data-stack] > tbody > tr > td[data-stack-hide] {
+        display: none;
+    }
+
+    /* A cell whose content is a line of text - a fee's heads - takes the
+       card's full width with its label above, instead of a narrow column
+       beside the label that breaks it a word a line. */
+    table[data-stack] > tbody > tr > td[data-stack-wide] {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.25rem;
+    }
+
     /* An empty cell would otherwise leave its label hanging over nothing. */
     table[data-stack] > tbody > tr > td:empty {
         display: none;
@@ -1280,6 +1431,142 @@
     }
 }
 
+/* The marks register is wide at every width - one column a subject - so on a
+   desktop too it scrolls inside its box with the student pinned, as data-pin
+   does on a tablet. Unlayered for the same reason as the block above. */
+@media (min-width: 1024px) {
+    table.u-register > thead > tr > th:first-child,
+    table.u-register > tbody > tr > td:first-child {
+        position: sticky;
+        left: 0;
+        z-index: 2;
+        background-color: var(--color-surface-raised);
+        border-right: 1px solid var(--color-line);
+    }
+
+    table.u-register > tbody > tr:hover > td:first-child {
+        background-color: var(--color-surface-tint);
+    }
+
+    table.u-register > thead:not([data-plain]) > tr > th:first-child {
+        background-color: var(--color-copper);
+    }
+}
+
+/* The class fee chart (Fee setup -> Class fee chart) is a matrix (ADR-018):
+   it scrolls inside its own box at every width with the class pinned on the
+   left - .fc-pin, not :first-child, since the second heading row starts with
+   an instalment. Unlayered for the same reason as the blocks above. */
+table.u-fee-chart .fc-pin {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    min-width: 7rem;
+    background-color: var(--color-surface-raised);
+    border-right: 1px solid var(--color-line);
+}
+
+table.u-fee-chart > thead .fc-pin {
+    z-index: 3;
+    background-color: var(--color-copper);
+}
+
+table.u-fee-chart > tbody > tr:hover > .fc-pin {
+    background-color: var(--color-surface-tint);
+}
+
+/* A row with a box to fix is tinted, pinned cell too - always beside the
+   "Fix the red boxes" words under the class. */
+table.u-fee-chart > tbody > tr.fc-error,
+table.u-fee-chart > tbody > tr.fc-error > .fc-pin {
+    background-color: var(--color-error-fill);
+}
+
+/* A row's tick box for "Give fees to students": a 40px square to tap, the
+   box itself small. Ticked rows show it in the pinned class cell too. On the
+   copper heading the box is ink, so a tick reads on copper. */
+table.u-fee-chart .fc-tick {
+    display: inline-flex;
+    width: 2.5rem;
+    height: 2.5rem;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+
+table.u-fee-chart .fc-tick > input {
+    accent-color: var(--color-copper);
+    cursor: pointer;
+}
+
+table.u-fee-chart > thead .fc-tick > input {
+    accent-color: var(--color-ink);
+}
+
+table.u-fee-chart > tbody > tr > .fc-pin.fc-picked {
+    background-color: var(--color-surface-tint);
+}
+
+/* A fee box: wide enough for 99,99,999, tall enough to tap (44px). */
+table.u-fee-chart .fc-box {
+    width: 6.5rem;
+    min-height: 2.75rem;
+    padding-inline: 0.25rem;
+    text-align: right;
+}
+
+@media print {
+    /* Only the chart, on A4 across, like the paper one. */
+    [data-fee-chart] {
+        page: fee-chart;
+    }
+
+    [data-fee-chart] .fc-scroll {
+        overflow: visible;
+        border: 0;
+    }
+
+    table.u-fee-chart {
+        font-size: 9pt;
+    }
+
+    table.u-fee-chart .fc-pin {
+        position: static;
+    }
+
+    table.u-fee-chart th,
+    table.u-fee-chart td {
+        border: 1px solid var(--color-line-strong);
+        padding: 0.25rem 0.375rem;
+    }
+
+    table.u-fee-chart .fc-box {
+        width: 100%;
+        min-height: 0;
+        border: 0;
+        background: none;
+        padding: 0;
+    }
+
+    table.u-fee-chart .fc-box::placeholder {
+        color: var(--color-ink);
+    }
+}
+
+@page fee-chart {
+    size: A4 landscape;
+    margin: 10mm;
+}
+
+/* A row with a box refused stays tinted at every width: the stacked card and
+   the pinned cell paint their own background above. Always beside the
+   message under the name - colour is never the only sign. */
+table.u-register > tbody > tr.bg-error-fill,
+table.u-register > tbody > tr.bg-error-fill > td:first-child {
+    background-color: var(--color-error-fill);
+}
+
 /* ----------------------------------------------------------------------------
    Table headings wear the theme's brand colour (owner, 2026-09-14): copper,
    forest or royal from --color-copper, with the light-on-brand text the primary
@@ -1315,6 +1602,17 @@ thead:not([data-plain]) > tr:not([data-plain]) > th :is(.text-ink, .text-ink-sof
 
 thead:not([data-plain]) > tr > th[data-closed] {
     background-color: var(--color-copper-deep);
+}
+
+/* A record row a screen marks done - a gap filled on Incomplete data - stays
+   green at every width. The stacked card (below 768) and the pinned tablet
+   row repaint their own background in the blocks above, so without this the
+   green would only show on a desktop. Always beside a "Saved" word: colour is
+   never the only sign. */
+table[data-stack] > tbody > tr[data-done],
+table[data-pin] > tbody > tr[data-done],
+table[data-pin] > tbody > tr[data-done] > td {
+    background-color: var(--color-success-fill);
 }
 
 /* Printing a page - a seat plan for the hall door - prints the page, not the
@@ -1441,6 +1739,70 @@ thead:not([data-plain]) > tr > th[data-closed] {
     min-height: 5rem;
 }
 
+/* ---------- bold, a kind of text at a time ----------
+   Theme & fonts can make any kind of text bold on its own (AppearanceService
+   puts --fw-<role>: 700 on <html style>, the same way as the --fs-* sizes).
+   Each rule below only applies while its property is on <html>, so a look
+   nobody touched keeps every weight exactly as built - font-medium, <strong>
+   and the rest included. While it is on it wins over a weight utility on the
+   same element (font-medium on a label), so the whole kind of text turns bold;
+   children that set their own weight (a <strong> inside) keep it. */
+@layer utilities {
+    :root[style*='--fw-display:'] :is(h1, .t-display) {
+        font-weight: var(--fw-display);
+    }
+
+    :root[style*='--fw-title:'] :is(h2, .t-title) {
+        font-weight: var(--fw-title);
+    }
+
+    :root[style*='--fw-heading:'] :is(h3, h4, .text-heading, .text-heading-lg) {
+        font-weight: var(--fw-heading);
+    }
+
+    :root[style*='--fw-lead:'] :is(.text-lead, .text-lead-lg) {
+        font-weight: var(--fw-lead);
+    }
+
+    :root[style*='--fw-body:'] :is(.text-body, .text-body-lg) {
+        font-weight: var(--fw-body);
+    }
+
+    :root[style*='--fw-base:'] body {
+        font-weight: var(--fw-base);
+    }
+
+    :root[style*='--fw-small:'] :is(small, .text-sm, .text-xs) {
+        font-weight: var(--fw-small);
+    }
+
+    :root[style*='--fw-label:'] :is(th, .t-overline) {
+        font-weight: var(--fw-label);
+    }
+
+    :root[style*='--fw-button:'] :is(.t-label, .badge) {
+        font-weight: var(--fw-button);
+    }
+
+    :root[style*='--fw-input:'] :is(input, select, textarea, .u-input, .u-textarea) {
+        font-weight: var(--fw-input);
+    }
+
+    :root[style*='--fw-nav:'] .t-nav {
+        font-weight: var(--fw-nav);
+    }
+
+    :root[style*='--fw-figure:'] :is(.t-figure, .text-figure-sm, .text-figure-md, .text-figure-xl, .stat) {
+        font-weight: var(--fw-figure);
+    }
+}
+
+/* The phone-card labels' own rule is unlayered (the data-stack block above),
+   so their bold is unlayered too, and wins on specificity. */
+:root[style*='--fw-card:'] table[data-stack] > tbody > tr > td::before {
+    font-weight: var(--fw-card);
+}
+
 @media print {
     [data-print-only] {
         display: block !important;
@@ -1461,5 +1823,131 @@ thead:not([data-plain]) > tr > th[data-closed] {
 
     body {
         background: #fff !important;
+    }
+}
+
+/* No thin bar across the top while wire:navigate loads (config/livewire.php
+   says why it is hidden here and not there). */
+#nprogress {
+    display: none !important;
+}
+
+/* --------------------------------------------------------------------------
+   Marks entry and the marks register read like a spreadsheet (owner,
+   2026-11-21): every box a cell with its own grid line, the box filling the
+   cell with no underline, the cell being typed in outlined, its row tinted,
+   and the heading row frozen while the sheet scrolls inside its own box.
+   From 768px only - below it each student is still a card (data-stack).
+   Unlayered, so it wins over .u-marks and the data-pin rules above.
+
+     <div class="u-sheet-wrap">   the scrolling box, heading kept in view
+     <table class="u-sheet">      the grid lines and cells
+   -------------------------------------------------------------------------- */
+@media (min-width: 768px) {
+    .u-sheet-wrap {
+        max-height: 72vh;
+        overflow: auto;
+        border-block: 1px solid var(--color-line-strong);
+    }
+
+    /* Separate borders: collapsed ones do not travel with sticky cells. */
+    table.u-sheet {
+        border-collapse: separate;
+        border-spacing: 0;
+    }
+
+    table.u-sheet > thead {
+        position: sticky;
+        top: 0;
+        z-index: 3;
+    }
+
+    table.u-sheet > thead > tr > :is(th, td),
+    table.u-sheet > tbody > tr > td {
+        border-right: 1px solid var(--color-line);
+        border-bottom: 1px solid var(--color-line);
+    }
+
+    table.u-sheet > thead > tr > :is(th, td) {
+        padding: 0.375rem 0.5rem;
+    }
+
+    table.u-sheet > tbody > tr {
+        border-bottom: 0;
+    }
+
+    table.u-sheet > tbody > tr > td {
+        height: 2.5rem;
+        padding: 0.25rem 0.5rem;
+        vertical-align: middle;
+    }
+
+    table.u-sheet > tbody > tr > td:first-child,
+    table.u-sheet > thead > tr > :first-child {
+        padding-left: 0.75rem;
+    }
+
+    table.u-sheet > tbody > tr > td:last-child,
+    table.u-sheet > thead > tr > :last-child {
+        padding-right: 0.5rem;
+    }
+
+    /* A box fills its cell, as a spreadsheet cell does. */
+    table.u-sheet > tbody > tr > td:has(> input) {
+        padding: 0;
+    }
+
+    table.u-sheet .m-box {
+        display: block;
+        width: 100%;
+        min-width: 4.5rem;
+        height: 2.5rem;
+        padding: 0 0.5rem;
+        border: 0;
+        border-radius: 0;
+        background-color: transparent;
+        background-image: none;
+        text-align: center;
+    }
+
+    /* The cell being typed in. */
+    table.u-sheet .m-box:focus {
+        outline: 2px solid var(--color-success);
+        outline-offset: -2px;
+        background-color: var(--color-surface-raised);
+    }
+
+    table.u-sheet .m-box:disabled {
+        background-color: var(--color-surface-sunk);
+    }
+
+    /* A box to fix: red inside the cell (marks-grid.js / register-grid.js cellClass). */
+    table.u-sheet .m-box.border-error,
+    table.u-sheet .m-box[aria-invalid='true'] {
+        background-color: var(--color-error-fill);
+        box-shadow: inset 0 0 0 2px var(--color-error);
+    }
+
+    /* The student column stays put while the sheet scrolls sideways. */
+    table.u-sheet > thead > tr > :first-child,
+    table.u-sheet > tbody > tr > td:first-child {
+        position: sticky;
+        left: 0;
+        z-index: 2;
+        background-color: var(--color-surface-raised);
+        border-right: 1px solid var(--color-line-strong);
+    }
+
+    table.u-sheet > thead:not([data-plain]) > tr:not([data-plain]) > th:first-child {
+        background-color: var(--color-copper);
+    }
+
+    table.u-sheet > thead > tr[data-plain] > :first-child {
+        background-color: var(--color-surface-tint);
+    }
+
+    /* The row being typed in, pinned name cell too. */
+    table.u-sheet > tbody > tr:focus-within > td {
+        background-color: var(--color-surface-tint);
     }
 }

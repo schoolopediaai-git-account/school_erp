@@ -29,10 +29,15 @@ it('opens the notification panel at both widths', function () {
         $browser->script("document.querySelector('button[aria-label*=\"otification\"]')?.click();");
         $browser->waitForText('NOTIFICATIONS', 10)->pause(400)->screenshot('notification-bell-desktop');
 
-        // The panel must not push the page sideways, at a phone width either.
+        // At a phone width the bar keeps only the account (2026-10-05): the
+        // bell, theme and pencil are rows of the account menu instead.
         $browser->resize(390, 844)->visit('/dashboard')->waitForText('Dashboard')->pause(600);
-        $browser->script("document.querySelector('button[aria-label*=\"otification\"]')?.click();");
-        $browser->waitForText('NOTIFICATIONS', 10)->pause(400);
+        expect($browser->script("return getComputedStyle(document.querySelector('header button[aria-label*=\"otification\"]').closest('.lg\\\\:flex')).display;")[0])->toBe('none');
+        $browser->click('header button[aria-label="Account"]')
+            ->waitFor('[role="menu"] a[href$="/notifications"]', 10)
+            ->assertVisible('[role="menu"] a[href$="/notifications"]')
+            ->assertVisible('[role="menu"] button[role="menuitem"][aria-pressed]')
+            ->pause(400);
 
         expect($browser->script('return document.documentElement.scrollWidth - window.innerWidth;')[0])
             ->toBeLessThanOrEqual(0);

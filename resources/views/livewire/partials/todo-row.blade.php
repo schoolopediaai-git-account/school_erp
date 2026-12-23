@@ -2,15 +2,22 @@
      works from the keyboard and says what it will do. A task somebody gave
      this person says who, carries its status, and offers "Update" instead of
      "Remove" - it was not theirs to drop. --}}
+@php $canEditTodo = Gate::allows('todo.use:edit'); @endphp
 <li wire:key="todo-{{ $todo->id }}" class="group flex items-start gap-4 border-t border-line-soft px-6 py-4 transition-colors duration-200 first:border-t-0 hover:bg-surface-alt">
-    <button
-        type="button"
-        role="checkbox"
-        aria-checked="{{ $todo->isDone() ? 'true' : 'false' }}"
-        aria-label="{{ $todo->isDone() ? __('Mark “:title” not done', ['title' => $todo->title]) : __('Mark “:title” done', ['title' => $todo->title]) }}"
-        wire:click="toggle({{ $todo->id }})"
-        wire:loading.attr="disabled"
-        wire:target="toggle({{ $todo->id }})"
+    {{-- Without Edit the tick is only a picture of the state, not a button. --}}
+    <{{ $canEditTodo ? 'button' : 'span' }}
+        @if ($canEditTodo)
+            type="button"
+            role="checkbox"
+            aria-checked="{{ $todo->isDone() ? 'true' : 'false' }}"
+            aria-label="{{ $todo->isDone() ? __('Mark “:title” not done', ['title' => $todo->title]) : __('Mark “:title” done', ['title' => $todo->title]) }}"
+            wire:click="toggle({{ $todo->id }})"
+            wire:loading.attr="disabled"
+            wire:target="toggle({{ $todo->id }})"
+        @else
+            role="img"
+            aria-label="{{ $todo->isDone() ? __('Done') : ($todo->isInProgress() ? __('In progress') : __('Not done')) }}"
+        @endif
         @class([
             'mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center border-2 transition-colors duration-200',
             'border-copper bg-copper text-ink-invert hover:border-copper-deep hover:bg-copper-deep' => $todo->isDone(),
@@ -21,7 +28,7 @@
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" class="h-3.5 w-3.5" aria-hidden="true">
             <path d="m3 8.5 3.25 3.25L13 5" />
         </svg>
-    </button>
+    </{{ $canEditTodo ? 'button' : 'span' }}>
 
     <div class="flex min-w-0 flex-1 flex-col gap-1">
         <p @class([
@@ -61,14 +68,14 @@
         @endif
     </div>
 
-    @if ($todo->isAssigned())
+    @if ($todo->isAssigned() && $canEditTodo)
         <button
             type="button"
             wire:click="editStatus({{ $todo->id }})"
             class="t-label shrink-0 border border-line px-2 py-1 text-sm text-ink transition-colors duration-200 hover:border-copper hover:text-copper"
             aria-label="{{ __('Update the status of “:title”', ['title' => $todo->title]) }}"
         >{{ __('Update') }}</button>
-    @else
+    @elseif (! $todo->isAssigned() && Gate::allows('todo.use:delete'))
         <button
             type="button"
             wire:click="$set('confirmingDelete', {{ $todo->id }})"

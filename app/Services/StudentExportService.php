@@ -2,14 +2,14 @@
 
 namespace App\Services;
 
+use App\Models\Accounts\AccountCompany;
 use App\Models\Student;
+use App\Services\Accounts\StudentCompanyResolver;
+use App\Support\Imports\HasSheetColumns;
+use App\Support\Imports\Sheet;
+use App\Support\Imports\SheetExport;
 use App\Support\Privacy\Mask;
 use Illuminate\Database\Eloquent\Builder;
-use OpenSpout\Common\Entity\Row;
-use OpenSpout\Common\Entity\Style\Style;
-use OpenSpout\Writer\XLSX\Entity\SheetView;
-use OpenSpout\Writer\XLSX\Options;
-use OpenSpout\Writer\XLSX\Writer;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -17,42 +17,72 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * their class this session, their Parent ID and both parents - one row per
  * student.
  *
- * Streamed row by row (OpenSpout), so a school of a few thousand never holds
- * the whole register in memory. Aadhaar is masked, as on every screen that is
- * read over a shared desk (Support\Privacy\Mask); nothing on payroll or fees.
+ * Streamed row by row (Support\Imports\Sheet), so a school of a few thousand
+ * never holds the whole register in memory. Aadhaar is masked, as on every
+ * screen that is read over a shared desk (Support\Privacy\Mask); nothing on
+ * payroll or fees.
  */
-class StudentExportService
+class StudentExportService implements SheetExport
 {
+    use HasSheetColumns;
+
     /** Students fetched per database round trip. */
     private const CHUNK = 200;
 
-    /** @return list<string> the header row */
-    public function headings(): array
+    /**
+     * Whether this is the import's sheet (forImport()). Only that sheet has
+     * the hand-picked School / Company column. The Board column is on both:
+     * the board is never shown on screens or prints, but the Students export
+     * carries it (owner, 2026-12-06).
+     */
+    private bool $forImport = false;
+
+    /** @var array<int, string>|null company id => name, read once */
+    private ?array $companyNames = null;
+
+    private function companyName(Student $student): ?string
     {
-        return array_keys($this->columns());
+        if ($student->account_company_id === null) {
+            return null;
+        }
+
+        $this->companyNames ??= AccountCompany::query()->pluck('name', 'id')->map(fn ($n) => (string) $n)->all();
+
+        return $this->companyNames[(int) $student->account_company_id] ?? null;
+    }
+
+    /** The same sheet for StudentImportService. */
+    public function forImport(): static
+    {
+        $sheet = clone $this;
+        $sheet->forImport = true;
+
+        return $sheet;
     }
 
     /** @param  Builder<Student>  $students  already filtered the way the list is */
     public function download(Builder $students, string $fileName): StreamedResponse
     {
-        return response()->streamDownload(function () use ($students) {
-            $options = new Options;
-            // Wide enough to read without dragging every column open.
-            $options->setColumnWidthForRange(18, 1, count($this->columns()));
+        return Sheet::download($fileName, __('Students'), $this->headings(), $this->rows($students), $this->requiredPositions());
+    }
 
-            $writer = new Writer($options);
-            $writer->openToFile('php://output');
-            // The header stays in view while scrolling down the register.
-            $writer->getCurrentSheet()->setName(__('Students'))->setSheetView((new SheetView)->setFreezeRow(2));
-
-            $writer->addRow(Row::fromValues($this->headings(), (new Style)->setFontBold()));
-
-            foreach ($this->rows($students) as $row) {
-                $writer->addRow(Row::fromValues($row));
-            }
-
-            $writer->close();
-        }, $fileName, ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
+    /**
+     * What the admission form will not save a student without
+     * (StudentRequest) - marked on the sheet so a school filling it in knows
+     * what to collect. The import itself still takes a blank (see
+     * StudentImportService).
+     *
+     * @return list<string>
+     */
+    protected function required(): array
+    {
+        return [
+            'Admission date', 'Admission type', 'Class',
+            'First name', 'Last name', 'Date of birth', 'Gender', 'Category',
+            'Address', 'City / town', 'District', 'State', 'PIN code',
+            'Emergency contact', 'Emergency relationship', 'Emergency mobile',
+            'Father name', 'Father mobile', 'Mother name',
+        ];
     }
 
     /**
@@ -68,9 +98,22 @@ class StudentExportService
             'family', 'father', 'mother', 'familyMembers',
         ]);
 
-        foreach ($query->lazyById(self::CHUNK) as $student) {
+        // lazy(), not lazyById(): the rows come in the list's own order (the
+        // headings' sort), and paging by id under another order skips rows.
+        foreach ($query->lazy(self::CHUNK) as $student) {
             yield array_map(fn (callable $cell) => $cell($student), array_values($this->columns()));
         }
+    }
+
+    /**
+     * One student's row, heading => cell - what an import compares before and
+     * after it saves them (StudentImportService::snapshot()).
+     *
+     * @return array<string, string|int|float|null>
+     */
+    public function cellsOf(Student $student): array
+    {
+        return array_map(fn (callable $cell) => $cell($student), $this->columns());
     }
 
     /**
@@ -79,7 +122,7 @@ class StudentExportService
      *
      * @return array<string, callable(Student): (string|int|float|null)>
      */
-    private function columns(): array
+    protected function columns(): array
     {
         $date = fn ($value) => $value?->format('d/m/Y');
         $yes = fn (bool $value) => $value ? __('Yes') : __('No');
@@ -96,6 +139,12 @@ class StudentExportService
             __('Roll no') => fn (Student $s) => $enrol($s)?->roll_no,
             __('Stream') => fn (Student $s) => $enrol($s)?->lookupLabel('stream_code'),
             __('House') => fn (Student $s) => $enrol($s)?->lookupLabel('house_code'),
+            __('Board') => fn (Student $s) => $s->lookupLabel('board_code'),
+            // The accounts company picked by hand - only when the school picks
+            // it so (multi-company plan §4.1), and only on the import's sheet.
+            ...($this->forImport && app(StudentCompanyResolver::class)->mode() === StudentCompanyResolver::BY_MANUAL
+                ? [__('School / Company') => fn (Student $s) => $this->companyName($s)]
+                : []),
             // The student
             __('First name') => fn (Student $s) => $s->first_name,
             __('Middle name') => fn (Student $s) => $s->middle_name,
@@ -118,7 +167,7 @@ class StudentExportService
             __('Single girl child') => fn (Student $s) => $yes((bool) $s->is_single_girl_child),
             __('Single parent') => fn (Student $s) => $yes((bool) $s->is_single_parent),
             __('CWSN') => fn (Student $s) => $yes((bool) $s->is_cwsn),
-            __('UDID') => fn (Student $s) => $s->udid,
+            __('UDISE') => fn (Student $s) => $s->udid,
             // Home and emergency
             __('Address') => fn (Student $s) => $s->permanent_address,
             __('City / town') => fn (Student $s) => $s->permanent_city,

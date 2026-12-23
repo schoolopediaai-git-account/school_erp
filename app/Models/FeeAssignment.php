@@ -47,6 +47,12 @@ class FeeAssignment extends Model
         return $this->belongsTo(FeeStructureVersion::class, 'fee_structure_version_id');
     }
 
+    /** @return BelongsTo<FeeGroup, $this> the fee group that put this head on them; null when given on its own */
+    public function group(): BelongsTo
+    {
+        return $this->belongsTo(FeeGroup::class, 'fee_group_id');
+    }
+
     /** @return HasMany<FeeDemand, $this> */
     public function demands(): HasMany
     {

@@ -76,7 +76,7 @@
                 <tbody>
                     @foreach ($summary['subjects'] as $row)
                         <tr class="border-b border-line-soft" wire:key="sum-sub-{{ $row->id }}">
-                            <td class="px-3 py-2 font-medium text-ink" data-cell="identity">{{ $row->subject?->name }}</td>
+                            <td class="px-3 py-2 font-medium text-ink" data-cell="identity">{{ $row->subject?->name }} <x-subject-tag :subject="$row->subject" class="block" /></td>
                             <td class="t-num px-3 py-2 md:text-right" data-label="{{ __('Pass %') }}">{{ $pct($row->passPercent()) }}</td>
                             <td class="t-num px-3 py-2 md:text-right" data-label="{{ __('Average') }}">{{ $pct($row->average_percent) }}</td>
                             <td class="t-num px-3 py-2 md:text-right" data-label="{{ __('Highest') }}">{{ $pct($row->highest_percent) }}</td>

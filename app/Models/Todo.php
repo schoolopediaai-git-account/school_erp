@@ -10,8 +10,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /**
- * One item on a user's to-do list - written by that user, or handed to them
- * by the principal or the admin (assigned_by).
+ * One item on a user's to-do list - written by that user, or handed to a
+ * member of staff by the principal or the admin (assigned_by, staff_id). A
+ * task given to staff with no login yet has no user_id until they get one.
  *
  * Always reached through a relation on the signed-in user, which is the whole
  * access rule: $user->todos() for the person who does it, and
@@ -45,6 +46,17 @@ class Todo extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * The member of staff it was given to. Set on every handed-over task,
+     * login or not; user_id follows it once they have one.
+     *
+     * @return BelongsTo<Staff, $this>
+     */
+    public function staff(): BelongsTo
+    {
+        return $this->belongsTo(Staff::class)->withTrashed();
     }
 
     /** Who handed it over, or null for a task the person wrote themselves. @return BelongsTo<User, $this> */

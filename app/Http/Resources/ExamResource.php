@@ -26,8 +26,8 @@ class ExamResource extends JsonResource
             'kind_label' => $this->kindLabel(),
             'term' => $this->term_code,
             'term_label' => $this->termLabel(),
-            'starts_on' => $this->starts_on->toDateString(),
-            'ends_on' => $this->ends_on->toDateString(),
+            'starts_on' => $this->starts_on?->toDateString(),
+            'ends_on' => $this->ends_on?->toDateString(),
             'classes' => $this->whenLoaded('classes', fn () => $this->classes->sortBy('sequence')->pluck('code')->values()),
             'published_at' => $this->published_at?->toIso8601String(),
         ];

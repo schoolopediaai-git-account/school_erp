@@ -4,6 +4,7 @@ namespace App\Livewire\Settings;
 
 use App\Models\ActivityLog as ActivityLogRow;
 use App\Models\User;
+use App\Support\Context\SchoolContext;
 use Illuminate\Contracts\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Livewire\Attributes\Layout;
@@ -85,7 +86,12 @@ class ActivityLog extends Component
     #[Layout('components.layouts.app')]
     public function render()
     {
+        // The session picked in the top bar (owner, 2026-12-06): every row
+        // carries the session its writer was working in.
+        $sessionId = app(SchoolContext::class)->sessionId();
+
         $rows = ActivityLogRow::query()
+            ->where('academic_session_id', $sessionId)
             ->when($this->search !== '', function ($q) {
                 $term = '%'.$this->search.'%';
                 $q->where(fn ($w) => $w->where('summary', 'like', $term)
@@ -112,7 +118,7 @@ class ActivityLog extends Component
                 'settings' => __('Settings & masters'),
                 'sign-ins' => __('Sign-ins'),
             ],
-            'today' => ActivityLogRow::whereDate('created_at', today())->count(),
+            'today' => ActivityLogRow::query()->where('academic_session_id', $sessionId)->whereDate('created_at', today())->count(),
         ]);
     }
 

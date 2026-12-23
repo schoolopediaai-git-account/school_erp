@@ -34,8 +34,10 @@ class ExamPaperResource extends JsonResource
                 'id' => $this->subject_id,
                 'code' => $subject?->code,
                 'name' => $subject?->name,
-                // MARKS, GRADE or MARKS_TO_GRADE.
+                // MARKS, GRADE, MARKS_TO_GRADE or MARKS_OR_GRADE.
                 'result_as' => $subject?->result_as,
+                // Each student gets marks, or a grade picked instead.
+                'either' => (bool) $subject?->takesEitherMarksOrGrade(),
             ],
             'on' => $this->exam_on?->toDateString(),
             'starts_at' => $this->startsAt(),

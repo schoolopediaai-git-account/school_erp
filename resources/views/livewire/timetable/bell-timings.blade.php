@@ -3,6 +3,9 @@
     $sorted = collect($form['slots'])->sortBy('starts_at')->values();
     $periodRows = $sorted->where('kind', \App\Models\BellSlot::PERIOD)->values();
     $isDefault = $current?->is_default ?? ($schedules->isEmpty());
+    // Saving this form is an Edit of the timing open, or an Add for a new
+    // one. Without it the timing is shown read-only, with nothing to press.
+    $canWrite = Gate::allows($scheduleId ? 'settings.bell-timings:edit' : 'settings.bell-timings:add');
     $hm = fn (?string $t) => $t && preg_match('/^\d\d:\d\d$/', $t) ? \Illuminate\Support\Carbon::createFromFormat('H:i', $t)->format('g:i a') : '';
 @endphp
 
@@ -35,27 +38,35 @@
                 @endif
             </button>
         @endforeach
-        <button
-            type="button"
-            wire:click="startNew"
-            @class([
-                't-label flex items-center gap-1.5 border border-dashed px-4 py-2.5 text-sm transition-colors duration-200',
-                'border-copper bg-surface-tint text-copper-text' => $scheduleId === null,
-                'border-line-strong text-ink-muted hover:border-copper hover:text-copper-text' => $scheduleId !== null,
-            ])
-        >+ {{ __('New timing') }}</button>
+        @can('settings.bell-timings:add')
+            <button
+                type="button"
+                wire:click="startNew"
+                @class([
+                    't-label flex items-center gap-1.5 border border-dashed px-4 py-2.5 text-sm transition-colors duration-200',
+                    'border-copper bg-surface-tint text-copper-text' => $scheduleId === null,
+                    'border-line-strong text-ink-muted hover:border-copper hover:text-copper-text' => $scheduleId !== null,
+                ])
+            >+ {{ __('New timing') }}</button>
+        @endcan
     </nav>
 
+    @if ($schedules->isEmpty() && ! $canWrite)
+        <p class="border border-dashed border-line bg-surface-raised px-5 py-8 text-body text-ink-muted">{{ __('No bell timing has been set up yet.') }}</p>
+    @else
     <div class="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-x-(--gutter)">
         {{-- ------------------------------------------------------- the day --}}
         <section class="u-hover-shadow flex flex-col gap-6 border border-line border-t-[3px] border-t-copper bg-surface-raised p-4 sm:p-6" aria-label="{{ __('The day') }}">
+            <fieldset @disabled(! $canWrite) class="contents">
             <div class="max-w-sm">
                 <x-form.field name="form.name" :label="__('Name of this timing')" :placeholder="__('Main school')" required wire:model.blur="form.name" />
             </div>
 
             <div class="flex flex-col gap-1">
                 <p class="t-overline text-ink-muted">{{ __('The day, top to bottom') }}</p>
-                <p class="text-sm text-ink-soft">{{ __('Tap a time to set it on the clock. Rows sort themselves by start time when you save.') }}</p>
+                @if ($canWrite)
+                    <p class="text-sm text-ink-soft">{{ __('Tap a time to set it on the clock. Rows sort themselves by start time when you save.') }}</p>
+                @endif
             </div>
 
             <ol class="flex flex-col border-t border-line-soft">
@@ -86,7 +97,12 @@
                             wire:model.live="form.slots.{{ $i }}.kind"
                         />
 
-                        <button type="button" wire:click="removeRow({{ $i }})" class="t-label flex h-10 w-10 items-center justify-center self-end text-ink-muted transition-colors hover:bg-error-fill hover:text-error sm:order-last" aria-label="{{ __('Remove this row') }}">&times;</button>
+                        @if ($canWrite)
+                            <button type="button" wire:click="removeRow({{ $i }})" class="t-label flex h-10 w-10 items-center justify-center self-end text-ink-muted transition-colors hover:bg-error-fill hover:text-error sm:order-last" aria-label="{{ __('Remove this row') }}">&times;</button>
+                        @else
+                            {{-- Keeps the row's grid in step without the button. --}}
+                            <span class="h-10 w-10 sm:order-last" aria-hidden="true"></span>
+                        @endif
 
                         <label class="col-span-3 flex flex-col gap-1 sm:col-span-1">
                             <span class="t-overline text-sm text-ink-muted sm:sr-only">{{ __('Name (optional)') }}</span>
@@ -98,13 +114,13 @@
                                 'read' => "\$wire.form.slots[{$i}].starts_at",
                                 'write' => "\$wire.set('form.slots.{$i}.starts_at', v)",
                                 'label' => __('Starts'),
-                                'readOnly' => false,
+                                'readOnly' => ! $canWrite,
                             ])
                             @include('livewire.attendance.partials.clock-field', [
                                 'read' => "\$wire.form.slots[{$i}].ends_at",
                                 'write' => "\$wire.set('form.slots.{$i}.ends_at', v)",
                                 'label' => __('Ends'),
-                                'readOnly' => false,
+                                'readOnly' => ! $canWrite,
                             ])
                             <span @class([
                                 't-num mb-2 text-sm whitespace-nowrap',
@@ -116,11 +132,13 @@
                 @endforeach
             </ol>
 
-            <div class="grid grid-cols-3 gap-2 sm:flex">
-                <x-button variant="ghost" size="sm" wire:click="addRow('PERIOD')">+ {{ __('Period') }}</x-button>
-                <x-button variant="ghost" size="sm" wire:click="addRow('BREAK')">+ {{ __('Break') }}</x-button>
-                <x-button variant="ghost" size="sm" wire:click="addRow('ASSEMBLY')">+ {{ __('Assembly') }}</x-button>
-            </div>
+            @if ($canWrite)
+                <div class="grid grid-cols-3 gap-2 sm:flex">
+                    <x-button variant="ghost" size="sm" wire:click="addRow('PERIOD')">+ {{ __('Period') }}</x-button>
+                    <x-button variant="ghost" size="sm" wire:click="addRow('BREAK')">+ {{ __('Break') }}</x-button>
+                    <x-button variant="ghost" size="sm" wire:click="addRow('ASSEMBLY')">+ {{ __('Assembly') }}</x-button>
+                </div>
+            @endif
 
             @error('form')
                 <p class="border-l-[3px] border-l-error bg-error-fill px-4 py-3 text-sm text-error" role="alert">{{ $message }}</p>
@@ -128,8 +146,11 @@
 
             <div class="flex flex-col-reverse gap-3 border-t border-line-soft pt-5 sm:flex-row sm:items-center sm:justify-between">
                 <p class="text-sm text-ink-muted">{{ trans_choice('{0}No teaching periods yet.|{1}1 teaching period a day, at most.|[2,*]:count teaching periods a day, at most.', $periodCount, ['count' => $periodCount]) }}</p>
-                <x-button wire:click="save" wire:loading.attr="disabled">{{ $scheduleId ? __('Save timing') : __('Create timing') }}</x-button>
+                @if ($canWrite)
+                    <x-button wire:click="save" wire:loading.attr="disabled">{{ $scheduleId ? __('Save timing') : __('Create timing') }}</x-button>
+                @endif
             </div>
+            </fieldset>
         </section>
 
         {{-- ------------------------------------------------------ the week --}}
@@ -153,9 +174,13 @@
                                 <span class="t-num block text-sm text-ink-muted">{{ $n > 0 ? $hm($sorted->first()['starts_at'] ?? null).' – '.$hm($end) : __('Shut') }}</span>
                             </span>
                             <span class="flex items-center">
+                                @if ($canWrite)
                                 <button type="button" wire:click="stepDay({{ $d }}, -1)" class="flex h-9 w-9 items-center justify-center border border-line-strong text-ink transition-colors hover:border-copper hover:bg-surface-tint disabled:opacity-40" @disabled($n === 0) aria-label="{{ __('One period fewer on :day', ['day' => $dayName]) }}">−</button>
                                 <span class="t-num flex h-9 w-10 items-center justify-center border-y border-line-strong text-body font-medium text-ink">{{ $n }}</span>
                                 <button type="button" wire:click="stepDay({{ $d }}, 1)" class="flex h-9 w-9 items-center justify-center border border-line-strong text-ink transition-colors hover:border-copper hover:bg-surface-tint disabled:opacity-40" @disabled($n >= $periodCount) aria-label="{{ __('One period more on :day', ['day' => $dayName]) }}">+</button>
+                                @else
+                                <span class="t-num flex h-9 w-10 items-center justify-center text-body font-medium text-ink">{{ $n }}</span>
+                                @endif
                             </span>
                         </li>
                     @endforeach
@@ -169,11 +194,11 @@
                         <span class="font-medium text-ink">{{ trans_choice('{0}No class does right now.|{1}1 class does right now.|[2,*]:count classes do right now.', $followingDefault, ['count' => $followingDefault]) }}</span>
                     </p>
                 @else
-                    <p class="mb-3 text-sm text-ink-soft">{{ __('Tick the classes that run on this timing. The rest follow the default.') }}</p>
+                    <p class="mb-3 text-sm text-ink-soft">{{ $canWrite ? __('Tick the classes that run on this timing. The rest follow the default.') : __('The classes that run on this timing. The rest follow the default.') }}</p>
                     <div class="grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-3 lg:grid-cols-2">
                         @foreach ($classes as $class)
                             <label wire:key="cls-{{ $class->id }}" class="flex min-h-10 items-center gap-2 text-body text-ink">
-                                <input type="checkbox" value="{{ $class->id }}" wire:model="form.classes" class="h-4 w-4 accent-copper" />
+                                <input type="checkbox" value="{{ $class->id }}" wire:model="form.classes" class="h-4 w-4 accent-copper" @disabled(! $canWrite) />
                                 <span>{{ $class->name }}</span>
                                 @if ($class->bell_schedule_id && $class->bell_schedule_id !== $scheduleId)
                                     <span class="t-overline text-sm text-ink-muted">· {{ __('other') }}</span>
@@ -181,18 +206,27 @@
                             </label>
                         @endforeach
                     </div>
-                    <p class="mt-3 text-sm text-ink-muted">{{ __('Saved with the timing.') }}</p>
+                    @if ($canWrite)
+                        <p class="mt-3 text-sm text-ink-muted">{{ __('Saved with the timing.') }}</p>
+                    @endif
                 @endif
             </x-card>
 
             @if ($current && ! $current->is_default)
-                <div class="flex flex-col gap-2 sm:flex-row lg:flex-col">
-                    <x-button variant="ghost" wire:click="makeDefault">{{ __('Make this the default') }}</x-button>
-                    <x-button variant="ghost-danger" wire:click="$set('confirmingDelete', true)">{{ __('Remove this timing') }}</x-button>
-                </div>
+                @canany(['settings.bell-timings:edit', 'settings.bell-timings:delete'])
+                    <div class="flex flex-col gap-2 sm:flex-row lg:flex-col">
+                        @can('settings.bell-timings:edit')
+                            <x-button variant="ghost" wire:click="makeDefault">{{ __('Make this the default') }}</x-button>
+                        @endcan
+                        @can('settings.bell-timings:delete')
+                            <x-button variant="ghost-danger" wire:click="$set('confirmingDelete', true)">{{ __('Remove this timing') }}</x-button>
+                        @endcan
+                    </div>
+                @endcanany
             @endif
         </aside>
     </div>
+    @endif
 
     @if ($confirmingDelete && $current)
         <x-confirm

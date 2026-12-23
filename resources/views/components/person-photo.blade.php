@@ -13,8 +13,10 @@
      | ask. It reads the same private-disk document as everything else; there is
      | no second copy of a photograph anywhere in this system.
      |
-     | Falls back to the initial, because a broken image icon in a list of 800
-     | people reads as a broken screen, not as a missing photo.
+     | Falls back to the default picture (x-photo-fallback) - when nothing was
+     | uploaded, and when a photograph's file has gone missing from the disk,
+     | which the browser only finds out on loading it. A broken image icon in
+     | a list of 800 people reads as a broken screen, not as a missing photo.
      */
     $box = [
         'xs' => 'h-8 w-8 text-sm',
@@ -25,6 +27,13 @@
 
     $photo = $person->photo;
     $name = $person->fullName();
+
+    // A record whose file is gone from the disk shows the default picture
+    // straight away (owner, 2026-12-12) - no broken image, no name spilling
+    // out of the box, even where the browser's onerror never runs.
+    if ($photo && $photo->disk && $photo->path && ! rescue(fn () => \Illuminate\Support\Facades\Storage::disk($photo->disk)->exists($photo->path), false, false)) {
+        $photo = null;
+    }
 @endphp
 
 <span {{ $attributes->merge(['class' => 'shrink-0 overflow-hidden border border-line bg-surface-sunk '.$box]) }}>
@@ -34,10 +43,11 @@
             alt="{{ $name }}"
             class="h-full w-full object-cover"
             loading="lazy"
+            data-person-photo
+            onerror="this.hidden = true; this.nextElementSibling.hidden = false"
         >
+        <x-photo-fallback hidden />
     @else
-        <span class="grid h-full w-full place-items-center font-medium text-ink-muted" aria-hidden="true">
-            {{ str($name ?: '?')->substr(0, 1)->upper() }}
-        </span>
+        <x-photo-fallback />
     @endif
 </span>

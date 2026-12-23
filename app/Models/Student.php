@@ -5,6 +5,9 @@ namespace App\Models;
 use App\Models\Concerns\BelongsToSchool;
 use App\Models\Concerns\HasLookups;
 use App\Models\Concerns\RecordsActivity;
+use App\Models\Concerns\SyncsDistrictNames;
+use App\Services\LwtcService;
+use App\Services\TransferCertificateService;
 use App\Support\Context\SchoolContext;
 use App\Support\Lookups\LookupCatalogue;
 use Illuminate\Database\Eloquent\Builder;
@@ -18,7 +21,7 @@ use Illuminate\Support\Collection;
 
 class Student extends Model
 {
-    use BelongsToSchool, HasFactory, HasLookups, RecordsActivity, SoftDeletes;
+    use BelongsToSchool, HasFactory, HasLookups, RecordsActivity, SoftDeletes, SyncsDistrictNames;
 
     /**
      * Vocabularies live in `lookups` and the columns hold ids, but everything
@@ -38,13 +41,117 @@ class Student extends Model
             'nationality' => ['nationality', 'nationality_id'],
             'emergency_relationship' => ['relationship', 'emergency_relationship_id'],
             'permanent_state_code' => ['state', 'permanent_state_id'],
+            'current_state_code' => ['state', 'current_state_id'],
             'prev_board_code' => ['board', 'prev_board_id'],
+            // The board they study under here: one the school offers.
+            'board_code' => ['board', 'board_id'],
             'concession_type_code' => ['concession_type', 'concession_type_id'],
             // The code branches on these two; the columns beside them keep the
             // built-in behaviour (lookupBehaviourColumns).
             'admission_type_code' => ['admission_type', 'admission_type_id'],
             'status_code' => ['student_status', 'status_id'],
         ];
+    }
+
+    /**
+     * District ids and the text copied beside them (SyncsDistrictNames).
+     *
+     * @return array<string, array{0: string, 1: string}>
+     */
+    public static function districtColumns(): array
+    {
+        return [
+            'permanent_district_id' => ['permanent_district', 'permanent_state_id'],
+            'current_district_id' => ['current_district', 'current_state_id'],
+        ];
+    }
+
+    /**
+     * The permanent address's columns, by the current address column each one
+     * is copied into while current_same_as_permanent is ticked.
+     */
+    public const CURRENT_FROM_PERMANENT = [
+        'current_address' => 'permanent_address',
+        'current_city' => 'permanent_city',
+        'current_district' => 'permanent_district',
+        'current_district_id' => 'permanent_district_id',
+        'current_state_id' => 'permanent_state_id',
+        'current_pin' => 'permanent_pin',
+    ];
+
+    /**
+     * "Same as permanent address" ticked: the current address is a copy of the
+     * permanent one, written on every save - so every reader (reports, ID
+     * cards, the API) can read current_* alone, and a permanent address
+     * changed anywhere (the form, the Parents page, an import) carries the
+     * current one with it. Registered after SyncsDistrictNames (booted runs
+     * after the traits boot), so the district text it copies is already the
+     * list's spelling.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (Student $student) {
+            // A new row with no value takes the column's default: ticked.
+            if (! $student->exists && $student->getAttribute('current_same_as_permanent') === null) {
+                $student->setAttribute('current_same_as_permanent', true);
+            }
+
+            if (! $student->getAttribute('current_same_as_permanent')) {
+                return;
+            }
+
+            foreach (self::CURRENT_FROM_PERMANENT as $current => $permanent) {
+                $student->setAttribute($current, $student->getAttribute($permanent));
+            }
+        });
+
+        // Status became LWTC, or stopped being it, by any road (an import,
+        // Edit student, a script): Fees -> LWTC students follows (owner
+        // 2026-11-12). Mark as LWTC and Make active again do it themselves.
+        static::created(function (Student $student) {
+            if ($student->status === LwtcService::STATUS) {
+                app(LwtcService::class)->follow($student);
+            }
+        });
+
+        static::updated(function (Student $student) {
+            if ($student->wasChanged('status')) {
+                // TRANSFERRED takes the child off the roll the same way
+                // (owner, 2026-11-24); issue/cancel TC do it themselves.
+                app(TransferCertificateService::class)->followStatus($student, $student->getOriginal('status'));
+
+                $before = $student->getOriginal('status_id');
+                app(LwtcService::class)->follow($student, $before !== null ? (int) $before : null);
+            }
+        });
+    }
+
+    /** @return BelongsTo<District, $this> the district the child lives in now, from the district list */
+    public function currentDistrict(): BelongsTo
+    {
+        return $this->belongsTo(District::class, 'current_district_id');
+    }
+
+    /** Whether the child lives somewhere other than the permanent address. */
+    public function livesElsewhere(): bool
+    {
+        if ($this->current_same_as_permanent ?? true) {
+            return false;
+        }
+
+        foreach (self::CURRENT_FROM_PERMANENT as $current => $permanent) {
+            if ((string) $this->getAttribute($current) !== (string) $this->getAttribute($permanent)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** @return BelongsTo<District, $this> the home (permanent address) district, from the district list */
+    public function permanentDistrict(): BelongsTo
+    {
+        return $this->belongsTo(District::class, 'permanent_district_id');
     }
 
     /** @return array<string, string> */
@@ -90,6 +197,7 @@ class Student extends Model
             'is_single_girl_child' => 'boolean',
             'is_single_parent' => 'boolean',
             'is_cwsn' => 'boolean',
+            'current_same_as_permanent' => 'boolean',
             'needs_transport' => 'boolean',
         ];
     }
@@ -176,6 +284,53 @@ class Student extends Model
         return $this->hasOne(Guardian::class, 'family_id', 'family_id')->where('relationship_id', app(LookupCatalogue::class)->id('relationship', 'MOTHER'));
     }
 
+    /**
+     * The parent a print names under the student (fee receipt, instalment
+     * statement): the father, else the mother (owner, 2026-11-21). The label
+     * is the guardian's own relationship, joined through its foreign key
+     * (guardians.relationship_id -> lookups) - never a word typed in a page.
+     * Nobody on record: the Relationship list's father row, by its id, and a dash.
+     *
+     * @return array{label: string, name: string}
+     */
+    public function printedParent(): array
+    {
+        $guardian = $this->namedParent();
+
+        if ($guardian !== null) {
+            return ['label' => $guardian->relationshipLabel(), 'name' => (string) $guardian->name];
+        }
+
+        $fatherRow = Lookup::query()->find(app(LookupCatalogue::class)->id('relationship', 'FATHER'));
+
+        return ['label' => $fatherRow?->name ?? __('Parent'), 'name' => '—'];
+    }
+
+    /**
+     * The parent to name for this child: the father when his name is on
+     * record, else the mother when hers is, else nobody. Lists that call it
+     * for many students eager-load father.relationshipLookup and
+     * mother.relationshipLookup first.
+     */
+    public function namedParent(): ?Guardian
+    {
+        $this->loadMissing(['father.relationshipLookup', 'mother.relationshipLookup']);
+
+        return collect([$this->father, $this->mother])->first(fn (?Guardian $g) => filled($g?->name));
+    }
+
+    /** namedParent() as one line - "Father: Jai Singh · 9785101424" - or null when nobody is named. */
+    public function namedParentLine(): ?string
+    {
+        $parent = $this->namedParent();
+
+        if ($parent === null) {
+            return null;
+        }
+
+        return $parent->relationshipLabel().': '.$parent->name.(filled($parent->mobile) ? ' · '.$parent->mobile : '');
+    }
+
     /** @return HasMany<StudentDocument, $this> */
     public function documents(): HasMany
     {
@@ -206,6 +361,24 @@ class Student extends Model
     public function fullName(): string
     {
         return trim(implode(' ', array_filter([$this->first_name, $this->middle_name, $this->last_name])));
+    }
+
+    /**
+     * Whether the RTE badge belongs beside this student's name.
+     *
+     * The same rule as <x-rte-badge> and the Students page's "RTE students"
+     * list: ticked as RTE, or given RTE as the fee concession. For lists
+     * whose rows are plain arrays, which pass `rte` to the badge.
+     */
+    public function isRte(): bool
+    {
+        if ((bool) $this->is_rte) {
+            return true;
+        }
+
+        $rteConcession = app(LookupCatalogue::class)->find('concession_type', 'RTE');
+
+        return $rteConcession !== null && (int) $this->concession_type_id === $rteConcession;
     }
 
     /**

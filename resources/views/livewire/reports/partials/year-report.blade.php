@@ -46,13 +46,24 @@
     </div>
 </section>
 
-{{-- The year in four numbers. --}}
+{{-- The year in four numbers. Each opens what it counts ($yearCardLinks):
+     the rows lowest first, the latest month's calendar, the rows filtered to
+     the absent or to those below the line. --}}
 <section class="grid grid-cols-2 gap-3 sm:gap-6 xl:grid-cols-4" aria-label="{{ __('The year in numbers') }}">
-    <x-stat :class="$tile" accent="copper" icon="check" :label="__('Year average')" :value="$yearAverage !== null ? number_format($yearAverage, 1).'%' : '—'" :progress="$yearAverage !== null ? (int) $yearAverage : null" :meta="__('Over the days marked')" />
-    <x-stat :class="$tile" accent="amber" icon="sessions" :label="__('Working days')" :value="$yearWorking" :meta="__('This session so far')" :index="1" />
-    <x-stat :class="$tile" accent="stone" icon="leave" :label="__('Absences')" :value="number_format($yearAbsences)" :meta="__('Days marked absent, all told')" />
+    <x-stat :class="$tile" accent="copper" icon="check" :label="__('Year average')" :value="$yearAverage !== null ? number_format($yearAverage, 1).'%' : '—'" :progress="$yearAverage !== null ? (int) $yearAverage : null" :meta="__('Over the days marked')"
+        :note="__('Share of marked days present this session so far.')" :href="$yearCardLinks['average']" />
+    <x-stat :class="$tile" accent="amber" icon="sessions" :label="__('Working days')" :value="$yearWorking" :meta="__('This session so far')" :index="1"
+        :note="__('School days this session, Sundays and holidays left out.')" :href="$yearCardLinks['working']" />
+    {{-- These two narrow the rows below (low=1 / absent=1); the outline
+         follows the list's own "Below" and "Absent" switches as they are
+         flipped, since both read the same $wire property. --}}
+    <x-stat :class="$tile" accent="stone" icon="leave" :label="__('Absences')" :value="number_format($yearAbsences)" :meta="__('Days marked absent, all told')"
+        :note="$bySection ? __('Absent days added up. Opens sections with an absence.') : ($isStaff ? __('Absent days added up. Opens staff with an absence.') : __('Absent days added up. Opens students with an absence.'))"
+        :href="$yearCardLinks['absences']" x-data x-bind:class="$wire.absentOnly ? 'outline-2 outline-offset-2 outline-copper' : ''" x-bind:aria-current="$wire.absentOnly ? 'true' : null" />
     <x-stat :class="$tile" accent="ink" :icon="$isStaff ? 'staff' : ($bySection ? 'sections' : 'students')" :label="__('Below :n%', ['n' => $threshold])" :value="$yearLowCount"
-        :meta="$yearLowCount ? ($bySection ? __('Sections for the year') : __('For the year so far')) : __('Nobody below the line')" :status="$yearLowCount ? 'warn' : null" />
+        :meta="$yearLowCount ? ($bySection ? __('Sections for the year') : __('For the year so far')) : __('Nobody below the line')" :status="$yearLowCount ? 'warn' : null"
+        :note="$bySection ? __('Sections present on fewer than :n% of marked days.', ['n' => $threshold]) : ($isStaff ? __('Staff present on fewer than :n% of marked days.', ['n' => $threshold]) : __('Students present on fewer than :n% of marked days.', ['n' => $threshold]))"
+        :href="$yearCardLinks['low']" x-data x-bind:class="$wire.lowOnly ? 'outline-2 outline-offset-2 outline-copper' : ''" x-bind:aria-current="$wire.lowOnly ? 'true' : null" />
 </section>
 
 {{-- The shape of the year: one bar a month. A white card with its title
@@ -125,7 +136,7 @@
 @if ($year['rows'] === [])
     <div class="flex flex-col items-start gap-3 border-l-[3px] border-l-line-strong bg-surface-sunk px-6 py-8">
         <p class="t-overline text-ink-muted">{{ __('Nobody to show') }}</p>
-        <p class="max-w-prose text-body leading-6 text-ink-soft">{{ $isStaff ? __('Nobody is on the staff roll this session.') : __('No section has students on the roll this session.') }}</p>
+        <p class="text-body leading-6 text-ink-soft">{{ $isStaff ? __('Nobody is on the staff roll this session.') : __('No section has students on the roll this session.') }}</p>
     </div>
 @else
     {{-- The rows are one white card: find and filter, the key, then the table
@@ -137,14 +148,16 @@
         class="flex flex-col gap-4 max-sm:-mx-3"
         x-data="{
             q: '',
-            lowOnly: false,
-            shows(hay, low) {
-                return (! this.lowOnly || low) && hay.includes(this.q.trim().toLowerCase());
+            // Entangled with the URL, so a stat card opens the rows filtered.
+            lowOnly: $wire.entangle('lowOnly'),
+            absentOnly: $wire.entangle('absentOnly'),
+            shows(hay, low, absent) {
+                return (! this.lowOnly || low) && (! this.absentOnly || absent) && hay.includes(this.q.trim().toLowerCase());
             },
             get none() {
-                const q = this.q, lowOnly = this.lowOnly;
+                const q = this.q, lowOnly = this.lowOnly, absentOnly = this.absentOnly;
                 return [...this.$root.querySelectorAll('ol [data-hay]')]
-                    .every((el) => ! this.shows(el.dataset.hay, el.dataset.low === '1'));
+                    .every((el) => ! this.shows(el.dataset.hay, el.dataset.low === '1', el.dataset.absent === '1'));
             },
         }"
     >
@@ -167,7 +180,18 @@
                     <span class="t-num">{{ $yearLowCount }}</span>
                 </button>
 
-                <div class="w-44">
+                <button
+                    type="button"
+                    x-on:click="absentOnly = ! absentOnly"
+                    :aria-pressed="absentOnly"
+                    :class="absentOnly ? 'border-copper bg-copper text-ink-invert' : 'border-line-strong text-ink hover:border-copper hover:bg-surface-tint'"
+                    class="t-label flex h-11 items-center justify-center gap-1.5 border px-3 text-sm whitespace-nowrap transition-colors duration-200"
+                >
+                    {{ __('Absent') }}
+                    <span class="t-num">{{ $yearAbsentCount }}</span>
+                </button>
+
+                <div class="col-span-2 sm:w-44">
                     <x-form.select
                         name="sort"
                         :label="__('Order')"
@@ -214,10 +238,11 @@
                         @php
                             $low = AttendanceStatus::isLow($row['year']['percent']);
                             $hay = mb_strtolower(trim(($row['roll'] ?? '').' '.$row['name'].' '.$row['code']));
+                            $absent = $row['year']['absent'] > 0;
                         @endphp
                         <tr
                             wire:key="yr-{{ $row['id'] }}"
-                            x-show="shows(@js($hay), {{ $low ? 'true' : 'false' }})"
+                            x-show="shows(@js($hay), {{ $low ? 'true' : 'false' }}, {{ $absent ? 'true' : 'false' }})"
                             @class(['u-row border-b border-line-soft last:border-0', 'cursor-pointer' => $bySection])
                             @if ($bySection) wire:click="setScope('{{ $row['id'] }}')" @endif
                         >
@@ -278,12 +303,14 @@
                     $pct = $row['year']['percent'];
                     $low = AttendanceStatus::isLow($pct);
                     $hay = mb_strtolower(trim(($row['roll'] ?? '').' '.$row['name'].' '.$row['code']));
+                    $absent = $row['year']['absent'] > 0;
                 @endphp
                 <li
                     wire:key="yc-{{ $row['id'] }}"
                     data-hay="{{ $hay }}"
                     data-low="{{ $low ? '1' : '0' }}"
-                    x-show="shows(@js($hay), {{ $low ? 'true' : 'false' }})"
+                    data-absent="{{ $absent ? '1' : '0' }}"
+                    x-show="shows(@js($hay), {{ $low ? 'true' : 'false' }}, {{ $absent ? 'true' : 'false' }})"
                     @class([
                         'u-lift border border-line border-l-[3px] bg-surface-raised',
                         'border-l-error' => $low,

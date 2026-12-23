@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToSchool;
 use App\Models\Concerns\BelongsToSession;
+use App\Support\Access\TeachingScope;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -16,6 +17,13 @@ class SubjectTeacher extends Model
     use BelongsToSchool, BelongsToSession;
 
     protected $guarded = [];
+
+    /** Who teaches which class decides which students a teacher sees. */
+    protected static function booted(): void
+    {
+        static::saved(fn () => app(TeachingScope::class)->forget());
+        static::deleted(fn () => app(TeachingScope::class)->forget());
+    }
 
     /** @return BelongsTo<Staff, $this> */
     public function staff(): BelongsTo

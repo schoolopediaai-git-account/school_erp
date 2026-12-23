@@ -81,6 +81,13 @@ class DatabaseSeeder extends Seeder
         // whoever is enrolled.
         $this->call([FeeSeeder::class]);
 
+        // The chart of accounts, settings and this financial year (M10-14).
+        $this->call([AccountsSeeder::class]);
+
+        // Two libraries with their librarians, books and two months of
+        // lending, some of it late (L-19). Needs the roll and the staff.
+        $this->call([LibrarySeeder::class]);
+
         // A face for everyone without one, so identity cards have something to
         // print on a demonstration database. Local only.
         $this->call([DemoPhotoSeeder::class]);

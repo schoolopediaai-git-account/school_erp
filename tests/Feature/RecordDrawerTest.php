@@ -72,7 +72,9 @@ it('leaves the panel shut for a student who no longer exists', function () {
     Livewire::actingAs($this->user)
         ->withQueryParams(['student' => 999999])
         ->test(StudentList::class)
-        ->assertDontSee('role="dialog"', false);
+        // The drawer's own mark: the page's guide balloon is a dialog too,
+        // but never a modal one.
+        ->assertDontSee('aria-modal="true"', false);
 });
 
 it('masks a student\'s Aadhaar to its last four digits', function () {

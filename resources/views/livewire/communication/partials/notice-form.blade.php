@@ -1,10 +1,10 @@
 {{-- One form for writing and for changing: the same rules apply either way,
      and two copies of a form drift. --}}
 {{-- A form panel: amber, with its title inside like every card on the page. --}}
-<x-card :lift="false" :title="$editingId ? __('Change this notice') : __('Write a notice')" tone="raised" accent="amber"
+<x-card :lift="false" :title="$editingId ? __('Edit notice') : __('Write a notice')" tone="raised" accent="amber"
     wire:key="notice-form-{{ $editingId }}" aria-label="{{ __('Write a notice') }}">
     <div class="flex flex-col gap-5">
-        <p class="-mt-2 text-sm text-ink-muted">{{ __('Nothing is shown to anybody until you put it up.') }}</p>
+        <p class="-mt-2 text-sm text-ink-muted">{{ __('Nothing is shown to anybody until you publish it.') }}</p>
 
         <x-form.field
             name="form.title"
@@ -22,26 +22,73 @@
             :helper="__('Optional. The detail behind the title.')"
         />
 
-        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {{-- One link and one document, both optional - the circular itself, a
+             form to fill in. Kept on the private disk; readers get a signed,
+             short-lived address. --}}
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <x-form.field
+                name="form.link_url"
+                type="url"
+                inputmode="url"
+                wire:model="form.link_url"
+                :label="__('Link (optional)')"
+                :placeholder="__('https://…')"
+                :helper="__('A form, a video, a Drive folder — opens in a new tab.')"
+            />
+
+            <div class="flex min-w-0 flex-col gap-2" wire:key="notice-file">
+                <span class="t-overline text-ink-muted">{{ __('Document (optional)') }}</span>
+
+                {{-- The file already there, when changing a notice: kept unless
+                     it is replaced or taken off - and only on Save. --}}
+                @if ($editing?->hasAttachment() && ! $attachment)
+                    <div @class([
+                        'flex flex-wrap items-center gap-3 border px-3 py-2',
+                        'border-line' => empty($form['remove_attachment']),
+                        'border-error bg-error-fill' => ! empty($form['remove_attachment']),
+                    ])>
+                        <span @class(['min-w-0 flex-1 truncate text-body', 'text-ink' => empty($form['remove_attachment']), 'text-error line-through' => ! empty($form['remove_attachment'])])>
+                            {{ $editing->attachment_name }}
+                            <span class="t-num text-sm text-ink-muted no-underline">· {{ $editing->attachmentLabel() }}</span>
+                        </span>
+                        @if (empty($form['remove_attachment']))
+                            <button type="button" wire:click="toggleRemoveAttachment" class="t-label text-sm text-error hover:underline">{{ __('Remove file') }}</button>
+                        @else
+                            <span class="t-label text-sm text-error">{{ __('Removed on save') }}</span>
+                            <button type="button" wire:click="toggleRemoveAttachment" class="t-label text-sm text-ink-soft hover:underline">{{ __('Keep it') }}</button>
+                        @endif
+                    </div>
+                @endif
+
+                <input
+                    type="file"
+                    wire:model="attachment"
+                    accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png,image/webp"
+                    aria-label="{{ __('Notice document') }}"
+                    aria-describedby="notice-attachment-helper"
+                    class="max-w-full text-body file:mr-3 file:border file:border-line-strong file:bg-transparent file:px-3 file:py-1.5 file:font-mono file:text-sm file:tracking-[0.04em] file:text-ink file:uppercase"
+                />
+                <p id="notice-attachment-helper" class="font-mono text-sm tracking-[0.06em] text-ink-muted">
+                    {{ $editing?->hasAttachment() ? __('Choosing a file replaces the one above.') : __('PDF, Word or a photo, up to 10 MB.') }}
+                </p>
+                <p class="font-mono text-sm tracking-[0.06em] text-ink-muted" wire:loading wire:target="attachment">{{ __('Reading file…') }}</p>
+                @error('attachment')
+                    <p class="font-mono text-sm tracking-[0.06em] text-error" role="alert">{{ $message }}</p>
+                @enderror
+
+                @if ($attachment && ! $errors->has('attachment'))
+                    <x-form.pending-file :file="$attachment" />
+                @endif
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <x-form.select
                 name="form.kind"
                 wire:model.live="form.kind"
                 :label="__('Kind')"
                 keyed
                 :options="['NOTICE' => __('A notice'), 'EVENT' => __('An event — it has a date')]"
-            />
-
-            <x-form.select
-                name="form.audience"
-                wire:model="form.audience"
-                :label="__('Who it is for')"
-                keyed
-                :options="[
-                    'ALL' => __('Everybody with a login'),
-                    'TEACHING' => __('Teaching staff'),
-                    'OFFICE' => __('Office staff'),
-                    'HEADS' => __('Heads only'),
-                ]"
             />
 
             <x-form.date
@@ -92,6 +139,8 @@
             </div>
         @endif
 
+        @include('livewire.communication.partials.notice-recipients')
+
         <x-form.checkbox
             name="form.is_pinned"
             wire:model="form.is_pinned"
@@ -100,8 +149,10 @@
         />
 
         <div class="flex flex-wrap gap-3">
-            <x-button wire:click="saveAndPublish" wire:loading.attr="disabled">{{ __('Put it up') }}</x-button>
-            <x-button variant="ghost" wire:click="save">{{ __('Save as a draft') }}</x-button>
+            {{-- Held while a picked file is still uploading: saving then would
+                 save the notice without it. --}}
+            <x-button wire:click="saveAndPublish" wire:loading.attr="disabled" wire:target="saveAndPublish,save,attachment">{{ __('Save and publish') }}</x-button>
+            <x-button variant="ghost" wire:click="save" wire:loading.attr="disabled" wire:target="saveAndPublish,save,attachment">{{ __('Save as a draft') }}</x-button>
             <x-button variant="ghost" wire:click="close">{{ __('Cancel') }}</x-button>
         </div>
     </div>

@@ -58,6 +58,10 @@ class RoleCatalogue
             'nurse' => ['Nurse', 'staff', 'Medical room and health records'],
             'security' => ['Security', 'staff', 'Gate, visitor passes and premises'],
             'support_staff' => ['Support staff', 'staff', 'Housekeeping, maintenance and grounds'],
+            // The accounts module's two (M10-36). Existing installs get them
+            // from 2026_10_02_180000_add_accounts_roles.
+            'store_keeper' => ['Store keeper', 'staff', 'Stock in, stock out and stock counts'],
+            'auditor' => ['Auditor', 'staff', 'Reads every account report and voucher; enters nothing'],
             // Not staff, and that is exactly why scope exists.
             'student' => ['Student', 'student', 'Sees their own record, timetable and results'],
             'parent' => ['Parent / guardian', 'parent', 'Sees their children, fees and communication'],

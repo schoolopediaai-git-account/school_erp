@@ -37,8 +37,9 @@
         <tbody>
             @foreach ($group['subjects'] as $s)
                 <tr>
-                    {{-- Best of N: a subject left out of the total is starred. --}}
-                    <td>{{ $s['name'] }}@if (($s['counted'] ?? true) === false) *@endif</td>
+                    {{-- Best of N: a subject left out of the total is starred.
+                         A marks-or-grade subject never counts: it gets its own mark. --}}
+                    <td>{{ $s['name'] }}@if (($s['in_total'] ?? true) === false) †@elseif (($s['counted'] ?? true) === false) *@endif</td>
                     @if ($showExams)
                         @foreach ($exams as $exam)
                             @php $e = $s['exams'][$exam['id']] ?? null; @endphp
@@ -68,6 +69,10 @@
     </table>
 @endforeach
 
-@if (collect($card['marked'])->flatMap(fn ($g) => $g['subjects'])->contains(fn ($s) => ($s['counted'] ?? true) === false))
+@if (collect($card['marked'])->flatMap(fn ($g) => $g['subjects'])->contains(fn ($s) => ($s['in_total'] ?? true) && ($s['counted'] ?? true) === false))
     <p class="muted" style="margin-top: 4px; font-size: 8px;">{{ __('* Not counted in the total and percentage — the board counts the best subjects only.') }}</p>
+@endif
+
+@if (collect($card['marked'])->flatMap(fn ($g) => $g['subjects'])->contains(fn ($s) => ($s['in_total'] ?? true) === false))
+    <p class="muted" style="margin-top: 4px; font-size: 8px;">{{ __('† Marks shown as entered — not counted in the total, percentage or result.') }}</p>
 @endif

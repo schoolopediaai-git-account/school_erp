@@ -20,7 +20,7 @@ use Throwable;
 
 /**
  * The second half of the exam term, so every screen after Marks entry has
- * something on it: grade scales, a seated hall, a day's attendance, and a
+ * something on it: grade scales, a seated hall, and a
  * result that has actually been made.
  *
  * Runs after MarksSeeder, and leaves alone anything that already exists, so a
@@ -44,7 +44,7 @@ class ResultSeeder extends Seeder
         }
 
         $this->gradeScales();
-        $this->attendanceAndSeating($user);
+        $this->seating($user);
         $this->results($user);
     }
 
@@ -80,10 +80,9 @@ class ResultSeeder extends Seeder
     }
 
     /**
-     * One exam's papers seated and marked present, so Seat plan and Exam
-     * attendance both open on something real.
+     * One exam's papers seated, so Seat plan opens on something real.
      */
-    private function attendanceAndSeating(User $user): void
+    private function seating(User $user): void
     {
         $entry = app(MarkEntryService::class);
         $attendance = app(ExamAttendanceService::class);
@@ -99,32 +98,9 @@ class ResultSeeder extends Seeder
         $day = $attendance->days($exam)->first(fn (string $d) => $d <= today()->toDateString());
 
         if (! $day) {
-            $this->command?->info('  Exam attendance and seating: no paper has been sat yet.');
+            $this->command?->info('  Seating: no paper has been sat yet.');
 
             return;
-        }
-
-        // Attendance: a couple of absences on the first paper of the day, so
-        // Marks entry has an AB to show.
-        foreach ($attendance->sheets($exam, $day)->take(2) as $i => $sheet) {
-            if ($sheet['taken']) {
-                continue;
-            }
-
-            try {
-                $rows = $attendance->sheet($sheet['paper'], $sheet['section'])['rows'];
-                $absent = $rows->take($i + 1)->pluck('student.id')->all();
-
-                $attendance->save(
-                    $sheet['paper'],
-                    $sheet['section'],
-                    $absent,
-                    array_fill_keys($absent, 'Unwell — informed by the parent'),
-                    $user,
-                );
-            } catch (Throwable $e) {
-                $this->command?->warn('  Exam attendance: '.$e->getMessage());
-            }
         }
 
         try {

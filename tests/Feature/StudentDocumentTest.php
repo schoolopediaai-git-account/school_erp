@@ -2,6 +2,7 @@
 
 use App\Livewire\StudentForm;
 use App\Models\AcademicSession;
+use App\Models\Role;
 use App\Models\School;
 use App\Models\Student;
 use App\Models\User;
@@ -20,7 +21,8 @@ beforeEach(function () {
     ]);
     app(SchoolContext::class)->forget();
 
-    $this->user = User::factory()->create();
+    // The office: every class (a teacher sees only their own - TeachingScope).
+    $this->user = User::factory()->create(['role_id' => Role::where('code', 'admin')->value('id')]);
     $this->student = Student::factory()->create(['school_id' => $this->school->id]);
 });
 

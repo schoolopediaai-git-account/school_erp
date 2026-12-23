@@ -49,9 +49,39 @@ return [
             'url' => env('DB_URL'),
             'host' => env('DB_HOST', '127.0.0.1'),
             'port' => env('DB_PORT', '3306'),
-            'database' => env('DB_DATABASE', 'laravel'),
+            // Tests (and `artisan --env=testing`) always use the one test
+            // database named in .env, never the dev database (owner, 2026-10-15).
+            'database' => env('APP_ENV') === 'testing'
+                ? env('DB_TEST_DATABASE', 'school_erp_test')
+                : env('DB_DATABASE', 'laravel'),
             'username' => env('DB_USERNAME', 'root'),
             'password' => env('DB_PASSWORD', ''),
+            'unix_socket' => env('DB_SOCKET', ''),
+            'charset' => env('DB_CHARSET', 'utf8mb4'),
+            'collation' => env('DB_COLLATION', 'utf8mb4_unicode_ci'),
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'strict' => true,
+            'engine' => null,
+            'options' => extension_loaded('pdo_mysql') ? array_filter([
+                (PHP_VERSION_ID >= 80500 ? Mysql::ATTR_SSL_CA : PDO::MYSQL_ATTR_SSL_CA) => env('MYSQL_ATTR_SSL_CA'),
+            ]) : [],
+        ],
+
+        // The chatbot's own queries (chatbot-rag-plan.md §5, wall 4): the main
+        // database through a SELECT-only user. Used only when
+        // DB_READONLY_USERNAME is set; without it the chatbot runs its query
+        // on the default connection inside a READ ONLY transaction.
+        'chatbot_readonly' => [
+            'driver' => env('DB_CONNECTION') === 'mariadb' ? 'mariadb' : 'mysql',
+            'url' => env('DB_URL'),
+            'host' => env('DB_HOST', '127.0.0.1'),
+            'port' => env('DB_PORT', '3306'),
+            'database' => env('APP_ENV') === 'testing'
+                ? env('DB_TEST_DATABASE', 'school_erp_test')
+                : env('DB_DATABASE', 'laravel'),
+            'username' => env('DB_READONLY_USERNAME', ''),
+            'password' => env('DB_READONLY_PASSWORD', ''),
             'unix_socket' => env('DB_SOCKET', ''),
             'charset' => env('DB_CHARSET', 'utf8mb4'),
             'collation' => env('DB_COLLATION', 'utf8mb4_unicode_ci'),
@@ -69,9 +99,102 @@ return [
             'url' => env('DB_URL'),
             'host' => env('DB_HOST', '127.0.0.1'),
             'port' => env('DB_PORT', '3306'),
-            'database' => env('DB_DATABASE', 'laravel'),
+            // Tests (and `artisan --env=testing`) always use the one test
+            // database named in .env, never the dev database (owner, 2026-10-15).
+            'database' => env('APP_ENV') === 'testing'
+                ? env('DB_TEST_DATABASE', 'school_erp_test')
+                : env('DB_DATABASE', 'laravel'),
             'username' => env('DB_USERNAME', 'root'),
             'password' => env('DB_PASSWORD', ''),
+            'unix_socket' => env('DB_SOCKET', ''),
+            'charset' => env('DB_CHARSET', 'utf8mb4'),
+            'collation' => env('DB_COLLATION', 'utf8mb4_unicode_ci'),
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'strict' => true,
+            'engine' => null,
+            'options' => extension_loaded('pdo_mysql') ? array_filter([
+                (PHP_VERSION_ID >= 80500 ? Mysql::ATTR_SSL_CA : PDO::MYSQL_ATTR_SSL_CA) => env('MYSQL_ATTR_SSL_CA'),
+            ]) : [],
+        ],
+
+        /*
+         | Staff chat's own database (docs/design/staff-chat-plan.md 4). Every
+         | CHAT_DB_* key left empty takes the main database's value, so a host
+         | that allows only one database sets nothing but CHAT_DB_DATABASE -
+         | or not even that, and the chat_ tables sit in the main database.
+         | Tests always use the one test database, like the main connection.
+         */
+        'chat' => [
+            'driver' => in_array(env('DB_CONNECTION'), ['mysql', 'mariadb'], true) ? env('DB_CONNECTION') : 'mysql',
+            'url' => env('CHAT_DB_URL') ?: null,
+            'host' => env('CHAT_DB_HOST') ?: env('DB_HOST', '127.0.0.1'),
+            'port' => env('CHAT_DB_PORT') ?: env('DB_PORT', '3306'),
+            'database' => env('APP_ENV') === 'testing'
+                ? env('DB_TEST_DATABASE', 'school_erp_test')
+                : (env('CHAT_DB_DATABASE') ?: env('DB_DATABASE', 'laravel')),
+            'username' => env('CHAT_DB_USERNAME') ?: env('DB_USERNAME', 'root'),
+            'password' => env('CHAT_DB_PASSWORD') ?: env('DB_PASSWORD', ''),
+            'unix_socket' => env('DB_SOCKET', ''),
+            'charset' => env('DB_CHARSET', 'utf8mb4'),
+            'collation' => env('DB_COLLATION', 'utf8mb4_unicode_ci'),
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'strict' => true,
+            'engine' => null,
+            'options' => extension_loaded('pdo_mysql') ? array_filter([
+                (PHP_VERSION_ID >= 80500 ? Mysql::ATTR_SSL_CA : PDO::MYSQL_ATTR_SSL_CA) => env('MYSQL_ATTR_SSL_CA'),
+            ]) : [],
+        ],
+
+        /*
+         | Smart class's own database (docs/design/smart-class-elibrary-plan.md
+         | 5): subjects, chapters, topics, E-library PDFs and their open log.
+         | Every SMARTCLASS_DB_* key left empty takes the main database's value,
+         | so a host that allows only one database sets nothing but
+         | SMARTCLASS_DB_DATABASE - or not even that, and the sc_ tables sit in
+         | the main database. Tests always use the one test database.
+         */
+        'smartclass' => [
+            'driver' => in_array(env('DB_CONNECTION'), ['mysql', 'mariadb'], true) ? env('DB_CONNECTION') : 'mysql',
+            'url' => env('SMARTCLASS_DB_URL') ?: null,
+            'host' => env('SMARTCLASS_DB_HOST') ?: env('DB_HOST', '127.0.0.1'),
+            'port' => env('SMARTCLASS_DB_PORT') ?: env('DB_PORT', '3306'),
+            'database' => env('APP_ENV') === 'testing'
+                ? env('DB_TEST_DATABASE', 'school_erp_test')
+                : (env('SMARTCLASS_DB_DATABASE') ?: env('DB_DATABASE', 'laravel')),
+            'username' => env('SMARTCLASS_DB_USERNAME') ?: env('DB_USERNAME', 'root'),
+            'password' => env('SMARTCLASS_DB_PASSWORD') ?: env('DB_PASSWORD', ''),
+            'unix_socket' => env('DB_SOCKET', ''),
+            'charset' => env('DB_CHARSET', 'utf8mb4'),
+            'collation' => env('DB_COLLATION', 'utf8mb4_unicode_ci'),
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'strict' => true,
+            'engine' => null,
+            'options' => extension_loaded('pdo_mysql') ? array_filter([
+                (PHP_VERSION_ID >= 80500 ? Mysql::ATTR_SSL_CA : PDO::MYSQL_ATTR_SSL_CA) => env('MYSQL_ATTR_SSL_CA'),
+            ]) : [],
+        ],
+
+        /*
+         | Gallery's own database (docs/design/gallery-plan.md 2): posts, their
+         | photos / YouTube links and each user's saves. Every GALLERY_DB_* key
+         | left empty takes the main database's value, so a host that allows
+         | only one database sets nothing but GALLERY_DB_DATABASE - or not even
+         | that, and the gallery_ tables sit in the main database. Tests always
+         | use the one test database, like the main connection.
+         */
+        'gallery' => [
+            'driver' => in_array(env('DB_CONNECTION'), ['mysql', 'mariadb'], true) ? env('DB_CONNECTION') : 'mysql',
+            'url' => env('GALLERY_DB_URL') ?: null,
+            'host' => env('GALLERY_DB_HOST') ?: env('DB_HOST', '127.0.0.1'),
+            'port' => env('GALLERY_DB_PORT') ?: env('DB_PORT', '3306'),
+            'database' => env('APP_ENV') === 'testing'
+                ? env('DB_TEST_DATABASE', 'school_erp_test')
+                : (env('GALLERY_DB_DATABASE') ?: env('DB_DATABASE', 'laravel')),
+            'username' => env('GALLERY_DB_USERNAME') ?: env('DB_USERNAME', 'root'),
+            'password' => env('GALLERY_DB_PASSWORD') ?: env('DB_PASSWORD', ''),
             'unix_socket' => env('DB_SOCKET', ''),
             'charset' => env('DB_CHARSET', 'utf8mb4'),
             'collation' => env('DB_COLLATION', 'utf8mb4_unicode_ci'),

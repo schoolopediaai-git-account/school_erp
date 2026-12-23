@@ -1,20 +1,24 @@
 <div class="flex flex-col gap-8">
+    @php $canAdd = Gate::allows('settings.holidays:add'); @endphp
     <x-page-header
         :title="__('Holidays')"
         :subtitle="__('Days the school is shut on top of Sundays. Nobody is marked on them and they are left out of every percentage.')"
     />
 
-    <div class="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-x-(--gutter)">
+    {{-- Without Add there is no form, and the list takes the whole width. --}}
+    <div @class(['grid grid-cols-1 gap-10 lg:gap-x-(--gutter)', 'lg:grid-cols-[minmax(0,1fr)_22rem]' => $canAdd])>
         <section class="flex flex-col gap-8" aria-label="{{ __('Holidays this session') }}">
             {{-- Sundays are never stored - they are shut by rule. Said here so
                  nobody adds fifty-two of them by hand. --}}
-            <div class="flex items-start gap-4 border-l-[3px] border-l-amber bg-amber-fill px-5 py-4">
-                <x-nav-icon name="sessions" class="mt-0.5 h-5 w-5 text-copper-text" />
-                <p class="text-body leading-6 text-ink-soft">
-                    <span class="font-medium text-ink">{{ __('Every Sunday is a holiday already.') }}</span>
-                    {{ __('Add only the extra days here — festivals, a break, a sudden closure. A holiday applies to every class and the staff. You can also declare one straight from the student or staff attendance screen.') }}
-                </p>
-            </div>
+            @if ($canAdd)
+                <div class="flex items-start gap-4 border-l-[3px] border-l-amber bg-amber-fill px-5 py-4">
+                    <x-nav-icon name="sessions" class="mt-0.5 h-5 w-5 text-copper-text" />
+                    <p class="text-body leading-6 text-ink-soft">
+                        <span class="font-medium text-ink">{{ __('Every Sunday is a holiday already.') }}</span>
+                        {{ __('Add only the extra days here — festivals, a break, a sudden closure. Choose who each holiday is for: students only (a PTM or result day, when the staff still come), staff only, or both. You can also declare one straight from the student or staff attendance screen.') }}
+                    </p>
+                </div>
+            @endif
 
             @foreach (['upcoming' => __('Coming up'), 'past' => __('Already gone')] as $key => $heading)
                 @php $list = $$key; @endphp
@@ -25,7 +29,13 @@
 
                     @if ($list->isEmpty())
                         <p class="text-sm text-ink-muted">
-                            {{ $key === 'upcoming' ? __('No holidays declared ahead. Add the festival list for the session on the right.') : __('None yet this session.') }}
+                            @if ($key === 'past')
+                                {{ __('None yet this session.') }}
+                            @elseif ($canAdd)
+                                {{ __('No holidays declared ahead. Add the festival list for the session on the right.') }}
+                            @else
+                                {{ __('No holidays declared ahead.') }}
+                            @endif
                         </p>
                     @else
                         <ul class="-mx-6 flex flex-col">
@@ -37,9 +47,16 @@
                                     </span>
                                     <span class="flex min-w-0 flex-1 flex-col">
                                         <span class="truncate text-body font-medium text-ink">{{ $holiday->name }}</span>
-                                        <span class="text-sm text-ink-muted">{{ $holiday->date->translatedFormat('l, j F Y') }}</span>
+                                        <span class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-muted">
+                                            <span>{{ $holiday->date->translatedFormat('l, j F Y') }}</span>
+                                            @if ($holiday->applies_to !== \App\Models\Holiday::APPLIES_BOTH)
+                                                <span class="t-overline bg-surface-sunk px-2 py-0.5 text-ink-soft">{{ $audiences[$holiday->applies_to] ?? $holiday->applies_to }}</span>
+                                            @endif
+                                        </span>
                                     </span>
-                                    <x-button variant="ghost-danger" size="sm" wire:click="$set('confirmingDelete', {{ $holiday->id }})">{{ __('Remove') }}</x-button>
+                                    @can('settings.holidays:delete')
+                                        <x-button variant="ghost-danger" size="sm" wire:click="$set('confirmingDelete', {{ $holiday->id }})">{{ __('Remove') }}</x-button>
+                                    @endcan
                                 </li>
                             @endforeach
                         </ul>
@@ -49,18 +66,21 @@
         </section>
 
         {{-- On a phone the form comes first: adding is why you opened this. --}}
-        <x-card :lift="false" :title="__('Add a holiday')" tone="raised" accent="amber" class="order-first lg:sticky lg:top-24 lg:order-last lg:self-start">
-            <p class="-mt-2 mb-6 border-b border-line-soft pb-4 text-sm leading-6 text-ink-muted">{{ __('One day, or a range for a break. Sundays inside a range are skipped — they are shut already.') }}</p>
+        @if ($canAdd)
+            <x-card :lift="false" :title="__('Add a holiday')" tone="raised" accent="amber" class="order-first lg:sticky lg:top-24 lg:order-last lg:self-start">
+                <p class="-mt-2 mb-6 border-b border-line-soft pb-4 text-sm leading-6 text-ink-muted">{{ __('One day, or a range for a break. Sundays inside a range are skipped — they are shut already.') }}</p>
 
-            <form wire:submit="add" class="flex flex-col gap-6">
-                <x-form.field name="form.name" :label="__('Name')" :placeholder="__('Diwali')" required wire:model="form.name" />
-                <x-form.date name="form.from" :label="__('Date')" :value="$form['from']" range="session" required wire:model="form.from" />
-                <x-form.date name="form.to" :label="__('Last day')" :value="$form['to']" range="session" :helper="__('Only for a break of several days')" wire:model="form.to" />
-                <div>
-                    <x-button type="submit" wire:loading.attr="disabled">{{ __('Add holiday') }}</x-button>
-                </div>
-            </form>
-        </x-card>
+                <form wire:submit="add" class="flex flex-col gap-6">
+                    <x-form.field name="form.name" :label="__('Name')" :placeholder="__('Diwali')" required wire:model="form.name" />
+                    <x-form.date name="form.from" :label="__('Date')" :value="$form['from']" range="session" required wire:model="form.from" />
+                    <x-form.date name="form.to" :label="__('Last day')" :value="$form['to']" range="session" :helper="__('Only for a break of several days')" wire:model="form.to" />
+                    <x-form.radio-group name="form.applies_to" :label="__('Holiday for')" :options="$audiences" required :helper="__('Staff pay is never cut on a staff holiday.')" wire:model="form.applies_to" />
+                    <div>
+                        <x-button type="submit" wire:loading.attr="disabled">{{ __('Add holiday') }}</x-button>
+                    </div>
+                </form>
+            </x-card>
+        @endif
     </div>
 
     @if ($confirmDelete)

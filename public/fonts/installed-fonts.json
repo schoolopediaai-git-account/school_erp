@@ -1,0 +1,14 @@
+{
+    "noto sans": {
+        "normal": "NotoSans-Regular",
+        "bold": "NotoSans-Bold",
+        "italic": "NotoSans-Italic",
+        "bold_italic": "NotoSans-BoldItalic"
+    },
+    "poppins": {
+        "normal": "Poppins-Regular",
+        "bold": "Poppins-SemiBold",
+        "italic": "Poppins-Regular",
+        "bold_italic": "Poppins-SemiBold"
+    }
+}

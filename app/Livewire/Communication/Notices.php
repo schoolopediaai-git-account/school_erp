@@ -61,11 +61,21 @@ class Notices extends Component
             }
         }
 
+        // Signed, short-lived addresses for the documents - only ever made
+        // for notices this person may read, which is all this page lists.
+        $fileUrls = $board->concat(array_filter([$opened]))
+            ->filter(fn (Notice $n) => $n->hasAttachment())
+            ->mapWithKeys(fn (Notice $n) => [$n->id => $notices->attachmentUrl($n)])
+            ->all();
+
         return view('livewire.communication.notices', [
+            'fileUrls' => $fileUrls,
             'board' => $board,
             'upcoming' => $notices->upcomingFor($user, 20),
             'opened' => $opened,
             'gone' => $gone,
+            // A parent reads how many students a notice went to, not who.
+            'nameStudents' => ! $notices->readsAsParent($user),
         ])->title(__('Notices'));
     }
 }

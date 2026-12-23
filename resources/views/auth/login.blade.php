@@ -1,7 +1,11 @@
-<x-layouts.auth :title="__('Sign in')">
+@php
+    // The same words the app's sign-in screen shows (GET /api/v1/sign-in).
+    $text = \App\Support\Auth\SignInScreen::texts();
+@endphp
+<x-layouts.auth :title="$text['title']">
     <div class="mb-10">
-        <h1 class="t-display">{{ __('Sign in') }}</h1>
-        <p class="mt-4 text-lead leading-7 text-ink-soft">{{ __('Use the account your school gave you.') }}</p>
+        <h1 class="t-display">{{ $text['title'] }}</h1>
+        <p class="mt-4 text-lead leading-7 text-ink-soft">{{ $text['lead'] }}</p>
     </div>
 
     @if (session('status'))
@@ -11,7 +15,7 @@
     @if ($errors->any())
         {{-- Error summary names the problem; each field is marked too. --}}
         <div class="mb-6 border-l-[3px] border-l-error bg-error-fill px-4 py-3" role="alert">
-            <p class="t-overline text-error">{{ __('Could not sign in') }}</p>
+            <p class="t-overline text-error">{{ $text['error_title'] }}</p>
             <ul class="mt-2 flex flex-col gap-1 text-sm text-error">
                 @foreach ($errors->all() as $error)
                     <li>{{ $error }}</li>
@@ -25,7 +29,7 @@
 
         <x-form.field
             name="email"
-            :label="__('Email address')"
+            :label="$text['email']"
             type="email"
             autocomplete="username"
             required
@@ -34,7 +38,7 @@
 
         <x-form.field
             name="password"
-            :label="__('Password')"
+            :label="$text['password']"
             type="password"
             autocomplete="current-password"
             required
@@ -45,10 +49,10 @@
             {{ __('Keep me signed in') }}
         </label>
 
-        <x-button type="submit" block>{{ __('Sign in') }}</x-button>
+        <x-button type="submit" block>{{ $text['submit'] }}</x-button>
     </form>
 
     <p class="mt-10 border-t border-line pt-5 text-sm text-ink-muted">
-        {{ __('Trouble signing in? Ask the school office to reset your password.') }}
+        {{ $text['help'] }}
     </p>
 </x-layouts.auth>

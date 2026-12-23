@@ -3,9 +3,10 @@
     carries the percentage, a bar, the counts and a strip of the month (a
     square a day); a tap opens that person's month as a small calendar.
 
-    Search, the below-the-line filter and the open card all live in Alpine:
-    nothing here asks the server anything. The order is server-side (in the
-    URL), so a shared link opens in the same order.
+    Search, the two filters and the open card all live in Alpine: nothing
+    here asks the server anything. The order is server-side (in the URL), so
+    a shared link opens in the same order; the filters are entangled with the
+    URL too, so a stat card can open this list already filtered.
 --}}
 @use('App\Support\Attendance\AttendanceStatus')
 @php
@@ -17,15 +18,16 @@
     class="flex flex-col gap-4"
     x-data="{
         q: '',
-        lowOnly: false,
+        lowOnly: $wire.entangle('lowOnly'),
+        absentOnly: $wire.entangle('absentOnly'),
         open: null,
-        shows(hay, low) {
-            return (! this.lowOnly || low) && hay.includes(this.q.trim().toLowerCase());
+        shows(hay, low, absent) {
+            return (! this.lowOnly || low) && (! this.absentOnly || absent) && hay.includes(this.q.trim().toLowerCase());
         },
         get none() {
-            const q = this.q, lowOnly = this.lowOnly;
+            const q = this.q, lowOnly = this.lowOnly, absentOnly = this.absentOnly;
             return [...this.$root.querySelectorAll('[data-hay]')]
-                .every((el) => ! this.shows(el.dataset.hay, el.dataset.low === '1'));
+                .every((el) => ! this.shows(el.dataset.hay, el.dataset.low === '1', el.dataset.absent === '1'));
         },
     }"
 >
@@ -48,7 +50,18 @@
                 <span class="t-num">{{ $lowCount }}</span>
             </button>
 
-            <div class="w-44">
+            <button
+                type="button"
+                x-on:click="absentOnly = ! absentOnly"
+                :aria-pressed="absentOnly"
+                :class="absentOnly ? 'border-copper bg-copper text-ink-invert' : 'border-line-strong text-ink hover:border-copper hover:bg-surface-tint'"
+                class="t-label flex h-11 items-center justify-center gap-1.5 border px-3 text-sm whitespace-nowrap transition-colors duration-200"
+            >
+                {{ __('Absent') }}
+                <span class="t-num">{{ $absentCount }}</span>
+            </button>
+
+            <div class="col-span-2 sm:w-44">
                 <x-form.select
                     name="sort"
                     :label="__('Order')"
@@ -76,13 +89,15 @@
             @php
                 $low = $row['percent'] !== null && $row['percent'] < $threshold;
                 $hay = mb_strtolower(trim(($row['roll'] ?? '').' '.$row['name'].' '.$row['code']));
+                $absent = ($row['counts'][AttendanceStatus::ABSENT] ?? 0) > 0;
                 $pid = 'p'.$row['id'];
             @endphp
             <li
                 wire:key="person-{{ $row['id'] }}"
                 data-hay="{{ $hay }}"
                 data-low="{{ $low ? '1' : '0' }}"
-                x-show="shows(@js($hay), {{ $low ? 'true' : 'false' }})"
+                data-absent="{{ $absent ? '1' : '0' }}"
+                x-show="shows(@js($hay), {{ $low ? 'true' : 'false' }}, {{ $absent ? 'true' : 'false' }})"
                 @class([
                     'u-lift flex flex-col border border-line border-l-[3px] bg-surface-raised',
                     'border-l-error' => $low,

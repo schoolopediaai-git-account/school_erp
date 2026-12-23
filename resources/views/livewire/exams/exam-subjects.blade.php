@@ -1,239 +1,431 @@
+@php
+    // What this person may do to a paper; a control they cannot use is not drawn.
+    $canAdd = Gate::allows('exams.papers:add');
+    $canEdit = Gate::allows('exams.papers:edit');
+    $canDelete = Gate::allows('exams.papers:delete');
+@endphp
 <div class="flex flex-col gap-5 sm:gap-8">
     <x-page-header
         :title="__('Exam subjects')"
-        :subtitle="__('Pick an exam and a class, then set each paper: whether the subject is in the exam, any marks of its own, and when it is sat. Only subjects ticked for Exams on Subjects are listed. Each row saves itself.')"
-    >
-        <x-slot:actions>
-            @can('exams.marks')
-                <x-button variant="ghost" :href="route('exams.marks', ['exam' => $examId])" wire:navigate>{{ __('Marks distribution') }}</x-button>
-            @endcan
-            <x-button variant="ghost" :href="route('exams.index')" wire:navigate>{{ __('Exams') }}</x-button>
-        </x-slot:actions>
-    </x-page-header>
+        :subtitle="__('Choose a class, tick its subjects, and number them in printing order. Set once — every exam of the class uses them.')"
+    />
 
-    @if ($exams->isEmpty())
+    @if (! $hasExams)
         <div class="flex flex-col items-start gap-3 border border-dashed border-line bg-surface-raised px-5 py-10">
-            <p class="text-body text-ink-muted">{{ __('No exams this session yet. Add one on Exams, then set its papers here.') }}</p>
+            <p class="text-body text-ink-muted">{{ __('No exams this session yet. Add one on Exams, then set its subjects here.') }}</p>
             <x-button size="sm" :href="route('exams.index')" wire:navigate>{{ __('Go to Exams') }}</x-button>
         </div>
     @else
-        {{-- Which exam, which class. Each class carries how far along it is. --}}
-        <section class="u-hover-shadow flex flex-col gap-4 border border-line border-t-[3px] border-t-copper bg-surface-raised p-4 sm:flex-row sm:items-end sm:gap-5 sm:p-5"
-            aria-label="{{ __('Which exam and class') }}">
-            <div class="sm:max-w-sm sm:flex-1" wire:key="exam-pick-{{ $examId }}">
-                <x-form.select name="examId" :label="__('Exam')" keyed wire:model.live="examId"
-                    :options="$exams->mapWithKeys(fn ($e) => [$e->id => $e->name.' — '.$e->dateLabel().($e->isPublished() ? ' · '.__('date sheet out') : '')])->all()" />
+        {{-- Which class, and whether for every exam or one. --}}
+        <section class="u-hover-shadow grid grid-cols-1 gap-4 border border-line border-t-[3px] border-t-copper bg-surface-raised p-4 sm:p-5 lg:grid-cols-12 lg:gap-x-(--gutter)"
+            aria-label="{{ __('Which class and exam') }}">
+            @php $span = count($streams) ? 'lg:col-span-3' : 'lg:col-span-4'; @endphp
+            <div class="{{ $span }}" wire:key="class-pick-{{ $target }}-{{ $classId }}">
+                <x-form.select name="classId" :label="__('Class')" keyed wire:model.live="classId" :placeholder="__('Choose a class')"
+                    :options="$classes->mapWithKeys(fn ($c) => [$c->id => $c->name])->all()" />
             </div>
-
-            <div class="sm:max-w-sm sm:flex-1" wire:key="class-pick-{{ $examId }}-{{ $classId }}">
-                <x-form.select name="classId" :label="__('Class')" keyed wire:model.live="classId"
-                    :options="$overview->mapWithKeys(fn ($o) => [$o['class']->id => $o['class']->name.' — '.__(':papers of :subjects set · :dated dated', ['papers' => $o['papers'], 'subjects' => $o['subjects'], 'dated' => $o['dated']])])->all()" />
+            <div class="{{ $span }}" wire:key="section-pick-{{ $classId }}">
+                <x-form.select name="sectionId" :label="__('Section')" keyed wire:model.live="sectionId" :placeholder="__('All sections')"
+                    :options="$sectionOptions" :helper="__('Shows the subjects taught in this section. Exam subjects are set for the whole class.')" />
             </div>
-
-            @if ($exam)
-                <p class="flex flex-wrap items-center gap-2 sm:pb-3">
-                    <span @class([
-                        't-overline px-1.5 py-0.5',
-                        'bg-success-fill text-success' => $exam->isPublished(),
-                        'bg-warning-fill text-warning' => ! $exam->isPublished(),
-                    ])>{{ $exam->statusLabel() }}</span>
-                    <span class="t-num text-sm text-ink-muted">{{ $exam->dateLabel() }}</span>
-                </p>
+            {{-- Stream only where the class has one (XI and XII). --}}
+            @if (count($streams))
+                <div class="{{ $span }}" wire:key="stream-pick-{{ $classId }}-{{ $sectionId }}">
+                    <x-form.select name="streamId" :label="__('Stream')" keyed wire:model.live="streamId" :placeholder="__('All streams')"
+                        :options="$streams" :helper="__('Shows the core subjects and the optional ones this stream’s students chose.')" />
+                </div>
             @endif
+            <div class="{{ $span }}" wire:key="exam-pick-{{ $target }}-{{ $classId }}">
+                {{-- No "All exams" (owner, 2026-12-14): the class's first exam is
+                     picked, and its subjects are the class's - every other exam
+                     uses them unless changed for that exam. --}}
+                <x-form.select name="target" :label="__('Subjects for')" keyed wire:model.live="target" :placeholder="__('Select exam')"
+                    :options="$exams->mapWithKeys(fn ($e) => [$e->id => $e->name])->all()" />
+            </div>
         </section>
 
-        @if ($exam?->isPublished())
-            <p class="border-l-[3px] border-l-warning bg-warning-fill px-4 py-3 text-body text-ink-soft">
-                {{ __('This date sheet is out. Teachers see a change the moment its row saves.') }}
-            </p>
-        @endif
-
-        @if ($class && $rows->isEmpty())
+        @if ($class && $target !== '' && $rows->isEmpty() && $stream)
+            <div class="flex flex-col items-start gap-3 border-l-[3px] border-l-line-strong bg-surface-sunk px-5 py-6">
+                <p class="text-body text-ink-soft">
+                    {{ __('No subject of :class is taken by the :stream students here. Pick All streams to see every subject.', ['class' => $class->name, 'stream' => $stream]) }}
+                </p>
+            </div>
+        @elseif ($class && $target !== '' && $rows->isEmpty())
             <div class="flex flex-col items-start gap-3 border-l-[3px] border-l-line-strong bg-surface-sunk px-5 py-6">
                 <p class="text-body text-ink-soft">
                     {{ __('No subject in :class is ticked for Exams. Tick “Exams and marks entry” on a subject, and make sure the class runs it.', ['class' => $class->name]) }}
                 </p>
                 <a href="{{ route('settings.subjects') }}" wire:navigate class="t-label text-copper-text underline underline-offset-4">{{ __('Go to Subjects') }}</a>
             </div>
-        @elseif ($class)
-            {{-- Every section is a white card with a coloured top rule (x-card
-                 tone="raised"): the explanation, the copy row and the papers
-                 table are one card, the table running to its edges. --}}
+        @elseif ($class && $target !== '')
             <x-card :lift="false" :title="$class->name" tone="raised" accent="copper">
-            @if ($parts->isEmpty())
-                <div class="mb-4 flex flex-col items-start gap-3 border-l-[3px] border-l-warning bg-warning-fill px-5 py-4">
-                    <p class="text-body text-ink-soft">
-                        {{ __(':class has no marks distribution for :exam yet, so there are no marks to set here. Subjects and dates can still go in.', ['class' => $class->name, 'exam' => $exam->name]) }}
-                    </p>
-                    @can('exams.marks')
-                        <a href="{{ route('exams.marks', ['exam' => $exam->id]) }}" wire:navigate class="t-label text-copper-text underline underline-offset-4">{{ __('Set the marks distribution') }}</a>
-                    @endcan
-                </div>
-            @else
-                <p class="-mt-2 mb-3 text-sm leading-6 text-ink-muted">
-                    {{ __(':class is marked out of :total — :parts. Leave a box blank to mark a subject the same way; type a number where it differs, 0 where it has no such part.', [
-                        'class' => $class->name,
-                        'total' => $parts->sum('marks'),
-                        'parts' => $parts->map(fn ($p) => $p->title.' '.$p->marks)->join(' + '),
-                    ]) }}
-                </p>
-            @endif
+                {{-- Every exam looks the same here (owner, 2026-12-14): its marks,
+                     and a note only when it keeps its own subjects. --}}
+                @if ($isOwn)
+                    <div class="mb-3 flex flex-wrap items-center justify-between gap-3 border-l-[3px] border-l-copper bg-surface-alt px-4 py-3">
+                        <p class="min-w-0 text-sm text-ink-soft">{{ __('This exam has its own subjects, not the class’s. Changes to the class’s subjects do not touch it.') }}</p>
+                        @if ($exam && $canAdd && $canDelete)
+                            <x-button size="sm" variant="ghost" wire:click="askClassList({{ $exam->id }})">{{ __('Use class subjects') }}</x-button>
+                        @endif
+                    </div>
+                @endif
 
-            <div class="mb-6 flex flex-col gap-3">
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                    <p class="text-sm text-ink-muted">
-                        {{ trans_choice('{0}None of the :total subjects of :class is in this exam yet — tick the ones that are.|{1}1 of :total subjects is in the exam for :class.|[2,*]:count of :total subjects are in the exam for :class.', count($papers), ['count' => count($papers), 'total' => $rows->count(), 'class' => $class->name]) }}
+                @if ($parts->isNotEmpty())
+                    <p class="-mt-2 mb-3 text-sm leading-6 text-ink-muted">
+                        {{ __('Every subject of :class is marked out of :total — :parts — unless it has its own marks split below.', [
+                            'class' => $class->name,
+                            'total' => $parts->sum('marks'),
+                            'parts' => $parts->where('marks', '>', 0)->map(fn ($p) => $p->title.' '.$p->marks)->join(' + '),
+                        ]) }}
                     </p>
-                    @if (count($papers) && $overview->count() > 1)
-                        <x-button size="sm" variant="ghost" wire:click="$toggle('copyOpen')" :active="$copyOpen">{{ __('Copy to other classes') }}</x-button>
+                @else
+                    <div class="mb-4 flex flex-col items-start gap-3 border-l-[3px] border-l-warning bg-warning-fill px-5 py-4">
+                        <p class="text-body text-ink-soft">
+                            {{ __(':class has no marks distribution for :exam yet. Subjects can still go in.', ['class' => $class->name, 'exam' => $exam->name]) }}
+                        </p>
+                        @can('exams.marks')
+                            <a href="{{ route('exams.marks', ['exam' => $exam->id]) }}" wire:navigate class="t-label text-copper-text underline underline-offset-4">{{ __('Set the marks distribution') }}</a>
+                        @endcan
+                    </div>
+                @endif
+
+                <div class="mb-6 flex flex-col gap-3">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        {{-- Counted over the subjects shown: a section shows only its own. --}}
+                        @php $ticked = $rows->filter(fn ($r) => array_key_exists($r['subject']->id, $orders))->count(); @endphp
+                        <p class="text-sm text-ink-muted">
+                            {{ ! $canAdd && ! $ticked
+                                ? __('None of the :total subjects of :class is ticked yet.', ['total' => $rows->count(), 'class' => $class->name])
+                                : trans_choice('{0}None of the :total subjects of :class is ticked yet — tick the ones that are.|{1}1 of :total subjects is ticked for :class.|[2,*]:count of :total subjects are ticked for :class.', $ticked, ['count' => $ticked, 'total' => $rows->count(), 'class' => $class->name]) }}
+                            @if ($canEdit && $ticked > 1)
+                                <span class="block">{{ __('Drag a subject by its handle, or type its order number, to change the order.') }}</span>
+                            @endif
+                            {{-- Pass marks are the subject's, never typed here (owner, 2026-09-30). --}}
+                            <span class="block">
+                                {{ __('Pass marks come from Settings → Subjects.') }}
+                                @can('subjects.manage')
+                                    <a href="{{ route('settings.subjects') }}" wire:navigate class="text-copper-text underline underline-offset-4 hover:text-copper">{{ __('Change them there') }}</a>
+                                @endcan
+                            </span>
+                        </p>
+                        <div class="flex flex-wrap gap-3">
+                            @if ($canAdd && count($orders) < $rows->count())
+                                <x-button size="sm" wire:click="selectAll" wire:loading.attr="disabled">{{ __('Select all subjects') }}</x-button>
+                            @endif
+                            @if (! $isOwn && $canAdd && $canEdit && count($orders) && $classes->count() > 1)
+                                <x-button size="sm" variant="ghost" wire:click="$toggle('copyOpen')" :active="$copyOpen">{{ __('Copy to other classes') }}</x-button>
+                            @endif
+                        </div>
+                    </div>
+
+                    @if (! $isOwn && $copyOpen && $canAdd && $canEdit)
+                        <div class="flex flex-col gap-4 border-l-[3px] border-l-copper bg-surface-sunk p-4 sm:p-5">
+                            <p class="t-overline text-ink">{{ __('Copy :class’s subjects and their order to', ['class' => $class->name]) }}</p>
+                            <div class="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4 xl:grid-cols-6">
+                                @foreach ($classes->reject(fn ($o) => $o->id === $class->id) as $o)
+                                    <label class="flex cursor-pointer items-center gap-2 text-body text-ink">
+                                        <input type="checkbox" value="{{ $o->id }}" wire:model="copyTo" class="h-4 w-4 shrink-0 accent-copper" />
+                                        {{ $o->name }}
+                                    </label>
+                                @endforeach
+                            </div>
+                            <div class="flex flex-wrap gap-3">
+                                <x-button size="sm" wire:click="copy" wire:loading.attr="disabled">{{ __('Copy') }}</x-button>
+                                <x-button size="sm" variant="ghost" wire:click="$set('copyOpen', false)">{{ __('Cancel') }}</x-button>
+                            </div>
+                        </div>
                     @endif
                 </div>
 
-                @if ($copyOpen)
-                    <div class="flex flex-col gap-4 border-l-[3px] border-l-copper bg-surface-sunk p-4 sm:p-5">
-                        <p class="t-overline text-ink">{{ __('Copy :class’s papers to', ['class' => $class->name]) }}</p>
-                        <div class="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4 xl:grid-cols-6">
-                            @foreach ($overview->reject(fn ($o) => $o['class']->id === $class->id) as $o)
-                                <label class="flex cursor-pointer items-center gap-2 text-body text-ink">
-                                    <input type="checkbox" value="{{ $o['class']->id }}" wire:model="copyTo" class="h-4 w-4 shrink-0 accent-copper" />
-                                    {{ $o['class']->name }}
-                                </label>
-                            @endforeach
-                        </div>
-                        <x-form.checkbox name="copySchedule" wire:model="copySchedule" :label="__('Dates and times too')"
-                            :helper="__('Otherwise only the subjects and their own marks go across. A date that clashes in a class is left for that class to set.')" />
-                        <div class="flex flex-wrap gap-3">
-                            <x-button size="sm" wire:click="copy" wire:loading.attr="disabled">{{ __('Copy') }}</x-button>
-                            <x-button size="sm" variant="ghost" wire:click="$set('copyOpen', false)">{{ __('Cancel') }}</x-button>
-                        </div>
-                    </div>
-                @endif
-            </div>
-
-            @php
-                $markColumns = max(1, $parts->count());
-                $sat = $parts->contains(fn ($p) => $p->isSat());
-            @endphp
-
-            {{-- A row a paper. On a phone each row is a card (data-stack); on a
-                 tablet the subject stays pinned while the boxes scroll. --}}
-            <div class="-mx-6 -mb-6 overflow-x-auto" wire:key="papers-{{ $examId }}-{{ $classId }}-{{ $version }}">
-                <table class="w-full border-collapse text-body md:min-w-[var(--grid-min)]" style="--grid-min: {{ 38 + $markColumns * 6 }}rem" data-stack data-pin="1">
-                    <thead>
-                        <tr class="bg-surface-sunk text-left">
-                            <th class="t-overline px-6 py-3 font-medium text-ink-muted">{{ __('Subject') }}</th>
-                            <th class="t-overline px-3 py-3 font-medium whitespace-nowrap text-ink-muted">{{ __('In exam') }}</th>
-                            @forelse ($parts as $part)
-                                <th class="px-3 py-3 align-bottom font-medium text-ink-muted">
-                                    <span class="t-overline block">{{ $part->title }}</span>
-                                    <span class="t-num block text-sm">{{ __('of :n', ['n' => $part->marks]) }}</span>
+                {{-- A row a subject: the tick, its order number, its name, and
+                     its pass marks - theory and practical apart, shown from
+                     Settings -> Subjects and never typed here (owner,
+                     2026-09-30). Rows come in marksheet order - the numbered
+                     papers first. --}}
+                <div class="-mx-6 -mb-6 overflow-x-auto" wire:key="papers-{{ $target }}-{{ $classId }}-{{ $version }}">
+                    <table class="w-full border-collapse text-body" data-stack>
+                        <thead>
+                            <tr class="bg-surface-sunk text-left">
+                                <th class="t-overline w-24 py-3 pr-3 pl-6 font-medium whitespace-nowrap text-ink-muted">{{ __('In exam') }}</th>
+                                <th class="t-overline w-36 px-3 py-3 font-medium text-ink-muted">{{ __('Order') }}</th>
+                                <th class="t-overline px-3 py-3 font-medium text-ink-muted">{{ __('Subject') }}</th>
+                                @if ($exam)
+                                <th class="t-overline px-3 py-3 font-medium text-ink-muted">{{ __('Marks split') }}</th>
+                                @endif
+                                <th class="t-overline w-36 px-3 py-3 font-medium whitespace-nowrap text-ink-muted">{{ __('Theory pass') }}</th>
+                                <th class="t-overline w-36 py-3 pr-6 pl-3 font-medium whitespace-nowrap text-ink-muted">
+                                    {{ __('Practical pass') }}
                                 </th>
-                            @empty
-                                <th class="t-overline px-3 py-3 font-medium text-ink-muted">{{ __('Marks') }}</th>
-                            @endforelse
-                            <th class="t-overline px-3 py-3 font-medium text-ink-muted">{{ __('Total') }}</th>
-                            <th class="t-overline px-3 py-3 font-medium text-ink-muted">{{ __('Date') }}</th>
-                            <th class="t-overline py-3 pr-6 pl-3 font-medium text-ink-muted">{{ __('Time') }}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach ($rows as $row)
-                            @php
-                                $subject = $row['subject'];
-                                $id = $subject->id;
-                                $in = array_key_exists($id, $papers);
-                                $box = $papers[$id] ?? [];
-                                $total = $parts->sum(fn ($p) => ($box['marks'][$p->id] ?? '') !== '' ? (int) $box['marks'][$p->id] : $p->marks);
-                                $pass = ($subject->passMark() !== null && $total > 0) ? (int) ceil($total * $subject->passMark() / 100) : null;
-                                $problem = $errors->first("papers.{$id}.*");
-                            @endphp
+                            </tr>
+                        </thead>
+                        {{-- Drag a ticked row by its handle to move it (owner, 2026-12-05):
+                             the ticked rows shown, in their new order, go to reorder(). --}}
+                        <tbody x-data="{
+                            dragId: null,
+                            overId: null,
+                            start(e, id) {
+                                this.dragId = id;
+                                e.dataTransfer.effectAllowed = 'move';
+                                e.dataTransfer.setData('text/plain', String(id));
+                            },
+                            over(e, id) {
+                                if (this.dragId === null) return;
+                                e.preventDefault();
+                                e.dataTransfer.dropEffect = 'move';
+                                this.overId = id;
+                            },
+                            drop(e, id) {
+                                e.preventDefault();
+                                const moved = this.dragId;
+                                this.end();
+                                if (moved === null || moved === id) return;
+                                const ids = [...$el.querySelectorAll('[data-drag-id]')].map((row) => Number(row.dataset.dragId));
+                                const from = ids.indexOf(moved);
+                                const target = ids.indexOf(id);
+                                ids.splice(from, 1);
+                                ids.splice(ids.indexOf(id) + (from < target ? 1 : 0), 0, moved);
+                                $wire.reorder(ids);
+                            },
+                            end() {
+                                this.dragId = null;
+                                this.overId = null;
+                                $el.querySelectorAll('[data-drag-id]').forEach((row) => row.draggable = false);
+                            },
+                        }">
+                            @foreach ($rows as $row)
+                                @php
+                                    $subject = $row['subject'];
+                                    $id = $subject->id;
+                                    $in = array_key_exists($id, $orders);
+                                    $problem = $errors->first("orders.{$id}");
+                                    $decides = $subject->decidesPass();
+                                    // What the subject is examined in: a part it has no exam in shows nothing.
+                                    $theory = $subject->theoryPassMarks();
+                                    $practical = $subject->practicalPassMark();
+                                @endphp
 
-                            <tr wire:key="paper-{{ $id }}"
-                                @class(['u-row border-b border-line-soft last:border-0', 'bg-surface-sunk/60' => ! $in])
-                                @if ($in) x-on:input.debounce.800ms="$wire.savePaper({{ $id }})" @endif>
-                                <td class="px-6 py-3 align-top" data-cell="identity">
-                                    <span @class(['block font-medium', 'text-ink' => $in, 'text-ink-muted' => ! $in])>{{ $subject->name }}</span>
-                                    <span class="block font-mono text-sm tracking-[0.06em] text-ink-muted">
-                                        {{ $subject->code }} · {{ $subject->resultLabel() }}@if ($subject->pivot?->is_optional) · {{ __('Optional') }}@endif
-                                    </span>
-                                    @if ($problem)
-                                        <span class="mt-1 block max-w-[16rem] text-sm leading-5 text-error" role="alert">{{ $problem }}</span>
-                                    @elseif (isset($saved[$id]))
-                                        <span class="mt-1 block text-sm text-success">{{ __('Saved :time', ['time' => $saved[$id]]) }}</span>
-                                    @endif
-                                </td>
+                                <tr wire:key="paper-{{ $id }}" @class(['u-row border-b border-line-soft last:border-0', 'bg-surface-sunk/60' => ! $in])
+                                    @if ($in && $canEdit)
+                                        data-drag-id="{{ $id }}"
+                                        x-on:dragstart="start($event, {{ $id }})"
+                                        x-on:dragover="over($event, {{ $id }})"
+                                        x-on:dragleave="overId === {{ $id }} && (overId = null)"
+                                        x-on:drop="drop($event, {{ $id }})"
+                                        x-on:dragend="end()"
+                                        x-bind:class="{ 'opacity-50': dragId === {{ $id }}, 'bg-surface-tint ring-2 ring-inset ring-copper': overId === {{ $id }} && dragId !== {{ $id }} }"
+                                    @endif>
+                                    <td class="py-3 pr-3 pl-6 align-top" data-label="{{ __('In exam') }}">
+                                        {{-- Ticking needs Add, unticking needs Delete. --}}
+                                        <input type="checkbox" class="mt-1 h-5 w-5 accent-copper disabled:cursor-not-allowed disabled:opacity-60" @checked($in)
+                                            @if ($in ? $canDelete : $canAdd) wire:click="toggle({{ $id }})" @else disabled @endif
+                                            aria-label="{{ __(':subject is in this exam', ['subject' => $subject->name]) }}" />
+                                    </td>
 
-                                <td class="px-3 py-3 align-top" data-label="{{ __('In exam') }}">
-                                    {{-- Its own request, and kept from starting a row save. --}}
-                                    <input type="checkbox" class="mt-1 h-5 w-5 accent-copper" @checked($in)
-                                        wire:click="toggle({{ $id }})" x-on:input.stop
-                                        aria-label="{{ __(':subject is in this exam', ['subject' => $subject->name]) }}" />
-                                </td>
-
-                                @if (! $in)
-                                    <td colspan="{{ $markColumns + 3 }}" class="py-3 pr-6 pl-3 align-top text-sm text-ink-muted" data-label="{{ __('Paper') }}">{{ __('Not in this exam') }}</td>
-                                @else
-                                    @if ($subject->isGraded())
-                                        <td colspan="{{ $markColumns + 1 }}" class="px-3 py-3 align-top text-sm text-ink-muted" data-label="{{ __('Marks') }}">{{ __('Graded — no marks') }}</td>
-                                    @else
-                                        @forelse ($parts as $part)
-                                            <td class="px-3 py-3 align-top" data-label="{{ $part->title }}">
-                                                <input type="number" min="0" max="999" inputmode="numeric"
-                                                    wire:model="papers.{{ $id }}.marks.{{ $part->id }}"
-                                                    placeholder="{{ $part->marks }}"
-                                                    aria-label="{{ __(':part for :subject — blank for :marks', ['part' => $part->title, 'subject' => $subject->name, 'marks' => $part->marks]) }}"
-                                                    @class([
-                                                        'u-input w-20 py-1.5 text-body placeholder:text-line-strong',
-                                                        'border-error' => $errors->has("papers.{$id}.marks.{$part->id}"),
-                                                        'border-copper' => ($box['marks'][$part->id] ?? '') !== '',
-                                                    ]) />
-                                            </td>
-                                        @empty
-                                            <td class="px-3 py-3 align-top text-ink-muted" data-label="{{ __('Marks') }}">—</td>
-                                        @endforelse
-
-                                        <td class="t-num px-3 py-3 align-top text-sm whitespace-nowrap" data-label="{{ __('Total') }}">
-                                            <span class="block text-ink">{{ $total ?: '—' }}</span>
-                                            <span class="block text-ink-muted">{{ $pass !== null ? __('pass :n', ['n' => $pass]) : __('no pass mark') }}</span>
-                                        </td>
-                                    @endif
-
-                                    <td class="px-3 py-3 align-top [&_label]:sr-only" data-label="{{ __('Date') }}">
-                                        <div class="w-36">
-                                            <x-form.date
-                                                :name="'papers.'.$id.'.exam_on'"
-                                                :label="__('Date of :subject', ['subject' => $subject->name])"
-                                                :value="$box['exam_on'] ?? ''"
-                                                :min="$exam->starts_on->toDateString()"
-                                                :max="$exam->ends_on->toDateString()"
-                                                :closed="$holidays"
-                                                closed-sundays
-                                                wire:model="papers.{{ $id }}.exam_on"
-                                            />
-                                        </div>
-                                        @if ($parts->isNotEmpty() && ! $sat)
-                                            <span class="mt-1 block text-sm text-ink-muted">{{ __('Optional — nothing is sat') }}</span>
+                                    <td class="px-3 py-3 align-top" data-label="{{ __('Order') }}">
+                                        @if (! $in)
+                                            <span class="text-sm text-ink-muted">—</span>
+                                        @elseif ($canEdit)
+                                            <div class="flex items-center gap-2">
+                                            {{-- The handle: pressing it lets the row be dragged. --}}
+                                            <button type="button"
+                                                class="flex h-9 w-6 shrink-0 cursor-grab items-center justify-center text-ink-muted hover:text-copper active:cursor-grabbing"
+                                                x-on:mousedown="$el.closest('tr').draggable = true"
+                                                x-on:mouseup="$el.closest('tr').draggable = false"
+                                                title="{{ __('Drag to move') }}"
+                                                aria-label="{{ __('Drag to move :subject', ['subject' => $subject->name]) }}">
+                                                <svg viewBox="0 0 10 16" class="h-4 w-2.5" fill="currentColor" aria-hidden="true">
+                                                    <circle cx="2" cy="2" r="1.5" /><circle cx="8" cy="2" r="1.5" />
+                                                    <circle cx="2" cy="8" r="1.5" /><circle cx="8" cy="8" r="1.5" />
+                                                    <circle cx="2" cy="14" r="1.5" /><circle cx="8" cy="14" r="1.5" />
+                                                </svg>
+                                            </button>
+                                            <input type="number" min="1" max="99" inputmode="numeric"
+                                                wire:model="orders.{{ $id }}"
+                                                wire:change="saveOrder({{ $id }})"
+                                                x-on:keydown.enter.prevent="$event.target.blur()"
+                                                placeholder="—"
+                                                aria-label="{{ __('Order of :subject on the marksheet', ['subject' => $subject->name]) }}"
+                                                @class(['u-input w-20 py-1.5 text-body', 'border-error' => $problem]) />
+                                            </div>
+                                        @else
+                                            <span class="t-num text-ink">{{ ($orders[$id] ?? '') !== '' ? $orders[$id] : '—' }}</span>
                                         @endif
                                     </td>
 
-                                    <td class="py-3 pr-6 pl-3 align-top" data-label="{{ __('Time') }}">
-                                        <span class="flex items-center gap-1.5">
-                                            <input type="time" wire:model="papers.{{ $id }}.starts_at"
-                                                aria-label="{{ __(':subject starts at', ['subject' => $subject->name]) }}"
-                                                @class(['u-input w-[6.5rem] py-1.5 text-body', 'border-error' => $errors->has("papers.{$id}.starts_at")]) />
-                                            <span class="text-ink-muted" aria-hidden="true">–</span>
-                                            <input type="time" wire:model="papers.{{ $id }}.ends_at"
-                                                aria-label="{{ __(':subject ends at', ['subject' => $subject->name]) }}"
-                                                @class(['u-input w-[6.5rem] py-1.5 text-body', 'border-error' => $errors->has("papers.{$id}.ends_at")]) />
+                                    <td class="px-3 py-3 align-top" data-cell="identity">
+                                        <span @class(['block font-medium', 'text-ink' => $in, 'text-ink-muted' => ! $in])>{{ $subject->name }}</span>
+                                        <span class="block font-mono text-sm tracking-[0.06em] text-ink-muted">
+                                            {{ $subject->tag() }} · {{ $subject->resultLabel() }}@if ($subject->pivot?->is_optional) · {{ __('Optional') }}@endif
+                                        </span>
+                                        @if ($problem)
+                                            <span class="mt-1 block text-sm leading-5 text-error" role="alert">{{ $problem }}</span>
+                                        @elseif (isset($saved[$id]))
+                                            <span class="mt-1 block text-sm text-success">{{ __('Saved :time', ['time' => $saved[$id]]) }}</span>
+                                        @elseif (! $in)
+                                            <span class="mt-1 block text-sm text-ink-muted">{{ __('Not in this exam') }}</span>
+                                        @endif
+                                    </td>
+
+                                    @if ($exam)
+                                    {{-- What the subject is marked out of: the class's split, or its own. --}}
+                                    <td class="px-3 py-3 align-top" data-label="{{ __('Marks split') }}">
+                                        @if (! $in || ! $row['paper'] || $subject->isGraded() || $parts->isEmpty())
+                                            <span class="text-sm text-ink-muted">{{ $subject->isGraded() && $in ? __('Graded') : '—' }}</span>
+                                        @else
+                                            @php
+                                                $values = array_filter($row['paper']->marksFor($parts));
+                                                $ownSplit = ($row['paper']->marks ?? []) !== [];
+                                            @endphp
+                                            <span class="block text-sm text-ink">
+                                                {{ $ownSplit
+                                                    ? $parts->filter(fn ($p) => isset($values[$p->id]))->map(fn ($p) => $p->title.' '.$values[$p->id])->join(' + ').' = '.array_sum($values)
+                                                    : __('As the class · out of :n', ['n' => array_sum($values)]) }}
+                                            </span>
+                                            @if ($canEdit)
+                                                <button type="button" wire:click="openSplit({{ $id }})" class="t-label mt-1 text-sm text-copper-text hover:text-copper">
+                                                    {{ $ownSplit ? __('Change') : __('Give it its own') }} ›
+                                                </button>
+                                            @endif
+                                        @endif
+                                    </td>
+                                    @endif
+
+                                    {{-- The subject's own pass marks, read from Settings -> Subjects. --}}
+                                    @foreach ([[__('Theory pass'), $theory, $subject->hasTheory(), 'px-3'], [__('Practical pass'), $practical, $subject->hasPractical(), 'pr-6 pl-3']] as [$passLabel, $passMarks, $examined, $pad])
+                                        <td class="py-3 align-top {{ $pad }}" data-label="{{ $passLabel }}">
+                                            @if (! $in)
+                                                <span class="text-sm text-ink-muted">—</span>
+                                            @elseif (! $decides)
+                                                @if ($loop->first)
+                                                    <span class="text-sm text-ink-muted">{{ $subject->isGraded() ? __('Graded') : __('No pass mark') }}</span>
+                                                @endif
+                                            @elseif (! $examined)
+                                                <span class="text-sm text-ink-muted">{{ __('Not examined') }}</span>
+                                            @elseif ($passMarks === null)
+                                                <span class="text-sm text-ink-muted">{{ __('Not set') }}</span>
+                                            @else
+                                                <span class="t-num text-ink">{{ $passMarks }}</span>
+                                            @endif
+                                        </td>
+                                    @endforeach
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </x-card>
+        @else
+            {{-- Nothing until a class is picked (owner, 2026-12-14). --}}
+            <div class="flex flex-col items-start gap-2 border border-dashed border-line bg-surface-raised px-5 py-10">
+                <p class="text-body text-ink-muted">{{ $class ? __('Select an exam above to see its subjects.') : __('Choose a class above to see its subjects.') }}</p>
+            </div>
+        @endif
+
+
+        {{-- Putting an exam back on the class's subjects: the app's own box. --}}
+        @if ($classListExam && $class)
+            <x-confirm
+                :title="__('Use class subjects?')"
+                :body="__('Make the subjects of :exam the same as :class? Subjects not ticked here leave that exam.', ['exam' => $classListExam->name, 'class' => $class->name])"
+                :confirm="__('Use class subjects')"
+                action="useClassList({{ $classListExam->id }})"
+                cancel="$set('classListExamId', null)"
+                variant="primary" />
+        @endif
+
+        {{-- One subject's own marks split: the class's parts with this
+             subject's number in each (0 leaves it out), and parts only this
+             subject has. --}}
+        @if ($split && $splitSubject)
+            <x-drawer wire:key="subject-split" close="closeSplit" :label="__('Marks split of :subject', ['subject' => $splitSubject->fullLabel()])">
+                <x-slot:header>
+                    <p class="t-overline text-ink-muted">{{ $exam->name }} · {{ $class->name }}</p>
+                    <h2 class="pt-1 text-xl leading-7 font-medium text-ink">{{ __('Marks split of :subject', ['subject' => $splitSubject->fullLabel()]) }}</h2>
+                </x-slot:header>
+
+                <div class="flex flex-col gap-6">
+                    <p class="text-body text-ink-soft">{{ __('Type what this subject is out of in each part. 0 leaves a part out of this subject. Other subjects keep the class’s split.') }}</p>
+
+                    @if ($split['locked'])
+                        <p class="border-l-[3px] border-l-line-strong bg-surface-sunk px-4 py-3 text-body text-ink-soft">{{ $split['locked'] }}</p>
+                    @endif
+
+                    @error('split')
+                        <p class="border-l-[3px] border-l-error bg-error-fill px-4 py-3 text-body text-error" role="alert">{{ $message }}</p>
+                    @enderror
+
+                    <table class="w-full border-collapse text-body">
+                        <thead>
+                            <tr class="bg-surface-sunk text-left">
+                                <th class="t-overline px-3 py-2 font-medium text-ink-muted">{{ __('Part') }}</th>
+                                <th class="t-overline px-3 py-2 font-medium text-ink-muted">{{ __('The class') }}</th>
+                                <th class="t-overline px-3 py-2 font-medium text-ink-muted">{{ $splitSubject->name }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach ($split['parts'] as $part)
+                                <tr wire:key="split-{{ $part['id'] }}" class="border-b border-line-soft">
+                                    <td class="px-3 py-2 text-ink">{{ $part['title'] }}</td>
+                                    <td class="t-num px-3 py-2 text-ink-muted">{{ $part['class'] ?: __('only some subjects') }}</td>
+                                    <td class="px-3 py-2">
+                                        <input type="number" min="0" max="999" inputmode="numeric" wire:model.live.debounce.300ms="splitMarks.{{ $part['id'] }}"
+                                            aria-label="{{ __(':subject out of, in :part', ['subject' => $splitSubject->name, 'part' => $part['title']]) }}"
+                                            class="u-input t-num w-24 py-1.5" @disabled($split['locked']) />
+                                    </td>
+                                </tr>
+                            @endforeach
+                            @foreach ($splitAdd as $code => $addMarks)
+                                <tr wire:key="split-add-{{ $code }}" class="border-b border-line-soft bg-surface-tint">
+                                    <td class="px-3 py-2 text-ink">{{ $partLabels[$code] ?? $code }} <span class="text-sm text-ink-muted">· {{ __('new, this subject only') }}</span></td>
+                                    <td class="t-num px-3 py-2 text-ink-muted">—</td>
+                                    <td class="px-3 py-2">
+                                        <span class="flex items-center gap-2">
+                                            <input type="number" min="1" max="999" inputmode="numeric" wire:model.live.debounce.300ms="splitAdd.{{ $code }}"
+                                                aria-label="{{ __(':subject out of, in :part', ['subject' => $splitSubject->name, 'part' => $partLabels[$code] ?? $code]) }}"
+                                                class="u-input t-num w-24 py-1.5" />
+                                            <x-button size="sm" variant="ghost-danger" wire:click="removeSplitPart(@js($code))" aria-label="{{ __('Remove :part', ['part' => $partLabels[$code] ?? $code]) }}">✕</x-button>
                                         </span>
                                     </td>
-                                @endif
+                                </tr>
+                            @endforeach
+                        </tbody>
+                        <tfoot>
+                            <tr>
+                                <td class="t-overline px-3 py-2 text-ink-muted">{{ __('Total') }}</td>
+                                <td class="t-num px-3 py-2 text-ink-muted">{{ collect($split['parts'])->sum('class') }}</td>
+                                <td class="t-num px-3 py-2 font-medium text-ink">{{ collect($splitMarks)->sum(fn ($v) => (int) $v) + collect($splitAdd)->sum(fn ($v) => (int) $v) }}</td>
                             </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
-            </x-card>
+                        </tfoot>
+                    </table>
+
+                    @unless ($split['locked'])
+                        {{-- A part the class does not have: Theory, Practical. --}}
+                        <div class="flex flex-col gap-3 border-t border-line-soft pt-5 sm:flex-row sm:items-end">
+                            <div class="sm:w-64">
+                                <x-form.select name="newPart" :label="__('Add a part for this subject only')" :placeholder="__('Pick a part')" keyed
+                                    wire:model="newPart" :options="$newPartOptions" />
+                            </div>
+                            <div class="sm:w-32">
+                                <x-form.field name="newMarks" :label="__('Out of')" inputmode="numeric" wire:model="newMarks" />
+                            </div>
+                            <x-button variant="ghost" wire:click="addSplitPart">{{ __('Add') }}</x-button>
+                        </div>
+                        <p class="-mt-3 text-sm text-ink-muted">
+                            {{ __('Not in the list? Add it under Settings → Lists → Marks distribution types.') }}
+                        </p>
+                    @endunless
+                </div>
+
+                <x-slot:footer>
+                    @unless ($split['locked'])
+                        <x-button wire:click="saveSplit" wire:loading.attr="disabled">{{ __('Save') }}</x-button>
+                        @if ($split['own'])
+                            <x-button variant="ghost" wire:click="resetSplit">{{ __('Use the class’s split') }}</x-button>
+                        @endif
+                    @endunless
+                    <x-button variant="ghost" wire:click="closeSplit">{{ __('Cancel') }}</x-button>
+                </x-slot:footer>
+            </x-drawer>
         @endif
     @endif
 </div>

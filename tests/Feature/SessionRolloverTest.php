@@ -3,8 +3,10 @@
 use App\Exceptions\DomainRefusal;
 use App\Livewire\Academics\Rollover;
 use App\Models\AcademicSession;
+use App\Models\ClassSubjectSection;
 use App\Models\ClassTeacher;
 use App\Models\Enrollment;
+use App\Models\Exam;
 use App\Models\Result;
 use App\Models\ResultSetup;
 use App\Models\Role;
@@ -15,7 +17,9 @@ use App\Models\SessionRollover;
 use App\Models\SessionRolloverStudent;
 use App\Models\Staff;
 use App\Models\Student;
+use App\Models\Subject;
 use App\Models\User;
+use App\Services\AcademicStructureService;
 use App\Services\ExamService;
 use App\Services\ResultService;
 use App\Services\RolloverService;
@@ -292,6 +296,31 @@ it('copies the class teachers into the new year when asked', function () {
     expect(ClassTeacher::where('academic_session_id', $this->to->id)->where('staff_id', $staff->id)->exists())->toBeTrue();
 });
 
+it('carries subjects by section into the new year, once, unless it has its own', function () {
+    $structure = app(AcademicStructureService::class);
+    $b = Section::create(['school_id' => $this->school->id, 'name' => 'B']);
+    $structure->assignSection($this->seven, $b);
+    $biology = Subject::create(['school_id' => $this->school->id, 'code' => 'BIO', 'name' => 'Biology', 'category' => 'SCHOLASTIC']);
+    $structure->limitSubjectToSections($this->seven, $biology, [$this->a->id], $this->from->id);
+
+    $move = ($this->move)();
+    $this->rollovers->preview($move);
+    $this->rollovers->approve($move, $this->admin);
+    $this->rollovers->execute($move, $this->admin);
+
+    expect($structure->sectionIdsFor($this->seven->id, $biology->id, $this->to->id))->toBe([$this->a->id])
+        ->and($structure->teaches($this->seven->id, $b->id, $biology->id, $this->to->id))->toBeFalse();
+
+    // Changed in the new year, then run again: the new year keeps its own.
+    $structure->limitSubjectToSections($this->seven, $biology, [$b->id], $this->to->id);
+    $move->update(['status' => SessionRollover::APPROVED]);
+    $this->rollovers->execute($move, $this->admin);
+
+    expect($structure->sectionIdsFor($this->seven->id, $biology->id, $this->to->id))->toBe([$b->id])
+        ->and($structure->sectionIdsFor($this->seven->id, $biology->id, $this->from->id))->toBe([$this->a->id])
+        ->and(ClassSubjectSection::where('academic_session_id', $this->to->id)->count())->toBe(1);
+});
+
 it('clears the list when the rules change', function () {
     $move = ($this->move)();
     $this->rollovers->preview($move);
@@ -332,11 +361,17 @@ it('makes a closed year read-only', function () {
     expect($this->from->fresh()->isClosed())->toBeTrue()
         ->and($this->from->fresh()->closed_by)->toBe($this->admin->id);
 
-    // An exam in that year cannot be set up, and its results cannot be made.
+    // An exam of that year cannot be changed, and its results cannot be made.
+    // (An exam has no days of its own to place it in a year by; it belongs to
+    // the session it was set up in.)
+    $annual = Exam::create([
+        'school_id' => $this->school->id, 'academic_session_id' => $this->from->id,
+        'name' => 'Annual', 'code' => 'ANNUAL', 'kind' => 'TERM', 'status' => 'DRAFT',
+    ]);
+
     expect(fn () => app(ExamService::class)->saveExam([
-        'name' => 'Extra', 'kind' => 'TERM', 'starts_on' => '2027-03-25', 'ends_on' => '2027-03-25',
-        'classes' => [$this->seven->id],
-    ]))->toThrow(DomainRefusal::class);
+        'name' => 'Annual Exam', 'classes' => [$this->seven->id],
+    ], $annual))->toThrow(DomainRefusal::class);
 
     expect(fn () => app(ResultService::class)->publish($this->setup, $this->admin))
         ->toThrow(DomainRefusal::class);
@@ -372,4 +407,17 @@ it('keeps the screen away from somebody without the permission', function () {
 
     $this->actingAs($teacher)->get(route('academics.rollover'))->assertForbidden();
     $this->actingAs($this->admin)->get(route('academics.rollover'))->assertOk();
+});
+
+it('judges closing on the school’s default year, not on the year the person is looking at', function () {
+    // Looking at next year does not make this year closable: it is still the default.
+    $this->admin->forceFill(['academic_session_id' => $this->to->id])->save();
+    app(SchoolContext::class)->forget();
+
+    expect(fn () => $this->rollovers->close($this->from, $this->admin))
+        ->toThrow(DomainRefusal::class, 'Make another session the default');
+
+    // Looking at a year that is not the default, it closes.
+    $this->rollovers->close($this->to, $this->admin);
+    expect($this->to->fresh()->isClosed())->toBeTrue();
 });

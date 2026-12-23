@@ -5,25 +5,32 @@
         data-print-hide
     >
         <x-slot:actions>
+            <x-button @click="$dispatch('guide-start')" variant="ghost" dusk="show-me-how">{{ __('Show me how') }}</x-button>
             {{-- An empty screen has its own "Set one up"; one button is enough. --}}
-            @if ($canManage && $rollovers->isNotEmpty() && ! $editing)
-                <x-button wire:click="startAdding">{{ __('New move') }}</x-button>
+            @if ($canAdd && $rollovers->isNotEmpty() && ! $editing)
+                <x-button wire:click="startAdding" data-guide="new-move">{{ __('New move') }}</x-button>
             @endif
         </x-slot:actions>
     </x-page-header>
 
+    {{-- A walk-through for each state of the page: nothing set up yet, the
+         rules being written, and a move being worked through. --}}
+    <x-guide :id="$guideId" :steps="$guide" />
+
     @if ($rollovers->isEmpty() && ! $editing)
         <div class="flex flex-col items-start gap-3 border border-dashed border-line bg-surface-raised px-5 py-10">
-            <p class="text-body text-ink-muted">{{ __('No move set up yet. Start one when the year’s results are out.') }}</p>
-            @if ($canManage)
-                <x-button wire:click="startAdding">{{ __('Set one up') }}</x-button>
+            <p class="text-body text-ink-muted">
+                {{ $canAdd ? __('No move set up yet. Start one when the year’s results are out.') : __('No move set up yet.') }}
+            </p>
+            @if ($canAdd)
+                <x-button wire:click="startAdding" data-guide="new-move">{{ __('Set one up') }}</x-button>
             @endif
         </div>
     @endif
 
     {{-- Which move is being looked at. --}}
     @if ($rollovers->count() > 1 && ! $editing)
-        <div class="flex flex-wrap gap-2" data-print-hide>
+        <div class="flex flex-wrap gap-2" data-print-hide data-guide="moves">
             @foreach ($rollovers as $one)
                 <button type="button" wire:click="open({{ $one->id }})" wire:key="move-{{ $one->id }}"
                     @class([
@@ -40,13 +47,13 @@
 
     {{-- ============================================== the rules of a move --}}
     @if ($editing)
-        <x-card :lift="false" tone="raised" accent="amber" :title="$rollover ? __('Change the rules') : __('A new move')">
+        <x-card :lift="false" tone="raised" accent="amber" :title="$rollover ? __('Edit the rules') : __('A new move')">
             <div class="flex flex-col gap-5">
                 <p class="-mt-2 text-sm leading-6 text-ink-muted">
                     {{ __('Which year is ending, which one students move into, and what the result means. Changing any of this clears the list, so it is made again from the new rules.') }}
                 </p>
 
-                <div class="grid gap-5 sm:grid-cols-2">
+                <div class="grid gap-5 sm:grid-cols-2" data-guide="years">
                     <x-form.select name="form.from_session" :label="__('The year that is ending')" keyed required
                         wire:model.live="form.from_session"
                         :options="$sessions->mapWithKeys(fn ($s) => [$s->id => $s->name.($s->isClosed() ? ' — '.__('closed') : '')])->all()" />
@@ -56,14 +63,16 @@
                         :options="$sessions->mapWithKeys(fn ($s) => [$s->id => $s->name])->all()" />
                 </div>
 
-                <x-form.select name="form.result_setup" :label="__('Decided by which result')"
-                    :placeholder="__('Nothing — everybody moves up')" keyed
-                    wire:model.live="form.result_setup"
-                    :helper="__('The result whose pass and fail decides who goes up. Leave it empty in a junior school where everybody is promoted.')"
-                    :options="$setups->mapWithKeys(fn ($s) => [$s->id => $s->name])->all()" />
+                <div data-guide="result">
+                    <x-form.select name="form.result_setup" :label="__('Decided by which result')"
+                        :placeholder="__('Nothing — everybody moves up')" keyed
+                        wire:model.live="form.result_setup"
+                        :helper="__('The result whose pass and fail decides who goes up. Leave it empty in a junior school where everybody is promoted.')"
+                        :options="$setups->mapWithKeys(fn ($s) => [$s->id => $s->name])->all()" />
+                </div>
 
                 @if ($form['result_setup'] !== '')
-                    <div class="grid gap-5 sm:grid-cols-2">
+                    <div class="grid gap-5 sm:grid-cols-2" data-guide="result-rules">
                         <x-form.select name="form.compartment" :label="__('A student with a compartment')" keyed
                             wire:model="form.compartment" :options="$choices"
                             :helper="__('Failed one or two subjects, within the result’s limit.')" />
@@ -74,25 +83,27 @@
                     </div>
                 @endif
 
-                <x-form.checkbox name="form.copy_teachers" wire:model="form.copy_teachers"
-                    :label="__('Copy this year’s class and subject teachers into the new year')"
-                    :helper="__('A starting point for the new year’s timetable. Change them as staff move.')" />
+                <div data-guide="copy-teachers">
+                    <x-form.checkbox name="form.copy_teachers" wire:model="form.copy_teachers"
+                        :label="__('Copy this year’s class and subject teachers into the new year')"
+                        :helper="__('A starting point for the new year’s timetable. Change them as staff move.')" />
+                </div>
 
                 <div class="flex flex-col gap-3 sm:flex-row sm:justify-end">
-                    <x-button variant="ghost" wire:click="cancelEditing">{{ __('Cancel') }}</x-button>
-                    <x-button wire:click="save" wire:loading.attr="disabled">{{ __('Save') }}</x-button>
+                    <x-button variant="ghost" wire:click="cancelEditing" data-guide="cancel-rules">{{ __('Cancel') }}</x-button>
+                    <x-button wire:click="save" wire:loading.attr="disabled" data-guide="save-rules">{{ __('Save') }}</x-button>
                 </div>
             </div>
         </x-card>
     @elseif ($rollover)
         {{-- ================================================ where it stands --}}
         <x-card :lift="false" tone="raised" :accent="$rollover->isDone() ? 'stone' : 'copper'"
-            :title="$rollover->fromSession?->name.' → '.$rollover->toSession?->name">
+            :title="$rollover->fromSession?->name.' → '.$rollover->toSession?->name" data-guide="move">
             <x-slot:action>
-                @if ($canManage && ! $rollover->isDone())
+                @if (($canManage || $canDelete) && ! $rollover->isDone())
                     <x-row-actions :actions="[
-                        ['label' => __('Change the rules'), 'click' => 'edit'],
-                        ['label' => __('Remove'), 'click' => '$set(\'confirmingDelete\', '.$rollover->id.')', 'danger' => true],
+                        ['label' => __('Edit the rules'), 'click' => 'edit', 'can' => 'sessions.rollover:edit'],
+                        ['label' => __('Remove'), 'click' => '$set(\'confirmingDelete\', '.$rollover->id.')', 'danger' => true, 'can' => 'sessions.rollover:delete'],
                     ]" />
                 @endif
             </x-slot:action>
@@ -153,14 +164,14 @@
 
                 @if ($canManage && ! $rollover->isDone())
                     <div class="flex flex-col gap-3 sm:flex-row sm:justify-end">
-                        <x-button variant="ghost" wire:click="preview" wire:loading.attr="disabled" wire:target="preview">
+                        <x-button variant="ghost" wire:click="preview" wire:loading.attr="disabled" wire:target="preview" data-guide="make-list">
                             {{ $rollover->previewed_at ? __('Make the list again') : __('Make the list') }}
                         </x-button>
                         @if ($rollover->isApproved())
-                            <x-button variant="ghost" wire:click="unapprove">{{ __('Back to a draft') }}</x-button>
-                            <x-button wire:click="$set('confirmingExecute', true)">{{ __('Move everybody') }}</x-button>
+                            <x-button variant="ghost" wire:click="unapprove" data-guide="back-draft">{{ __('Back to a draft') }}</x-button>
+                            <x-button wire:click="$set('confirmingExecute', true)" data-guide="move-all">{{ __('Move everybody') }}</x-button>
                         @elseif ($rollover->previewed_at)
-                            <x-button wire:click="approve">{{ __('Approve the list') }}</x-button>
+                            <x-button wire:click="approve" data-guide="approve">{{ __('Approve the list') }}</x-button>
                         @endif
                     </div>
                 @endif
@@ -174,7 +185,7 @@
                 $editable = $canManage && ! $rollover->isDone();
                 $open = $rows->reject(fn ($r) => $r->isDone());
             @endphp
-            <x-card :lift="false" tone="raised" accent="ink" :title="__('The list')">
+            <x-card :lift="false" tone="raised" accent="ink" :title="__('The list')" data-guide="list">
                 <div class="flex flex-col gap-5">
                     {{-- The whole move's counts; a tap shows only that decision. --}}
                     <div class="flex flex-wrap items-center gap-2" data-print-hide>
@@ -217,7 +228,7 @@
                                     :options="$decisions" />
                                 @if ($bulk['decision'] === $S::PROMOTE)
                                     <x-form.select name="bulk.class" wire:model.live="bulk.class" keyed :label="__('Into class')" :placeholder="__('Each one’s next class')"
-                                        :options="$classChoices->mapWithKeys(fn ($c) => [$c->id => $c->name])->all()" />
+                                        :options="$classChoices" />
                                 @endif
                                 @if (in_array($bulk['decision'], [$S::PROMOTE, $S::DETAIN], true) && ($bulk['decision'] === $S::DETAIN || $bulk['class'] !== ''))
                                     @php
@@ -248,7 +259,7 @@
                                     <tr class="bg-surface-sunk text-left">
                                         <th class="px-6 py-2">
                                             @if ($editable && $open->isNotEmpty())
-                                                <label class="flex items-center gap-3">
+                                                <label class="flex items-center gap-3" data-guide="tick-all">
                                                     <input type="checkbox" class="h-4 w-4 accent-copper"
                                                         @checked(count($selected) > 0 && count($selected) === $open->count())
                                                         wire:click="selectAll({{ count($selected) === $open->count() ? 'false' : 'true' }})"
@@ -278,7 +289,7 @@
                                                             aria-label="{{ __('Tick :name', ['name' => $row->student?->fullName()]) }}" />
                                                     @endif
                                                     <span class="min-w-0">
-                                                        {{ $row->student?->fullName() ?? '—' }}
+                                                        {{ $row->student?->fullName() ?? '—' }} <x-rte-badge :student="$row->student" class="ml-1" />
                                                         @if ($row->student?->admission_no)
                                                             <span class="t-num block text-sm text-ink-muted">{{ $row->student->admission_no }}</span>
                                                         @endif
@@ -329,7 +340,7 @@
                                                             name="to-class-{{ $row->id }}"
                                                             :label="__('Class next year for :name', ['name' => $row->student?->fullName()])"
                                                             hide-label
-                                                            :options="$classChoices->pluck('name', 'id')->all()"
+                                                            :options="$classChoices"
                                                             :selected="$row->to_class_id"
                                                             keyed
                                                             required
@@ -383,7 +394,7 @@
     @endif
 
     {{-- ====================================================== closing a year --}}
-    <x-card :lift="false" tone="raised" accent="stone" :title="__('Sessions')">
+    <x-card :lift="false" tone="raised" accent="stone" :title="__('Sessions')" data-guide="sessions">
         <div class="flex flex-col gap-4">
             <p class="-mt-2 text-sm leading-6 text-ink-muted">
                 {{ __('A closed year is read-only: its marks, results and exams cannot change. Close it once the results are published and everybody has moved.') }}
@@ -412,7 +423,7 @@
                         <span class="flex shrink-0 items-center gap-3">
                             @if ($session->isClosed())
                                 <span class="t-label bg-surface-sunk px-2 py-1 text-ink-muted">{{ __('Closed') }}</span>
-                                @if ($canReopen)
+                                @if ($canReopen && $canManage)
                                     <x-button variant="ghost" size="sm" wire:click="$set('confirmingReopen', {{ $session->id }})">{{ __('Reopen') }}</x-button>
                                 @endif
                             @elseif ($canManage && $session->is_current)
@@ -440,7 +451,14 @@
             variant="primary"
             action="execute"
             cancel="$set('confirmingExecute', false)"
-        />
+        >
+            @if ($dialogGuides['execute'])
+                <x-guide id="promotion-move-everybody" :steps="$dialogGuides['execute']" :only="true" />
+                <div class="mt-4" data-guide="execute-dialog">
+                    <x-button variant="ghost" size="sm" @click="$dispatch('guide-start', { id: 'promotion-move-everybody' })" dusk="show-me-how-dialog">{{ __('Show me how') }}</x-button>
+                </div>
+            @endif
+        </x-confirm>
     @endif
 
     @if ($confirming)
@@ -450,7 +468,14 @@
             :confirm="__('Remove')"
             action="delete"
             cancel="$set('confirmingDelete', null)"
-        />
+        >
+            @if ($dialogGuides['delete'])
+                <x-guide id="promotion-remove" :steps="$dialogGuides['delete']" :only="true" />
+                <div class="mt-4" data-guide="delete-dialog">
+                    <x-button variant="ghost" size="sm" @click="$dispatch('guide-start', { id: 'promotion-remove' })" dusk="show-me-how-dialog">{{ __('Show me how') }}</x-button>
+                </div>
+            @endif
+        </x-confirm>
     @endif
 
     @if ($confirmingClose)
@@ -460,7 +485,14 @@
             :confirm="__('Close the year')"
             action="closeSession"
             cancel="$set('confirmingClose', null)"
-        />
+        >
+            @if ($dialogGuides['close'])
+                <x-guide id="promotion-close-year" :steps="$dialogGuides['close']" :only="true" />
+                <div class="mt-4" data-guide="close-dialog">
+                    <x-button variant="ghost" size="sm" @click="$dispatch('guide-start', { id: 'promotion-close-year' })" dusk="show-me-how-dialog">{{ __('Show me how') }}</x-button>
+                </div>
+            @endif
+        </x-confirm>
     @endif
 
     @if ($confirmingReopen)
@@ -471,6 +503,13 @@
             variant="primary"
             action="reopenSession"
             cancel="$set('confirmingReopen', null)"
-        />
+        >
+            @if ($dialogGuides['reopen'])
+                <x-guide id="promotion-reopen-year" :steps="$dialogGuides['reopen']" :only="true" />
+                <div class="mt-4" data-guide="reopen-dialog">
+                    <x-button variant="ghost" size="sm" @click="$dispatch('guide-start', { id: 'promotion-reopen-year' })" dusk="show-me-how-dialog">{{ __('Show me how') }}</x-button>
+                </div>
+            @endif
+        </x-confirm>
     @endif
 </div>

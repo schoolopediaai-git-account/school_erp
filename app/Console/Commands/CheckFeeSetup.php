@@ -10,7 +10,9 @@ use App\Models\FeeStructureLine;
 use App\Models\FeeStructureVersion;
 use App\Models\SchoolClass;
 use App\Models\Student;
+use App\Models\StudentRteDemand;
 use App\Services\FeeStructureService;
+use App\Services\RteService;
 use App\Support\Context\SchoolContext;
 use App\Support\Lookups\LookupCatalogue;
 use Illuminate\Console\Command;
@@ -209,7 +211,7 @@ class CheckFeeSetup extends Command
 
         $this->report(
             'Fee heads that exist but are priced nowhere',
-            FeeHead::where('is_active', true)->whereNotIn('id', $priced)->pluck('name'),
+            FeeHead::where('is_active', true)->chargeable()->whereNotIn('id', $priced)->pluck('name'),
             'Either price them, or retire them so nobody thinks they are being charged.',
         );
     }
@@ -271,19 +273,37 @@ class CheckFeeSetup extends Command
             );
         }
 
+        // RTE is not a concession (design §5.10): the covered fees are owed
+        // by the government. What is checked is the RTE setup - each RTE
+        // student's covered fees, ticked on Collect fees - and RTE students
+        // left on the old concession.
         $rte = Student::whereIn('id', $onRoll)->where('is_rte', true)->count();
 
         if ($rte > 0) {
-            $withGrant = Student::whereIn('id', $onRoll)
+            $service = app(RteService::class);
+
+            $unmarked = Student::whereIn('id', $onRoll)
                 ->where('is_rte', true)
-                ->whereHas('feeConcessionGrants', fn ($q) => $q->where('academic_session_id', $session->id))
+                ->whereNotIn('id', StudentRteDemand::query()->where('academic_session_id', $session->id)->select('student_id'))
                 ->count();
 
-            if ($withGrant < $rte) {
+            if ($unmarked > 0) {
                 $this->report(
-                    'RTE students with no fee concession recorded',
-                    collect([($rte - $withGrant).' of '.$rte.' RTE students']),
-                    'RTE admissions are free by law; the fee module has not been told.',
+                    'RTE students with nothing marked as paid by the government',
+                    collect([$unmarked.' of '.$rte.' RTE student(s)']),
+                    'Open each on Collect fees and tick the fees the government pays, so they go to the RTE claim, not to the parent.',
+                    counts: false,
+                );
+            }
+
+            $old = $service->oldConcessionGrants($session->id)->pluck('student_id')->unique()->count();
+
+            if ($old > 0) {
+                $this->report(
+                    'RTE students still on an RTE concession',
+                    collect([$old.' student(s)']),
+                    'The government owes these fees; a concession records them as given up. Tick what the government pays on Collect fees, then run fees:rte-sync --dry-run and fees:rte-sync.',
+                    counts: false,
                 );
             }
         }
@@ -310,7 +330,12 @@ class CheckFeeSetup extends Command
 
     // -------------------------------------------------------------- printing
 
-    private function report(string $title, $items, string $why): void
+    /**
+     * `$counts` false: shown the same way, but not one of the problems that
+     * stop "Nothing outstanding" - the RTE notes, which are about who pays a
+     * bill (design §5.10), not about anybody going unbilled.
+     */
+    private function report(string $title, $items, string $why, bool $counts = true): void
     {
         $items = collect($items)->filter()->values();
 
@@ -320,7 +345,9 @@ class CheckFeeSetup extends Command
             return;
         }
 
-        $this->problems++;
+        if ($counts) {
+            $this->problems++;
+        }
 
         $this->components->twoColumnDetail("<fg=yellow>{$title}</>", '<fg=yellow>'.$items->count().'</>');
 

@@ -3,7 +3,7 @@
      One white card: the person picker, then their kinds running to the
      card's edges. --}}
 <x-card tone="raised" accent="copper" aria-label="{{ __('What is left') }}">
-    <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between sm:gap-5">
+    <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between sm:gap-5" data-guide="leave-balance-person">
         <x-form.select
             name="balanceStaffId"
             wire:model.live="balanceStaffId"
@@ -14,9 +14,11 @@
             class="sm:max-w-md"
         />
 
-        <x-button variant="ghost" wire:click="allotYear" wire:confirm="{{ __('Give everybody this year’s leave? People who already have it are left alone.') }}">
-            {{ __('Give everybody the year') }}
-        </x-button>
+        @can('leave.manage:edit')
+            <x-button variant="ghost" wire:click="allotYear" data-guide="leave-allot-year" wire:confirm="{{ __('Give everybody this year’s leave? People who already have it are left alone.') }}">
+                {{ __('Give everybody the year') }}
+            </x-button>
+        @endcan
     </div>
 
     @if (! $balanceStaff)
@@ -25,10 +27,12 @@
         </p>
     @elseif ($balances->isEmpty())
         <p class="mt-6 border border-dashed border-line px-4 py-10 text-center text-body text-ink-muted">
-            {{ __('No kinds of leave are set up yet. Add them under Kinds of leave.') }}
+            {{ Gate::allows('leave.manage:add')
+                ? __('No kinds of leave are set up yet. Add them under Kinds of leave.')
+                : __('No kinds of leave are set up yet.') }}
         </p>
     @else
-        <ol class="-mx-6 mt-6 -mb-6 flex flex-col border-t border-line-soft">
+        <ol class="-mx-6 mt-6 -mb-6 flex flex-col border-t border-line-soft" data-guide="leave-balance-list">
             @foreach ($balances as $row)
                 @php
                     $type = $row['type'];
@@ -74,8 +78,8 @@
 
                             {{-- The office correcting one person's allotment: a
                                  new joiner gets part of the year. --}}
-                            @unless ($type->isUnlimited())
-                                <label class="flex flex-col gap-1">
+                            @if (! $type->isUnlimited() && Gate::allows('leave.manage:edit'))
+                                <label class="flex flex-col gap-1" data-guide="leave-give">
                                     <span class="t-overline text-ink-muted">{{ __('Give') }}</span>
                                     <input
                                         type="number" step="0.5" min="0" inputmode="decimal"
@@ -85,7 +89,7 @@
                                         class="u-input w-24 py-1.5 text-sm"
                                     />
                                 </label>
-                            @endunless
+                            @endif
                         </div>
                     </div>
 

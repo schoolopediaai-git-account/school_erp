@@ -2,24 +2,33 @@
 
 namespace App\Livewire\Academics;
 
+use App\Livewire\Attributes\Can;
 use App\Livewire\Concerns\InteractsWithToasts;
+use App\Models\Enrollment;
 use App\Models\SchoolClass;
 use App\Models\Section;
-use App\Models\Student;
 use App\Models\Subject;
 use App\Services\StudentSubjectService;
+use App\Support\Academics\ClassSectionOptions;
+use App\Support\Access\TeachingScope;
+use App\Support\Context\SchoolContext;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use RuntimeException;
 
 /**
- * Optional subjects, student by student.
+ * Optional subjects, student by student (owner, 2026-12-02). Two tabs over
+ * one Class and Section filter:
  *
- * A class says which of its subjects are chosen rather than taken - "Third
- * language: Sanskrit or French" - and this screen records what each student
- * in a section picked. Every change saves as it is made, because a class
- * teacher goes down the list one child at a time.
+ *  - Assign: a section's students, each with a dropdown of tick boxes - one or
+ *    more subjects, saved as it is ticked.
+ *  - Assigned list: the students who have an optional subject, and which, of a
+ *    section or the whole class. Read only.
+ *
+ * Which subjects are optional is set on Settings -> Subjects (Subject type).
  */
 class OptionalSubjects extends Component
 {
@@ -28,195 +37,181 @@ class OptionalSubjects extends Component
     #[Url(as: 'class')]
     public ?int $classId = null;
 
-    /** Null shows every section of the class together. */
     #[Url(as: 'section')]
     public ?int $sectionId = null;
 
-    /** all | pending - who to list. */
-    #[Url(as: 'show')]
-    public string $show = 'all';
+    /** assign | list */
+    #[Url(as: 'tab', except: 'assign')]
+    public string $tab = 'assign';
 
-    /** Subject id => the group it belongs to, as the setup rows bind it. */
-    public array $groupOf = [];
-
-    public bool $setupOpen = false;
-
-    public function mount(StudentSubjectService $options): void
+    public function mount(): void
     {
         abort_unless(auth()->check(), 403);
 
-        if (! $this->classId || ! SchoolClass::whereKey($this->classId)->exists()) {
-            $overview = $options->overview();
-            $this->classId = ($overview->firstWhere(fn ($row) => $row['pending'] > 0)
-                ?? $overview->firstWhere(fn ($row) => $row['optional'] > 0)
-                ?? $overview->first())['class']->id ?? null;
+        $this->tab = in_array($this->tab, ['assign', 'list'], true) ? $this->tab : 'assign';
+        $options = app(ClassSectionOptions::class);
+
+        if ($this->classId && ! isset($options->classes(auth()->user())[$this->classId])) {
+            $this->classId = null;
         }
 
-        $this->setupOpen = $this->classId
-            ? $options->optionsFor(SchoolClass::findOrFail($this->classId))['optional']->isEmpty()
-            : false;
+        if ($this->sectionId && ! isset($options->sections($this->classId, auth()->user())[$this->sectionId])) {
+            $this->sectionId = null;
+        }
     }
 
     public function updatedClassId(): void
     {
         $this->sectionId = null;
-        $this->groupOf = [];
     }
 
-    // ------------------------------------------------------ what is on offer
-
-    public function toggleOptional(int $subjectId, StudentSubjectService $options): void
+    public function openTab(string $tab): void
     {
-        $class = $this->schoolClass();
-        $subject = Subject::findOrFail($subjectId);
-        $current = $options->optionsFor($class)['optional']->firstWhere('id', $subjectId);
-
-        $this->attempt(
-            fn () => $options->setOptional($class, $subject, $current === null, $current === null ? ($this->groupOf[$subjectId] ?? null) : null),
-            $current === null
-                ? __(':subject is optional now.', ['subject' => $subject->name])
-                : __(':subject is back to a core subject.', ['subject' => $subject->name]),
-        );
-    }
-
-    public function updatedGroupOf($value, string $key, StudentSubjectService $options): void
-    {
-        $class = $this->schoolClass();
-        $subject = Subject::findOrFail((int) $key);
-        $optional = $options->optionsFor($class)['optional']->contains('id', $subject->id);
-
-        if (! $optional) {
-            return;
-        }
-
-        $this->attempt(
-            fn () => $options->setOptional($class, $subject, true, (string) $value),
-            filled($value)
-                ? __(':subject is one of the ":group" choices.', ['subject' => $subject->name, 'group' => $value])
-                : __(':subject stands on its own now.', ['subject' => $subject->name]),
-        );
+        $this->tab = $tab === 'list' ? 'list' : 'assign';
     }
 
     // --------------------------------------------------------- their choices
 
-    public function pick(int $studentId, int $subjectId, StudentSubjectService $options): void
+    /** One tick in a student's dropdown, saved at once. In a group the new one takes the old one's place. */
+    #[Can('academics.optionals:edit')]
+    public function setSubject(int $studentId, int $subjectId, bool $on, StudentSubjectService $options): void
     {
-        $student = Student::findOrFail($studentId);
-        $subject = Subject::findOrFail($subjectId);
+        $row = $this->roster($options)->first(fn (array $row) => $row['student']->id === $studentId);
 
-        $this->attempt(
-            fn () => $options->pick($student, $subject, auth()->id()),
-            __(':name takes :subject.', ['name' => $student->first_name, 'subject' => $subject->name]),
-        );
-    }
-
-    public function toggle(int $studentId, int $subjectId, StudentSubjectService $options): void
-    {
-        $student = Student::findOrFail($studentId);
-        $subject = Subject::findOrFail($subjectId);
-        $has = collect($options->roster($this->schoolClass(), $this->section())
-            ->firstWhere(fn ($row) => $row['student']->id === $studentId)['choices'] ?? [])
-            ->contains('subject_id', $subjectId);
-
-        $this->attempt(
-            fn () => $has ? $options->drop($student, $subject) : $options->pick($student, $subject, auth()->id()),
-            $has
-                ? __(':name has dropped :subject.', ['name' => $student->first_name, 'subject' => $subject->name])
-                : __(':name takes :subject.', ['name' => $student->first_name, 'subject' => $subject->name]),
-        );
-    }
-
-    /** Give one subject to everybody in the section who has not chosen yet. */
-    public function giveRest(int $subjectId, StudentSubjectService $options): void
-    {
-        $subject = Subject::findOrFail($subjectId);
-        $section = $this->section();
-
-        if ($section === null && $this->schoolClass()->sections()->exists()) {
-            $this->toastError(__('Choose one section first.'));
-
+        // Not on the section on screen, or the section does not offer it.
+        if ($row === null || ! in_array($subjectId, $row['offered'], true)) {
             return;
         }
 
+        $subject = Subject::findOrFail($subjectId);
+
         try {
-            $given = $options->pickForRest($this->schoolClass(), $section, $subject, auth()->id());
+            $on ? $options->pick($row['student'], $subject, auth()->id()) : $options->drop($row['student'], $subject);
         } catch (RuntimeException $e) {
             $this->toastError($e->getMessage());
 
             return;
         }
 
-        $this->toast(trans_choice(
-            '{0}Everybody had already chosen.|{1}1 student now takes :subject.|[2,*]:count students now take :subject.',
-            $given,
-            ['count' => $given, 'subject' => $subject->name],
-        ));
-    }
-
-    private function attempt(callable $change, string $done): void
-    {
-        try {
-            $change();
-        } catch (RuntimeException $e) {
-            $this->toastError($e->getMessage());
-
-            return;
-        }
-
-        $this->toast($done);
+        $this->toast($on
+            ? __(':name takes :subject.', ['name' => $row['student']->first_name, 'subject' => $subject->name])
+            : __(':name has dropped :subject.', ['name' => $row['student']->first_name, 'subject' => $subject->name]));
     }
 
     private function schoolClass(): SchoolClass
     {
+        abort_unless(isset(app(ClassSectionOptions::class)->classes(auth()->user())[(int) $this->classId]), 403);
+
         return SchoolClass::findOrFail($this->classId);
     }
 
-    private function section(): ?Section
+    /**
+     * The filter says enough: a class and section to assign (or a class that
+     * has no sections); a class is enough for the list.
+     */
+    private function ready(): bool
     {
-        return $this->sectionId ? Section::find($this->sectionId) : null;
+        if (! $this->classId) {
+            return false;
+        }
+
+        return $this->tab === 'list' || $this->sectionId || ! $this->schoolClass()->sections()->wherePivot('is_active', true)->exists();
+    }
+
+    /** @return Collection<int, array<string, mixed>> the students on screen: a section's, or the class's on the list */
+    private function roster(StudentSubjectService $options): Collection
+    {
+        if (! $this->ready()) {
+            return collect();
+        }
+
+        $scope = app(TeachingScope::class);
+
+        if (! $this->sectionId) {
+            // The whole class, less the sections this person may not see.
+            return $options->roster($this->schoolClass(), null)
+                ->filter(fn (array $row) => $scope->allowsSection(auth()->user(), (int) $this->classId, $row['enrollment']->section_id))
+                ->values();
+        }
+
+        abort_unless($scope->allowsSection(auth()->user(), (int) $this->classId, $this->sectionId), 403);
+
+        return $options->roster($this->schoolClass(), Section::findOrFail($this->sectionId));
+    }
+
+    /** @return Collection<int, int> the optional subjects a student takes now */
+    private function taken(array $row): Collection
+    {
+        return collect($row['choices'])->pluck('subject_id')->intersect($row['offered'])->values();
     }
 
     #[Layout('components.layouts.app')]
     public function render(StudentSubjectService $options)
     {
-        $overview = $options->overview();
-        $class = $this->classId ? SchoolClass::find($this->classId) : null;
-        $sections = $class ? $class->sections()->wherePivot('is_active', true)->get() : collect();
-
-        if ($this->sectionId && ! $sections->contains('id', $this->sectionId)) {
-            $this->sectionId = null;
-        }
-
-        $offer = $class ? $options->optionsFor($class) : null;
-        $roster = collect();
-
-        if ($class) {
-            $roster = $this->sectionId || $sections->isEmpty()
-                ? $options->roster($class, $this->section())
-                : $sections->flatMap(fn (Section $section) => $options->roster($class, $section)->map(fn ($row) => $row + ['section' => $section]));
-        }
-
-        // The setup rows bind the group name; read them back from what is saved.
-        if ($offer) {
-            $this->groupOf = $class->subjects->mapWithKeys(fn (Subject $s) => [$s->id => (string) ($s->pivot->option_group ?? '')])->all();
-        }
+        $lists = app(ClassSectionOptions::class);
+        $class = $this->classId ? $this->schoolClass() : null;
+        $ready = $this->ready();
+        $roster = $this->roster($options)->map(fn (array $row) => $row + ['taken' => $this->taken($row)->all()]);
+        $offer = $ready ? $options->optionsFor($class, $this->sectionId)['optional'] : collect();
 
         return view('livewire.academics.optional-subjects', [
-            'overview' => $overview,
+            'classOptions' => $lists->classes(auth()->user()),
+            'sectionOptions' => $lists->sections($this->classId, auth()->user()),
             'class' => $class,
-            'sections' => $sections,
-            'offer' => $offer,
-            'roster' => $this->show === 'pending' ? $roster->where('done', false)->values() : $roster,
-            'pendingCount' => $roster->where('done', false)->count(),
-            'counts' => $class ? $options->counts($class, $this->section()) : [],
-            'groupNames' => $options->groupNames(),
-            'subjects' => $class ? $class->subjects()->wherePivot('is_active', true)->get() : collect(),
-            'totals' => [
-                'classes' => $overview->where('optional', '>', 0)->count(),
-                'students' => $overview->sum('students'),
-                'done' => $overview->sum('done'),
-                'pending' => $overview->sum('pending'),
-            ],
+            'ready' => $ready,
+            // Only what the section on screen is taught.
+            'optional' => $offer,
+            'roster' => $this->tab === 'list' ? $roster->filter(fn (array $row) => $row['taken'] !== [])->values() : $roster,
+            'sectionNames' => Section::query()->pluck('name', 'id'),
+            // A Stream column where the class has streams this year (XI and
+            // XII): any of its students given one - never a class name.
+            'showStream' => $class !== null && Enrollment::query()
+                ->where('academic_session_id', app(SchoolContext::class)->sessionId())
+                ->where('school_class_id', $class->id)
+                ->whereNotNull('stream_id')
+                ->exists(),
+            'guide' => $this->guideSteps(),
         ]);
+    }
+
+    /**
+     * The "Show me how" walk-through. What shows only once a class and a
+     * section are picked is skipped before that, and somebody who may only
+     * look is not told about assigning or the set-up.
+     *
+     * @return list<array{target?: string, title: string, body: string}>
+     */
+    private function guideSteps(): array
+    {
+        $canEdit = Gate::allows('academics.optionals:edit');
+
+        return [
+            [
+                'title' => __('Optional subjects'),
+                'body' => __('Some subjects are taken only by the students who choose them. This page shows who takes which one.'),
+            ],
+            [
+                'target' => '[data-guide="pick"]',
+                'title' => __('Pick Class and Section'),
+                'body' => __('Choose the class, then the section. Its students show below.'),
+            ],
+            [
+                'target' => '[data-guide="picks"]',
+                'title' => __('The students'),
+                'body' => $canEdit
+                    ? __('Open the dropdown beside a student and tick one or more subjects. Each tick saves at once.')
+                    : __('Each row is one student, with the optional subjects they take.'),
+            ],
+            [
+                'target' => '[data-guide="tab-list"]',
+                'title' => __('Assigned list'),
+                'body' => __('Open this tab to see which student has which optional subject. Leave Section empty to see the whole class.'),
+            ],
+            [
+                'target' => '[data-guide="subjects-link"]',
+                'title' => __('All subjects'),
+                'body' => __('Press Subjects to make a subject optional: edit it and pick Optional subject.'),
+            ],
+        ];
     }
 }

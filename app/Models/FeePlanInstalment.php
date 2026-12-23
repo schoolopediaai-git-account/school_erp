@@ -41,9 +41,13 @@ class FeePlanInstalment extends Model
         return $this->belongsTo(AcademicSession::class);
     }
 
-    /** The day a fine may start - the due date plus the grace given. */
+    /**
+     * The day a fine may start - the due date plus the grace. The school's
+     * late fee on Fee setup says how many days, for every bill; until it is
+     * saved, the grace this line was billed with.
+     */
     public function fineStartsOn(): Carbon
     {
-        return $this->due_date->copy()->addDays($this->grace_days);
+        return $this->due_date->copy()->addDays(FeeFineRule::current()->grace_days ?? $this->grace_days);
     }
 }

@@ -4,10 +4,15 @@ namespace App\Http\Controllers;
 
 use App\Models\Guardian;
 use App\Models\StaffDocument;
+use App\Models\Student;
 use App\Models\StudentDocument;
+use App\Support\Access\TeachingScope;
 use App\Support\Context\SchoolContext;
+use App\Support\Printing\PrintImage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -24,6 +29,9 @@ class DocumentController extends Controller
         // The global school scope already filters the binding, so a document
         // from another school resolves to a 404 rather than a leak.
         abort_unless($request->user() !== null, 403);
+
+        // A teacher: only a student in a class they teach.
+        app(TeachingScope::class)->authorizeStudent($request->user(), $document->student()->withTrashed()->firstOrFail());
 
         $disk = Storage::disk($document->disk);
 
@@ -47,6 +55,13 @@ class DocumentController extends Controller
 
         abort_unless($user && ($user->can('parents.view') || $user->can('students.view')), 403);
         abort_unless($guardian->hasPhoto(), 404);
+
+        // A teacher: only the parents of a child in a class they teach.
+        $scope = app(TeachingScope::class);
+        abort_unless($scope->seesEverything($user) || $scope->onStudents(
+            Student::query()->where(fn ($q) => $q->where('family_id', $guardian->family_id)->orWhereKey($guardian->student_id)),
+            $user,
+        )->exists(), 403);
 
         $disk = Storage::disk($guardian->photo_disk);
 
@@ -78,6 +93,9 @@ class DocumentController extends Controller
      * disk's URL points here instead (config/filesystems.php). No auth check:
      * a file on the public disk is public by definition - that is the whole
      * difference between it and the private one.
+     *
+     * Any origin may read it (CORS): the app's web build draws images on a
+     * canvas, which needs that header, and nothing here is private anyway.
      */
     public function publicFile(string $path): StreamedResponse
     {
@@ -92,14 +110,17 @@ class DocumentController extends Controller
         return $disk->response($path, basename($path), [
             'Content-Type' => $disk->mimeType($path) ?: 'application/octet-stream',
             'Cache-Control' => 'public, max-age=3600',
+            'Access-Control-Allow-Origin' => '*',
         ]);
     }
 
     /**
      * The school's print header (letterhead image), for pages printed from the
      * browser. Signed-in users only - it is printed on the school's documents.
+     * Its blank margin (white, or a PNG's see-through part) is cut off, as on
+     * every PDF (PrintImage $trim).
      */
-    public function printHeader(Request $request, SchoolContext $context): StreamedResponse
+    public function printHeader(Request $request, SchoolContext $context): Response
     {
         abort_unless($request->user() !== null, 403);
 
@@ -111,8 +132,12 @@ class DocumentController extends Controller
 
         abort_unless($disk->exists($school->print_header_path), 404);
 
-        return $disk->response($school->print_header_path, 'print-header', [
-            'Content-Type' => 'image/webp',
+        $image = PrintImage::pngBytes($school->print_header_disk, $school->print_header_path, 2400, trim: true);
+
+        abort_if($image === null, 404);
+
+        return response($image['png'], 200, [
+            'Content-Type' => 'image/png',
             'Cache-Control' => 'private, max-age=3600',
         ]);
     }
@@ -122,7 +147,7 @@ class DocumentController extends Controller
      * like everything else, but it is readable without signing in: it is public
      * branding, and the sign-in screen is a guest page.
      */
-    public function logo(SchoolContext $context): StreamedResponse
+    public function logo(SchoolContext $context): StreamedResponse|BinaryFileResponse
     {
         $school = $context->school();
 
@@ -130,7 +155,15 @@ class DocumentController extends Controller
 
         $disk = Storage::disk($school->logo_disk);
 
-        abort_unless($disk->exists($school->logo_path), 404);
+        // A logo on record whose file is gone (moved server, lost upload):
+        // the placeholder, not a broken image under the school's name
+        // (owner, 2026-10-15). Not cached, so a fresh upload shows at once.
+        if (! $disk->exists($school->logo_path)) {
+            return response()->file(public_path('images/placeholder-image.svg'), [
+                'Content-Type' => 'image/svg+xml',
+                'Cache-Control' => 'no-cache',
+            ]);
+        }
 
         return $disk->response($school->logo_path, 'logo', [
             'Content-Type' => 'image/webp',

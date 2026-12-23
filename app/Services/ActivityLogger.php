@@ -136,11 +136,23 @@ class ActivityLogger
         return $this->sentence('Changed', $subject, $this->fieldList($changes));
     }
 
-    public function deleted(Model $subject, ?string $summary = null): ?ActivityLog
+    /** @param  array<string, array{from: mixed, to: mixed}>  $changes  what the record held, when it says */
+    public function deleted(Model $subject, ?string $summary = null, array $changes = []): ?ActivityLog
     {
         return $this->log(
             ActivityLog::DELETED,
             $summary ?? $this->sentence('Removed', $subject),
+            $subject,
+            array_map(fn (array $move) => ['from' => $this->readable($move['from']), 'to' => null], $changes),
+        );
+    }
+
+    /** A removed (soft-deleted) record brought back. */
+    public function restored(Model $subject, ?string $summary = null): ?ActivityLog
+    {
+        return $this->log(
+            ActivityLog::RESTORED,
+            $summary ?? $this->sentence('Brought back', $subject),
             $subject,
         );
     }

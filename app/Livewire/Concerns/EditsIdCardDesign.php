@@ -3,6 +3,7 @@
 namespace App\Livewire\Concerns;
 
 use App\Exceptions\DomainRefusal;
+use App\Models\IdCardSetting;
 use App\Services\IdCardService;
 use App\Support\Printing\IdCardLayout;
 
@@ -32,9 +33,27 @@ trait EditsIdCardDesign
         $this->design = app(IdCardService::class)->settings($this->cardType());
     }
 
+    /**
+     * The card page's action (Settings -> Permissions): changing the design
+     * is its Edit, taking the signature off its Delete.
+     */
+    protected function designAbility(string $action): string
+    {
+        $page = $this->cardType() === IdCardSetting::STAFF ? 'staff.id-cards' : 'students.id-cards';
+
+        return $page.':'.$action;
+    }
+
     /** The colour, the sizes, the validity line or who signs, changed. */
     public function updatedDesign(): void
     {
+        // Not theirs to change: put the saved design back on screen.
+        if ($this->denies($this->designAbility('edit'))) {
+            $this->loadDesign();
+
+            return;
+        }
+
         $before = $this->design['fields'];
         $this->saveDesign();
 
@@ -53,12 +72,18 @@ trait EditsIdCardDesign
     /** Put a detail on the card, or take it off. */
     public function toggleField(string $field): void
     {
+        if ($this->denies($this->designAbility('edit'))) {
+            return;
+        }
+
         $fields = $this->design['fields'];
 
         if (in_array($field, $fields, true)) {
             $fields = array_values(array_diff($fields, [$field]));
-        } elseif ($field !== IdCardLayout::subtitle($this->cardType()) && IdCardLayout::lineCount($this->cardType(), $fields) >= ($room = IdCardLayout::linesAt((float) $this->design['detail_size']))) {
-            $this->toastError(__('At this text size a card has room for :n details under the name. Take one off first, or choose a smaller size.', ['n' => $room]));
+        } elseif (IdCardLayout::lineCount($this->cardType(), [...$fields, $field]) > ($room = IdCardLayout::linesAt((float) $this->design['detail_size']))) {
+            $this->toastError($field === IdCardLayout::BARCODE
+                ? __('The barcode needs the room of :lines lines, and the card has :n. Take a detail off first, or choose a smaller size.', ['lines' => IdCardLayout::BARCODE_LINES, 'n' => $room])
+                : __('At this text size a card has room for :n details under the name. Take one off first, or choose a smaller size.', ['n' => $room]));
 
             return;
         } else {
@@ -72,6 +97,10 @@ trait EditsIdCardDesign
     /** Move a detail up or down the card. */
     public function moveField(string $field, int $step): void
     {
+        if ($this->denies($this->designAbility('edit'))) {
+            return;
+        }
+
         $fields = $this->design['fields'];
         $at = array_search($field, $fields, true);
         $to = $at === false ? -1 : $at + $step;
@@ -87,6 +116,12 @@ trait EditsIdCardDesign
 
     public function updatedSignature(): void
     {
+        if ($this->denies($this->designAbility('edit'))) {
+            $this->signature = null;
+
+            return;
+        }
+
         $this->validate(['signature' => ['required', 'image', 'max:2048']], [
             'signature.image' => __('Upload the signature as a picture — PNG or JPG.'),
             'signature.max' => __('The signature must be under 2 MB.'),
@@ -104,6 +139,10 @@ trait EditsIdCardDesign
 
     public function dropSignature(): void
     {
+        if ($this->denies($this->designAbility('delete'))) {
+            return;
+        }
+
         $this->design = app(IdCardService::class)->removeSignature($this->cardType());
     }
 

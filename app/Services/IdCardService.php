@@ -7,6 +7,9 @@ use App\Models\Enrollment;
 use App\Models\IdCardSetting;
 use App\Models\Staff;
 use App\Models\Student;
+use App\Models\User;
+use App\Support\Access\TeachingScope;
+use App\Support\Barcode\Code128;
 use App\Support\Context\SchoolContext;
 use App\Support\Lookups\LookupCatalogue;
 use App\Support\Printing\IdCardLayout;
@@ -123,9 +126,9 @@ class IdCardService
      *
      * @return array{cards: list<array<string, mixed>>, missing: Collection<int, Student>}
      */
-    public function studentsOfClass(int $classId, ?int $sectionId = null): array
+    public function studentsOfClass(int $classId, ?int $sectionId = null, ?User $for = null): array
     {
-        return $this->studentCards($this->classEnrollments($classId, $sectionId));
+        return $this->studentCards($this->classEnrollments($classId, $sectionId, $for));
     }
 
     /**
@@ -134,19 +137,24 @@ class IdCardService
      *
      * @return array{ready: Collection<int, Student>, missing: Collection<int, Student>}
      */
-    public function rosterOfClass(int $classId, ?int $sectionId = null): array
+    public function rosterOfClass(int $classId, ?int $sectionId = null, ?User $for = null): array
     {
-        [$ready, $missing] = $this->classEnrollments($classId, $sectionId)
+        [$ready, $missing] = $this->classEnrollments($classId, $sectionId, $for)
             ->map(fn (Enrollment $e) => $e->student)
             ->partition(fn (Student $s) => $this->hasPhoto($s->photo));
 
         return ['ready' => $ready->values(), 'missing' => $missing->values()];
     }
 
-    /** @return Collection<int, Enrollment> in section and roll order */
-    private function classEnrollments(int $classId, ?int $sectionId): Collection
+    /**
+     * Given a person, only the sections of the class they teach.
+     *
+     * @return Collection<int, Enrollment> in section and roll order
+     */
+    private function classEnrollments(int $classId, ?int $sectionId, ?User $for = null): Collection
     {
         return Enrollment::query()
+            ->when($for, fn ($q) => app(TeachingScope::class)->onEnrollments($q, $for))
             ->with(['student.photo', 'student.father', 'student.mother', 'student.guardians', 'schoolClass', 'section'])
             ->where('academic_session_id', $this->context->sessionId())
             ->where('school_class_id', $classId)
@@ -201,7 +209,7 @@ class IdCardService
             $value = fn (string $field) => match ($field) {
                 'class' => $class,
                 'roll' => $enrollment->roll_no,
-                'admission_no' => $student->admission_no,
+                'admission_no', IdCardLayout::BARCODE => $student->admission_no,
                 'dob' => $student->dob?->format('d/m/Y'),
                 'blood_group' => $this->catalogue->label($student->blood_group_id),
                 'father' => $student->father?->name,
@@ -288,7 +296,7 @@ class IdCardService
             $value = fn (string $field) => match ($field) {
                 'designation' => $designation,
                 'department' => $this->catalogue->label($member->department_id),
-                'employee_code' => $member->employee_code,
+                'employee_code', IdCardLayout::BARCODE => $member->employee_code,
                 'dob' => $member->dob?->format('d/m/Y'),
                 'blood_group' => $this->catalogue->label($member->blood_group_id),
                 'phone' => $member->mobile,
@@ -344,6 +352,7 @@ class IdCardService
             'detail_size' => (float) $settings['detail_size'],
             'name_size' => (float) $settings['name_size'],
             'line_height' => IdCardLayout::lineHeight((float) $settings['detail_size']),
+            'barcode_height' => IdCardLayout::barcodeHeight((float) $settings['detail_size']),
             'label_width' => IdCardLayout::labelWidth((float) $settings['detail_size']),
             'value_chars' => IdCardLayout::valueChars((float) $settings['detail_size']),
             // A value has its own box beside the label, so one too long for it
@@ -379,12 +388,14 @@ class IdCardService
 
     /**
      * The detail lines under the name, in the design's order, leaving out
-     * what is empty and what is already printed as the subtitle.
+     * what is empty and what is already printed as the subtitle. The barcode
+     * is a line of its own shape: the picture, its width on the card and the
+     * number printed under it.
      *
      * @param  list<string>  $fields
      * @param  array<string, string>  $labels
      * @param  list<string>  $skip
-     * @return list<array{0: string, 1: string}>
+     * @return list<array{0: string, 1: string}|array{barcode: string, text: string, width: float}>
      */
     private function lines(array $fields, array $labels, callable $value, array $skip = []): array
     {
@@ -397,12 +408,46 @@ class IdCardService
 
             $v = trim((string) $value($field));
 
-            if ($v !== '') {
-                $out[] = [$labels[$field], $v];
+            if ($v === '') {
+                continue;
             }
+
+            if ($field === IdCardLayout::BARCODE) {
+                if ($barcode = $this->barcode($v)) {
+                    $out[] = $barcode;
+                }
+
+                continue;
+            }
+
+            $out[] = [$labels[$field], $v];
         }
 
         return $out;
+    }
+
+    /**
+     * A Code 128 of the number, sized for the card: 0.33 mm a module where
+     * it fits, narrower for a long number, never wider than the card's 48 mm.
+     * Null for a number Code 128 cannot hold (not plain ASCII).
+     *
+     * @return array{barcode: string, text: string, width: float}|null
+     */
+    private function barcode(string $number): ?array
+    {
+        $modules = Code128::width($number);
+        // Three pixels a module: crisp bars once the printer scales the picture.
+        $png = Code128::png($number, 3, 90);
+
+        if ($modules === null || $png === null) {
+            return null;
+        }
+
+        return [
+            'barcode' => $png,
+            'text' => $number,
+            'width' => round(min(IdCardLayout::BARCODE_MAX_MM, $modules * IdCardLayout::BARCODE_MODULE_MM), 2),
+        ];
     }
 
     /** A stored photograph that is really there. */

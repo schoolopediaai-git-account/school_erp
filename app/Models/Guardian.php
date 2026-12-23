@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToSchool;
 use App\Models\Concerns\HasLookups;
+use App\Models\Concerns\RecordsActivity;
 use App\Services\StudentService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -16,7 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class Guardian extends Model
 {
-    use BelongsToSchool, HasFactory, HasLookups;
+    use BelongsToSchool, HasFactory, HasLookups, RecordsActivity;
 
     protected $guarded = [];
 
@@ -87,5 +88,70 @@ class Guardian extends Model
     public function student(): BelongsTo
     {
         return $this->belongsTo(Student::class);
+    }
+
+    /**
+     * How this parent signs in, if they do (Parents -> Login access).
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    /**
+     * The guardian's row in the Relationship list, through the
+     * relationship_id foreign key.
+     *
+     * @return BelongsTo<Lookup, $this>
+     */
+    public function relationshipLookup(): BelongsTo
+    {
+        return $this->belongsTo(Lookup::class, 'relationship_id');
+    }
+
+    /**
+     * "Father", "Mother" - as the school names the relationship, read through
+     * relationship_id: the joined row when loaded, else the same id in the
+     * request's cached list (a list of a hundred guardians, one query).
+     */
+    public function relationshipLabel(): string
+    {
+        $name = $this->relationLoaded('relationshipLookup')
+            ? $this->relationshipLookup?->name
+            : $this->lookupLabel('relationship');
+
+        return $name ?? __('Parent');
+    }
+
+    /**
+     * What the activity log calls this parent: "Father: Ram Kumar". Every
+     * change to a parent is logged (owner, 2026-12-08) and shown on Students
+     * -> Student change log against each child of the family.
+     */
+    public function activityLabel(): string
+    {
+        return trim($this->relationshipLabel().': '.$this->name);
+    }
+
+    /**
+     * What a removed parent was, written on the "removed" log row. The row
+     * is gone from guardians afterwards, so family_id here is the only way
+     * the Student change log can still name the children it belonged to.
+     *
+     * @return array<string, array{from: mixed, to: mixed}>
+     */
+    public function activityDeletedFields(): array
+    {
+        $fields = [];
+
+        foreach (['family_id', 'name', 'mobile', 'email', 'occupation'] as $field) {
+            if ($this->getAttribute($field) !== null && $this->getAttribute($field) !== '') {
+                $fields[$field] = ['from' => $this->getAttribute($field), 'to' => null];
+            }
+        }
+
+        return $fields;
     }
 }

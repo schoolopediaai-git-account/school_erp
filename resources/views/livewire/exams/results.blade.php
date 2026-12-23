@@ -6,6 +6,10 @@
         'FAIL', 'NOT_ELIGIBLE' => 'bg-error-fill text-error',
         default => 'bg-surface-sunk text-ink-muted',
     };
+    // Settings -> Permissions, on top of results.manage: what is not allowed is not drawn.
+    $canAdd = $canManage && Gate::allows('exams.results:add');
+    $canEdit = Gate::allows('exams.results:edit');
+    $canDelete = $canManage && Gate::allows('exams.results:delete');
 @endphp
 
 <div class="flex flex-col gap-5 sm:gap-8">
@@ -16,14 +20,16 @@
         <x-slot:actions>
             @if ($canManage && $editingId === null)
                 <x-button variant="ghost" :href="route('exams.report-card-designs')" wire:navigate>{{ __('Report card designs') }}</x-button>
-                <x-button wire:click="compose">{{ __('Add result') }}</x-button>
+                @if ($canAdd)
+                    <x-button wire:click="compose">{{ __('Add result') }}</x-button>
+                @endif
             @endif
         </x-slot:actions>
     </x-page-header>
 
     {{-- ============================================================ form --}}
     @if ($editingId !== null)
-        <x-card :lift="false" wire:key="result-form-{{ $editingId }}" :title="$editingId ? __('Change this result') : __('Add a result')" tone="raised" accent="amber">
+        <x-card :lift="false" wire:key="result-form-{{ $editingId }}" :title="$editingId ? __('Edit result') : __('Add a result')" tone="raised" accent="amber">
             <div class="flex flex-col gap-6">
                 <div class="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
                     <x-form.field name="form.name" wire:model="form.name" :label="__('Name')" :helper="__('Term 1, Annual')" required />
@@ -49,7 +55,7 @@
                             <label class="flex items-center justify-between gap-3 border border-line px-3 py-2" wire:key="w-{{ $exam->id }}">
                                 <span class="min-w-0">
                                     <span class="block truncate font-medium text-ink">{{ $exam->name }}</span>
-                                    <span class="block text-sm text-ink-muted">{{ $exam->kindLabel() }} · {{ $exam->dateLabel() }}</span>
+                                    <span class="block text-sm text-ink-muted">{{ $exam->dateLabel() }}</span>
                                 </span>
                                 <span class="flex shrink-0 items-center gap-1">
                                     <input type="text" inputmode="decimal" wire:model="form.exams.{{ $exam->id }}" class="u-input t-num h-10 w-20 text-center" aria-label="{{ __('Weight of :exam', ['exam' => $exam->name]) }}" />
@@ -111,12 +117,12 @@
                     <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:gap-5">
                         <div class="sm:w-56" wire:key="tab-class-{{ $setup->id }}">
                             <x-form.select name="classId" :label="__('Class')" keyed wire:model.live="classId"
-                                :options="$setup->classes->sortBy('sequence')->pluck('name', 'id')->all()" />
+                                :options="$tabClasses" />
                         </div>
-                        @if (count($sections) > 1)
+                        @if (count($sections) > 1 || $mustPickSection)
                             <div class="sm:w-48" wire:key="tab-section-{{ $setup->id }}-{{ $classId }}">
-                                <x-form.select name="sectionId" :label="__('Section')" keyed wire:model.live="sectionId" :placeholder="__('All sections')"
-                                    :options="collect($sections)->mapWithKeys(fn ($name, $id) => [$id => __('Section :s', ['s' => $name])])->all()" />
+                                <x-form.select name="sectionId" :label="__('Section')" keyed wire:model.live="sectionId" :placeholder="$mustPickSection ? __('Choose a section') : __('All sections')"
+                                    :options="collect($sections)->all()" />
                             </div>
                         @endif
                     </div>
@@ -180,6 +186,8 @@
 
                 @if (! $setup->isGenerated())
                     <p class="border-l-[3px] border-l-line-strong bg-surface-sunk px-5 py-4 text-body text-ink-soft">{{ __('Not made yet. Make the results once the marks are in.') }}</p>
+                @elseif ($mustPickSection)
+                    <p class="border-l-[3px] border-l-copper bg-surface-tint px-5 py-3 text-body text-ink-soft">{{ __('Now choose the section.') }}</p>
                 @elseif ($rows->isEmpty())
                     <p class="border-l-[3px] border-l-line-strong bg-surface-sunk px-5 py-4 text-body text-ink-soft">{{ __('No results for this class.') }}</p>
                 @else
@@ -200,14 +208,14 @@
                         <table class="w-full border-collapse text-body md:min-w-[var(--tab-min)]" style="--tab-min: {{ 34 + $columns->count() * 6 }}rem" data-stack data-pin="1">
                             <thead>
                                 <tr class="bg-surface-sunk text-left">
-                                    <th class="t-overline px-4 py-3 font-medium text-ink-muted md:pl-6">{{ __('Student') }}</th>
+                                    <x-sort-header column="name" :label="__('Student')" :sort="$sort" :dir="$dir" class="px-4 py-3 text-ink-muted md:pl-6" />
                                     @foreach ($columns as $col)
-                                        <th class="t-overline px-2 py-3 text-center font-medium text-ink-muted" title="{{ $col['name'] }}">{{ $col['code'] }}</th>
+                                        <th class="t-overline px-2 py-3 text-center font-medium text-ink-muted" title="{{ $col['name'] }}">{{ $col['code'] }}@if ($col['type'])<span class="block text-sm font-normal normal-case">{{ $col['type'] }}</span>@endif</th>
                                     @endforeach
-                                    <th class="t-overline px-3 py-3 text-right font-medium text-ink-muted">{{ __('Total') }}</th>
-                                    <th class="t-overline px-3 py-3 text-right font-medium text-ink-muted">%</th>
-                                    <th class="t-overline px-3 py-3 font-medium text-ink-muted">{{ __('Rank') }}</th>
-                                    <th class="t-overline px-3 py-3 font-medium text-ink-muted">{{ __('Result') }}</th>
+                                    <x-sort-header column="total" :label="__('Total')" :sort="$sort" :dir="$dir" align="right" class="px-3 py-3 text-right text-ink-muted" />
+                                    <x-sort-header column="percent" label="%" :sort="$sort" :dir="$dir" align="right" class="px-3 py-3 text-right text-ink-muted" />
+                                    <x-sort-header column="rank" :label="__('Rank')" :sort="$sort" :dir="$dir" class="px-3 py-3 text-ink-muted" />
+                                    <x-sort-header column="result" :label="__('Result')" :sort="$sort" :dir="$dir" class="px-3 py-3 text-ink-muted" />
                                     <th class="t-overline px-4 py-3 font-medium text-ink-muted md:pr-6">{{ __('Remark') }}</th>
                                 </tr>
                             </thead>
@@ -216,7 +224,7 @@
                                     @php $lines = collect($row->subjects)->keyBy('id'); @endphp
                                     <tr wire:key="res-{{ $row->id }}" class="u-row border-b border-line-soft align-top">
                                         <td class="px-4 py-3 md:pl-6" data-cell="identity">
-                                            <span class="block font-medium text-ink">{{ $row->student?->fullName() }}</span>
+                                            <span class="block font-medium text-ink">{{ $row->student?->fullName() }} <x-rte-badge :student="$row->student" class="ml-1" /></span>
                                             <span class="flex flex-wrap items-center gap-x-3 text-sm text-ink-muted">
                                                 <span>{{ $row->section ? __('Section :s', ['s' => $row->section->name]) : '' }}</span>
                                                 @if ($row->attendance_percent !== null)
@@ -227,7 +235,7 @@
                                         </td>
                                         @foreach ($columns as $col)
                                             @php $line = $lines->get($col['id']); @endphp
-                                            <td class="px-2 py-3 text-center" data-label="{{ $col['name'] }}">
+                                            <td class="px-2 py-3 text-center" data-label="{{ $col['name'].' ('.collect([$col['code'], $col['type']])->filter()->implode(' · ').')' }}">
                                                 @if (! $line)
                                                     <span class="text-line-strong">·</span>
                                                 @elseif ($line['graded'])
@@ -287,8 +295,8 @@
     @if ($setups->isEmpty() && $editingId === null)
         <div class="flex flex-col items-start gap-4 border border-dashed border-line bg-surface-raised px-6 py-10">
             <p class="t-overline text-ink-muted">{{ __('No results yet') }}</p>
-            <p class="max-w-2xl text-body leading-6 text-ink-soft">{{ __('Add a result — say Term 1 from the Half Yearly exam, or Annual from both terms — then make it once the marks are in.') }}</p>
-            @if ($canManage)
+            <p class="text-body leading-6 text-ink-soft">{{ __('Add a result — say Term 1 from the Half Yearly exam, or Annual from both terms — then make it once the marks are in.') }}</p>
+            @if ($canAdd)
                 <x-button size="sm" wire:click="compose">{{ __('Add result') }}</x-button>
             @endif
         </div>
@@ -328,7 +336,7 @@
                             @if ($s->isGenerated())
                                 <x-button size="sm" :active="$setupId === $s->id" wire:click="open({{ $s->id }})">{{ __('Open') }}</x-button>
                             @endif
-                            @if ($canManage)
+                            @if ($canManage && $canEdit)
                                 @if ($s->isPublished())
                                     <x-button variant="ghost" size="sm" wire:click="unpublish({{ $s->id }})"
                                         wire:confirm="{{ __('Unpublish :name? It can then be made again and changed.', ['name' => $s->name]) }}">{{ __('Unpublish') }}</x-button>
@@ -342,8 +350,10 @@
                                             wire:confirm="{{ __('Publish :name? It is then read-only until unpublished.', ['name' => $s->name]) }}">{{ __('Publish') }}</x-button>
                                     @endif
                                     <x-button variant="ghost" size="sm" :active="$editingId === $s->id" wire:click="edit({{ $s->id }})">{{ __('Edit') }}</x-button>
-                                    <x-button variant="ghost-danger" size="sm" wire:click="$set('confirmingDelete', {{ $s->id }})">{{ __('Delete') }}</x-button>
                                 @endif
+                            @endif
+                            @if ($canDelete && ! $s->isPublished())
+                                <x-button variant="ghost-danger" size="sm" wire:click="$set('confirmingDelete', {{ $s->id }})">{{ __('Delete') }}</x-button>
                             @endif
                         </div>
                     </div>
@@ -352,7 +362,7 @@
         </div>
     @endif
 
-    @if ($confirming)
+    @if ($confirming && $canDelete)
         <x-confirm
             :title="__('Remove this result?')"
             :body="__('“:name” and every result made from it will be removed. Remarks go too.', ['name' => $confirming->name])"

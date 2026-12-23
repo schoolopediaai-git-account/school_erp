@@ -1,10 +1,23 @@
 <div class="flex flex-col gap-10">
+    {{-- The panel is the new-session form, or the edit form once a row is
+         picked; without the matching action it is not drawn at all and the
+         table takes the width. --}}
+    @php $showPanel = Gate::allows($editing ? 'settings.sessions:edit' : 'settings.sessions:add'); @endphp
     <x-page-header
         :title="__('Academic sessions')"
-        :subtitle="__('Add a new session, edit a previous one, and set the school default. The default is what everyone sees until they pick their own — changing it does not move anyone who already has.')"
+        :subtitle="__('Add or edit a session and set the school default. Changing the default does not move anyone who picked their own.')"
     />
 
-    <div class="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-x-(--gutter)">
+    {{-- A brand-new install lands here from every page until a session
+         exists (EnsureAcademicSession): say why, and what to do. --}}
+    @if ($sessions->isEmpty())
+        <div class="border-l-[3px] border-l-copper bg-surface-tint px-4 py-3 text-sm text-ink" role="status" data-no-session>
+            <p class="font-medium">{{ __('Add the current academic session to get started.') }}</p>
+            <p class="mt-1 text-ink-muted">{{ __('Add this year’s session and tick “Make this the school default” to start.') }}</p>
+        </div>
+    @endif
+
+    <div @class(['grid grid-cols-1 gap-10 lg:gap-x-(--gutter)', 'lg:grid-cols-[minmax(0,1fr)_22rem]' => $showPanel])>
 
         <section class="flex flex-col gap-6">
             {{-- Every section is a white card with a coloured top rule (x-card
@@ -47,9 +60,9 @@
                                 <td class="px-6 py-3" data-cell="actions">
                                     <div class="flex items-center justify-end">
                                         <x-row-actions :actions="[
-                                            ['label' => __('Edit'), 'click' => 'edit('.$session->id.')', 'active' => $editing === $session->id],
-                                            $session->is_current ? null : ['label' => __('Make default'), 'click' => '$set(\'confirmingDefault\', '.$session->id.')'],
-                                            ['label' => __('Delete'), 'click' => '$set(\'confirmingDelete\', '.$session->id.')', 'danger' => true],
+                                            ['label' => __('Edit'), 'click' => 'edit('.$session->id.')', 'active' => $editing === $session->id, 'can' => 'settings.sessions:edit'],
+                                            $session->is_current ? null : ['label' => __('Make default'), 'click' => '$set(\'confirmingDefault\', '.$session->id.')', 'can' => 'settings.sessions:edit'],
+                                            ['label' => __('Delete'), 'click' => '$set(\'confirmingDelete\', '.$session->id.')', 'danger' => true, 'can' => 'settings.sessions:delete'],
                                         ]" />
                                     </div>
                                 </td>
@@ -62,32 +75,34 @@
 
             <div class="border-l-[3px] border-l-copper bg-surface-sunk px-6 py-5">
                 <p class="t-overline text-copper-text">{{ __('Default vs your own session') }}</p>
-                <p class="mt-3 max-w-2xl text-body leading-6 text-ink-soft">
-                    {{ __('The school default applies to everyone who has not chosen a session. Anyone can switch their own session from the header — that changes only what they see, and never what anybody else sees.') }}
+                <p class="mt-3 text-body leading-6 text-ink-soft">
+                    {{ __('The default is for everyone who has not picked a session. Anyone can switch from the header, for their own screen only.') }}
                 </p>
             </div>
         </section>
 
-        <x-card :lift="false" :title="$editing ? __('Edit session') : __('New session')" tone="raised" accent="amber" class="lg:sticky lg:top-24 lg:self-start">
-            <p class="-mt-2 mb-6 border-b border-line-soft pb-4 text-sm leading-6 text-ink-muted">{{ __('Both CBSE and ICSE run April to March.') }}</p>
+        @if ($showPanel)
+            <x-card :lift="false" :title="$editing ? __('Edit session') : __('New session')" tone="raised" accent="amber" class="lg:sticky lg:top-24 lg:self-start">
+                <p class="-mt-2 mb-6 border-b border-line-soft pb-4 text-sm leading-6 text-ink-muted">{{ __('Both CBSE and ICSE run April to March.') }}</p>
 
-            <div class="flex flex-col gap-6">
-                <x-form.field name="form.name" :label="__('Session name')" :helper="__('2026-27')" required wire:model="form.name" />
-                <x-form.date name="form.starts_on" :value="$form['starts_on'] ?? ''" :label="__('Starts on')" required wire:model="form.starts_on" />
-                <x-form.date name="form.ends_on" :value="$form['ends_on'] ?? ''" :label="__('Ends on')" required wire:model="form.ends_on" />
-                <x-form.textarea name="form.note" :label="__('Note')" :rows="2" wire:model="form.note" />
+                <div class="flex flex-col gap-6">
+                    <x-form.field name="form.name" :label="__('Session name')" :helper="__('2026-27')" required wire:model="form.name" />
+                    <x-form.date name="form.starts_on" :value="$form['starts_on'] ?? ''" :label="__('Starts on')" required wire:model="form.starts_on" />
+                    <x-form.date name="form.ends_on" :value="$form['ends_on'] ?? ''" :label="__('Ends on')" required wire:model="form.ends_on" />
+                    <x-form.textarea name="form.note" :label="__('Note')" :rows="2" wire:model="form.note" />
 
-                <x-form.checkbox name="form.is_current" :label="__('Make this the school default')" :helper="__('Users who have picked their own session keep it')" wire:model="form.is_current" />
-                <x-form.checkbox name="form.is_locked" :label="__('Locked')" :helper="__('Closed for edits — used after year-end close')" wire:model="form.is_locked" />
+                    <x-form.checkbox name="form.is_current" :label="__('Make this the school default')" :helper="__('Users who have picked their own session keep it')" wire:model="form.is_current" />
+                    <x-form.checkbox name="form.is_locked" :label="__('Locked')" :helper="__('Closed for edits — used after year-end close')" wire:model="form.is_locked" />
 
-                <div class="flex flex-wrap items-center gap-3">
-                    <x-button wire:click="save" wire:loading.attr="disabled">{{ $editing ? __('Save session') : __('Add session') }}</x-button>
-                    @if ($editing)
-                        <x-button variant="ghost" wire:click="resetForm">{{ __('Cancel') }}</x-button>
-                    @endif
+                    <div class="flex flex-wrap items-center gap-3">
+                        <x-button wire:click="save" wire:loading.attr="disabled">{{ $editing ? __('Save session') : __('Add session') }}</x-button>
+                        @if ($editing)
+                            <x-button variant="ghost" wire:click="resetForm">{{ __('Cancel') }}</x-button>
+                        @endif
+                    </div>
                 </div>
-            </div>
-        </x-card>
+            </x-card>
+        @endif
     </div>
 
     @if ($confirmDefault)

@@ -21,9 +21,10 @@ class AppearanceController extends Controller
     }
 
     /**
-     * Set the theme and/or sizes. What is not sent stays as it is:
+     * Set the theme, sizes and/or bold. What is not sent stays as it is:
      * `{"brand": "forest"}` keeps the sizes, `{"sizes": {"body": 17}}` keeps
-     * the theme and the other sizes.
+     * the theme and the other sizes, `{"weights": {"label": true}}` makes
+     * labels bold and keeps the rest.
      */
     public function update(Request $request, AppearanceService $look): JsonResponse
     {
@@ -33,6 +34,7 @@ class AppearanceController extends Controller
             $request->user(),
             (string) $request->input('brand', $current['brand']),
             array_merge($current['sizes'], (array) $request->input('sizes', [])),
+            array_merge($current['weights'], (array) $request->input('weights', [])),
         );
 
         return response()->json(['message' => __('Saved.'), 'data' => $this->present($request, $look)]);
@@ -60,6 +62,7 @@ class AppearanceController extends Controller
             (string) $request->input('brand', $current['brand']),
             array_merge($current['sizes'], (array) $request->input('sizes', [])),
             (string) $request->input('mode', $look->modeFor($user)),
+            array_merge($current['weights'], (array) $request->input('weights', [])),
         );
 
         return response()->json([
@@ -81,6 +84,9 @@ class AppearanceController extends Controller
             // role => px: display, title, heading, lead, body, base, small,
             // label, button, input, nav, figure, card.
             'sizes' => $current['sizes'],
+            // role => true when that kind of text is bold (700), false when it
+            // is as built. Same roles as sizes.
+            'weights' => $current['weights'],
         ];
     }
 }

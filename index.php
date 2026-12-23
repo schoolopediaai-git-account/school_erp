@@ -11,7 +11,7 @@
 |
 | WHY IT EXISTS
 |   The tidy arrangement is a document root pointed at public/. This host does
-|   not give one for https://insidedigit.com/school-erp, so the whole project
+|   not give one for https://schoolopedia.ai.in/school-erp, so the whole project
 |   sits in that folder and .htaccess sends every request here.
 |
 | WHY NOT JUST REWRITE INTO public/index.php

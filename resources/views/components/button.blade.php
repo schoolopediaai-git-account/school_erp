@@ -32,6 +32,10 @@
         // A ghost that deletes. Red at rest, not only on hover: a destructive button that looks like
         // Cancel until the pointer reaches it gets pressed as Cancel.
         'ghost-danger' => 'u-btn-light bg-transparent text-error border-error hover:bg-error-fill',
+        // A second action in the brand colour beside the primary one - "Govt
+        // pays (RTE)" next to "Collect & issue receipt" - outlined, so the two
+        // never read as one button.
+        'copper' => 'u-btn-light bg-transparent text-copper-text border-copper hover:bg-surface-tint hover:border-copper-deep hover:text-copper-deep',
         'invert' => 'u-btn-light bg-surface text-ink border-surface hover:bg-surface-tint hover:border-surface-tint',
         'danger' => 'bg-error text-ink-invert border-error hover:opacity-90',
     ];

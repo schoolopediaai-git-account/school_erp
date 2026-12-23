@@ -7,6 +7,7 @@ use App\Models\Role;
 use App\Models\RoleAbility;
 use App\Models\User;
 use App\Support\Access\Abilities;
+use App\Support\Access\PhoneTokens;
 use App\Support\Access\RoleAbilities;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\PersonalAccessToken;
@@ -34,7 +35,13 @@ class PermissionService
     /** The page that hands out access. */
     public const MANAGE = 'settings.permissions';
 
-    public function __construct(private readonly RoleAbilities $registry) {}
+    /** Changing permissions at all - without it the page opens read-only. */
+    public const MANAGE_EDIT = 'settings.permissions:edit';
+
+    public function __construct(
+        private readonly RoleAbilities $registry,
+        private readonly PhoneTokens $phones,
+    ) {}
 
     /** @return list<string> what this role may do right now */
     public function abilitiesOf(Role $role): array
@@ -76,6 +83,26 @@ class PermissionService
             }
         }
 
+        // A parent's app screens are the parents' role's own (Abilities::PARENT_APP):
+        // never given to another role. Taking them away is always allowed - a
+        // staff role does not hold them, so it changes nothing ("everything but
+        // X off" includes them).
+        if ($granted && ! $role->isForParents() && array_intersect($abilities, Abilities::PARENT_APP) !== []) {
+            throw new DomainRefusal(__('That is for the parents’ role only.'));
+        }
+
+        // And the other way round: staff chat is never a parent's.
+        if ($granted && $role->isForParents() && array_filter($abilities, Abilities::isStaffOnly(...)) !== []) {
+            throw new DomainRefusal(__('Chat is for staff only.'));
+        }
+
+        // System is handed out by super admin and whoever holds
+        // Abilities::SYSTEM_GRANT - the principal by default (owner, 2026-12-07,
+        // a tick since 2026-12-11). No actor (a migration, a test) is the school itself.
+        if ($actor !== null && ! Abilities::managesSystem($actor) && array_filter($abilities, Abilities::isSystemTick(...)) !== []) {
+            throw new DomainRefusal(__('Only somebody allowed to give System permissions can change System pages.'));
+        }
+
         // Always-on pages are not a choice, so a request about them changes nothing.
         $abilities = array_values(array_diff(array_unique($abilities), Abilities::ALWAYS));
 
@@ -100,8 +127,12 @@ class PermissionService
 
         $this->registry->forget();
 
+        // Taken away: those phones sign in again. Only given: they get it
+        // where they are, without signing out (PhoneTokens).
         if ($removed !== []) {
             $this->signOutPhones($role);
+        } else {
+            $this->phones->refresh($role->users()->pluck('id'));
         }
 
         return count($added) + count($removed);
@@ -126,6 +157,8 @@ class PermissionService
 
         if (array_diff($current, $defaults) !== []) {
             $this->signOutPhones($role);
+        } elseif (array_diff($defaults, $current) !== []) {
+            $this->phones->refresh($role->users()->pluck('id'));
         }
     }
 
@@ -163,7 +196,7 @@ class PermissionService
     /** @param  list<string>  $next */
     private function assertNotLockingOut(Role $role, array $next, ?User $actor): void
     {
-        if ($actor && $actor->role_id === $role->id && ! in_array(self::MANAGE, $next, true)) {
+        if ($actor && $actor->role_id === $role->id && (! in_array(self::MANAGE, $next, true) || ! in_array(self::MANAGE_EDIT, $next, true))) {
             throw new DomainRefusal(__('You cannot take Permissions away from your own role — you would lock yourself out of this page. Another admin or the super admin can.'));
         }
     }

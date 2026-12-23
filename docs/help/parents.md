@@ -6,6 +6,8 @@ abilities: [parents.view, students.view]
 screens:
   - /parents
   - /students/create
+  - /parents/{id}/login
+  - /parents/logins
 keywords:
   - parent
   - parents
@@ -19,6 +21,8 @@ keywords:
   - family
   - change mobile number
   - change address
+  - parent logins
+  - export parent logins
 audience: office, principal, teacher
 ---
 
@@ -51,6 +55,43 @@ each child's record.
   emergency number follows the new mobile number.
 - The same details can still be changed from any one child's record
   (Students → Edit → Parents); that changes them for the whole family too.
+
+## Give a parent a login
+
+On **Parents**, open a family's **⋯** menu and choose **Login access** (you
+need *Manage parent logins* — admin and principal have it).
+
+- The father and the mother each get **their own login**: pick one on the left,
+  then **Give login** — their email, and a password shown **once**. The
+  password filled in is the school's **first password** (*Password@123*), the
+  same one staff logins start with; the parent must choose their own the first
+  time they sign in. **Suggest** gives a random one instead, which they keep.
+  **Reset password** fills in the first password too.
+- **Parent logins** (in the menu just after Parents, or the button at the top
+  right of **Parents**) shows every parent's login on one page. Tick parents to
+  turn their logins on or off, make logins for those who have none, or reset
+  passwords to the first password - all at once. See *Parent logins*.
+- **Export to Excel** of every parent's login is now on **Parents → Parent
+  logins** (top right): one row per parent the filters leave, with Parent ID,
+  name, mobile, children, login email, whether the login is on, whether they
+  still have the first password, School ERP / phone app, and when it was last
+  used. Nobody's own password is ever on it.
+- After signing in, a parent can change their own **name, mobile, photograph
+  and password** on **My profile** (School ERP) or in the phone app, just like
+  staff. Every child in the family has the change.
+- The same controls as a staff login: reset the password, **block** it for a
+  while, the **School ERP** and the **phone app** as separate switches, the pages
+  for this one parent, and where they are signed in.
+- **Remove login** takes the login away; the parent's record and the children's
+  stay.
+
+**What a parent sees.** A parent's login has the **Parent / guardian** role.
+Which pages it opens is set on **Settings → Permissions** (it starts with the
+students' records). Whatever pages it is given, a parent sees **only their own
+children** — every child under this Parent ID, in whatever class — and never a
+class as a whole: no class list, no class register. Their dashboard shows their
+children, today's attendance and this month's. They cannot admit or remove a
+student.
 
 ## Where a Parent ID comes from
 

@@ -3,11 +3,13 @@
 namespace App\Services;
 
 use App\Exceptions\DomainRefusal;
+use App\Models\Staff;
 use App\Models\Todo;
 use App\Models\User;
 use App\Notifications\TaskAssigned;
 use App\Notifications\TaskStatusChanged;
 use App\Support\Access\Abilities;
+use App\Support\Access\RoleAbilities;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -24,34 +26,61 @@ use Illuminate\Support\Facades\DB;
 class TaskService
 {
     /**
-     * The accounts that hand tasks out rather than receive them. Admin is a
-     * staff-scoped role like any other, so scope alone cannot say this.
+     * Who can be handed a task: the "Can be given tasks" tick (owner,
+     * 2026-12-11). Every staff role starts with it but admin and principal
+     * (Abilities::defaults); until then those three roles were left out by
+     * name. Super admin is never given tasks.
      */
-    public const NOT_ASSIGNABLE = ['super_admin', 'admin', 'principal'];
+    public const RECEIVE = 'todo.receive';
+
+    /** Staff statuses that are still on the roll, the same pair attendance uses. */
+    private const ON_ROLL = ['ACTIVE', 'ON_LEAVE'];
 
     /**
-     * Who a task can be given to: staff with a login, never the admin or
-     * principal accounts, never the person handing it out.
+     * Who a task can be given to: everybody on the staff roll, read from the
+     * staff directory - not only the ones who happen to have a login yet.
+     * Only those who can be given tasks (mayReceive), never the person
+     * handing it out.
      *
-     * @return Collection<int, User>
+     * @return Collection<int, Staff>
      */
     public function assignees(User $assigner): Collection
     {
-        return User::query()
-            ->whereKeyNot($assigner->id)
-            ->whereHas('role', fn ($q) => $q->where('scope', 'staff')->whereNotIn('code', self::NOT_ASSIGNABLE))
-            ->with(['role', 'staff'])
+        return Staff::query()
+            ->whereIn('status', self::ON_ROLL)
+            ->with(['role', 'user.role'])
             ->get()
-            ->sortBy(fn (User $user) => mb_strtolower($this->nameOf($user)))
+            ->reject(fn (Staff $staff) => $staff->user_id !== null && $staff->user_id === $assigner->id)
+            ->filter(fn (Staff $staff) => $this->mayReceive($staff))
+            ->sortBy(fn (Staff $staff) => mb_strtolower($staff->fullName()))
             ->values();
     }
 
-    /** "Anita Sharma · Teacher" - what a picker shows. */
-    public function label(User $user): string
+    /**
+     * The login's own ticks (its role and Login access); somebody with no
+     * login yet follows the role on their staff record.
+     */
+    public function mayReceive(Staff $staff): bool
     {
-        $post = $user->staff?->postLabel() ?: $user->role?->name;
+        if ($staff->user !== null) {
+            $role = $staff->user->role;
 
-        return $post ? $this->nameOf($user).' · '.$post : $this->nameOf($user);
+            return $role !== null && ! $role->isSuperAdmin() && Abilities::allows($staff->user, self::RECEIVE);
+        }
+
+        $role = $staff->role;
+
+        return $role === null
+            || (! $role->isSuperAdmin() && in_array(self::RECEIVE, app(RoleAbilities::class)->forRole($role), true));
+    }
+
+    /** "Anita Sharma · PGT · Maths" - what a picker shows. */
+    public function label(Staff $staff): string
+    {
+        $post = $staff->lookupLabel('designation_code') ?: $staff->role?->name;
+        $label = $post ? $staff->fullName().' · '.$post : $staff->fullName();
+
+        return $staff->user_id ? $label : $label.' · '.__('no login yet');
     }
 
     public function nameOf(?User $user): string
@@ -63,22 +92,30 @@ class TaskService
         return $user->staff?->fullName() ?: $user->name;
     }
 
+    /** Who holds a task: the staff record it was given to, else the login. */
+    public function holderOf(Todo $todo): string
+    {
+        return $todo->staff?->fullName() ?: $this->nameOf($todo->user);
+    }
+
     /**
      * @param  array{title: string, due_on?: ?string, due_at?: ?string, note?: ?string}  $data
      */
-    public function assign(User $assigner, int $assigneeId, array $data): Todo
+    public function assign(User $assigner, int $staffId, array $data): Todo
     {
         if (! Abilities::allows($assigner, 'todo.assign')) {
             throw new DomainRefusal(__('You cannot hand tasks to other people.'));
         }
 
-        $assignee = $this->assignees($assigner)->firstWhere('id', $assigneeId);
+        $staff = $this->assignees($assigner)->firstWhere('id', $staffId);
 
-        if (! $assignee) {
-            throw new DomainRefusal(__('Tasks can be given to teachers and other staff, not to admin accounts.'), 'form.assign_to');
+        if (! $staff) {
+            throw new DomainRefusal(__('Tasks can be given only to staff on the roll who are allowed to be given tasks.'), 'form.assign_to');
         }
 
-        $todo = DB::transaction(fn () => $assignee->todos()->create([
+        $todo = DB::transaction(fn () => Todo::create([
+            'staff_id' => $staff->id,
+            'user_id' => $staff->user_id,
             'assigned_by' => $assigner->id,
             'title' => $data['title'],
             'due_on' => $data['due_on'] ?? null,
@@ -87,9 +124,11 @@ class TaskService
             'status' => Todo::PENDING,
         ]));
 
-        $assignee->notify(new TaskAssigned($todo, $this->nameOf($assigner)));
+        // Somebody with no login yet is told nothing now; the task is on
+        // their list the day they get one.
+        $staff->user?->notify(new TaskAssigned($todo, $this->nameOf($assigner)));
 
-        return $todo;
+        return $todo->setRelation('staff', $staff);
     }
 
     /**
@@ -114,7 +153,7 @@ class TaskService
         ]);
 
         if ($todo->isAssigned() && ($changed || $note !== null)) {
-            $todo->assigner?->notify(new TaskStatusChanged($todo, $this->nameOf($todo->user)));
+            $todo->assigner?->notify(new TaskStatusChanged($todo, $this->holderOf($todo)));
         }
 
         return $todo;

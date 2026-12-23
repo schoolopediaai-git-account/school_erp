@@ -18,6 +18,9 @@ class ThemeToggle extends Component
 {
     public string $mode = 'light';
 
+    /** Drawn as a row of the account menu (top bar below lg) instead of an icon button. */
+    public bool $menu = false;
+
     public function mount(AppearanceService $look): void
     {
         $this->mode = $look->modeFor(auth()->user());

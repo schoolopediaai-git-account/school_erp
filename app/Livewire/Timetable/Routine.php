@@ -10,7 +10,9 @@ use App\Models\Staff;
 use App\Models\Timetable;
 use App\Services\TimetableService;
 use App\Services\TimetableSetupService;
+use App\Support\Context\SchoolContext;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -101,9 +103,11 @@ class Routine extends Component
     #[Layout('components.layouts.app')]
     public function render(TimetableService $service, TimetableSetupService $setup)
     {
-        $timetable = $this->timetableId
-            ? Timetable::find($this->timetableId)
-            : ($service->current() ?? $service->draft());
+        // A version of the session picked in the top bar only; an id from
+        // another session (a stale link) falls back to this session's routine.
+        $timetable = ($this->timetableId
+            ? Timetable::query()->where('academic_session_id', app(SchoolContext::class)->sessionId())->find($this->timetableId)
+            : null) ?? ($service->current() ?? $service->draft());
 
         $class = null;
         $section = null;
@@ -154,6 +158,60 @@ class Routine extends Component
             'days' => $days,
             'sections' => $this->sectionOptions(),
             'teachers' => $setup->teachingStaff()->mapWithKeys(fn (Staff $s) => [$s->id => $s->fullName()])->all(),
+            'guide' => $this->guideSteps(),
         ]);
+    }
+
+    /**
+     * The "Show me how" walk-through, with every button on the page. Each
+     * balloon names a real thing on the page (`data-guide`); before any
+     * timetable exists only the first and the last ones are on screen, and
+     * "Version" only once there are two. Generate and Timetable setup are
+     * left out for somebody whose role cannot open them.
+     *
+     * @return list<array{target?: string, title: string, body: string}>
+     */
+    private function guideSteps(): array
+    {
+        $canSetUp = Gate::allows('timetable.setup');
+
+        return [
+            [
+                'title' => __('The timetable'),
+                'body' => __('This page shows the week of periods for one class or for one teacher.'),
+            ],
+            [
+                'target' => '[data-guide="read-by"]',
+                'title' => __('Class or Teacher'),
+                'body' => __('Press Class to see a section’s week, or Teacher to see one teacher’s week.'),
+            ],
+            [
+                'target' => '[data-guide="pick"]',
+                'title' => __('Pick who'),
+                'body' => __('Choose the class and section, or the teacher. The week below changes at once.'),
+            ],
+            [
+                'target' => '[data-guide="version"]',
+                'title' => __('Which version'),
+                'body' => __('The timetable in use today shows first. Pick another version here to see a draft or an old one.'),
+            ],
+            [
+                'target' => '[data-guide="week"]',
+                'title' => __('Read the week'),
+                'body' => __('Each box shows the subject, the teacher and the room. On a phone, tap a day at the top to see its periods.'),
+            ],
+            ...($canSetUp ? [
+                [
+                    'target' => '[data-guide="generate"]',
+                    'title' => __('Make a new one'),
+                    'body' => __('Press Make timetable to make a new one after the setup changes. The one in use stays until the new one starts.'),
+                ],
+                [
+                    'target' => '[data-guide="setup-link"]',
+                    'title' => __('Timetable setup'),
+                    'body' => __('Press Timetable setup to give each subject its periods before you generate.'),
+                ],
+            ] : []),
+        ];
     }
 }

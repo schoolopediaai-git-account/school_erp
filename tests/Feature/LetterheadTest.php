@@ -45,11 +45,11 @@ it('makes the header from the school’s details when no image is uploaded', fun
         ->and($head['lines'])->toBe([
             '12 Mall Road, Shimla, Himachal Pradesh, 171001',
             'Phone 0177-2650000 · office@sunrise.test',
-            'CBSE · Affiliation no. 630123 · UDISE 02030100101',
         ]);
+    // Board, affiliation, school code and UDISE are entered but never printed (owner, 2026-11-10).
 
     $pdf = view('pdf.partials.letterhead', ['letterhead' => $head, 'aside' => 'Session 2026-27'])->render();
-    expect($pdf)->toContain('Sunrise Academy')->toContain('Affiliation no. 630123')->toContain('Session 2026-27');
+    expect($pdf)->toContain('Sunrise Academy')->not->toContain('Affiliation no.')->not->toContain('CBSE')->toContain('Session 2026-27');
 
     $html = Blade::render('<x-print-header title="Seat plan" />');
     expect($html)->toContain('data-print-only')->toContain('Sunrise Academy')->toContain('Seat plan');

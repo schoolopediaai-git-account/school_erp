@@ -15,6 +15,8 @@
  | is always dd/mm/yyyy. Neither ever leaks into the other.
  */
 
+import { word } from './words';
+
 const pad = (n) => String(n).padStart(2, '0')
 
 const toIso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
@@ -54,12 +56,21 @@ export default function datePicker(config = {}) {
         // Days the school is shut, painted but still pickable: Y-m-d => reason.
         closed: config.closed || {},
         closedSundays: config.closedSundays || false,
-        sundayLabel: config.sundayLabel || 'Sunday',
-        weekdays: ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'],
-        months: [
+        sundayLabel: config.sundayLabel || word('Sunday'),
+        // The words, from the server (x-form.date) so Settings -> Content
+        // rewords them like every other; English only as a fallback.
+        weekdays: config.words?.weekdays || ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((day) => word(day)),
+        months: config.words?.months || [
             'January', 'February', 'March', 'April', 'May', 'June',
             'July', 'August', 'September', 'October', 'November', 'December',
-        ],
+        ].map((month) => word(month)),
+        words: {
+            format: word('Enter the date as dd/mm/yyyy.'),
+            earliest: word('Cannot be earlier than :date.'),
+            latest: word('Cannot be later than :date.'),
+            future: word('This date cannot be in the future.'),
+            ...(config.words || {}),
+        },
 
         init() {
             // On an edit screen the value arrives on the hidden input via
@@ -215,6 +226,25 @@ export default function datePicker(config = {}) {
             else this.viewYear = option.value
 
             this.closePick()
+            this.carryDay()
+        },
+
+        /**
+         * Once a date is chosen, a new month or year from the dropdowns moves
+         * it too - the same day, or the month's last day when it is shorter.
+         * Otherwise the field keeps the old date and the change looks lost.
+         * Outside min/max the field stays as it is and a day must be clicked.
+         */
+        carryDay() {
+            const chosen = parseIso(this.value)
+            if (! chosen) return
+
+            const last = new Date(this.viewYear, this.viewMonth + 1, 0).getDate()
+            const iso = this.isoFor(Math.min(chosen.getDate(), last))
+            if ((this.min && iso < this.min) || (this.max && iso > this.max)) return
+
+            this.value = iso
+            this.error = ''
         },
 
         movePick(step) {
@@ -288,19 +318,19 @@ export default function datePicker(config = {}) {
             const iso = displayToIso(this.text)
 
             if (! iso) {
-                this.error = 'Enter the date as dd/mm/yyyy.'
+                this.error = this.words.format
                 return
             }
 
             if (this.min && iso < this.min) {
-                this.error = `Cannot be earlier than ${isoToDisplay(this.min)}.`
+                this.error = this.words.earliest.replace(':date', isoToDisplay(this.min))
                 return
             }
 
             if (this.max && iso > this.max) {
                 this.error = this.max === toIso(new Date())
-                    ? 'This date cannot be in the future.'
-                    : `Cannot be later than ${isoToDisplay(this.max)}.`
+                    ? this.words.future
+                    : this.words.latest.replace(':date', isoToDisplay(this.max))
                 return
             }
 

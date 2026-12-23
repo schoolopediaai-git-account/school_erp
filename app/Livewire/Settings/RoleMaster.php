@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Settings;
 
+use App\Livewire\Attributes\Can;
 use App\Livewire\Concerns\InteractsWithToasts;
 use App\Models\Role;
 use App\Models\Staff;
@@ -71,6 +72,10 @@ class RoleMaster extends Component
 
     public function save(): void
     {
+        if ($this->denies($this->editing ? 'settings.roles:edit' : 'settings.roles:add')) {
+            return;
+        }
+
         $role = $this->editing ? Role::findOrFail($this->editing) : null;
 
         $this->validate([
@@ -84,9 +89,9 @@ class RoleMaster extends Component
         ], [
             'form.code.regex' => __('A code is lowercase letters, digits and underscores — like lab_technician.'),
         ], [
-            'form.code' => 'code',
-            'form.name' => 'name',
-            'form.scope' => 'scope',
+            'form.code' => __('code'),
+            'form.name' => __('name'),
+            'form.scope' => __('scope'),
         ]);
 
         if ($role?->is_system) {
@@ -111,6 +116,7 @@ class RoleMaster extends Component
         $this->resetForm();
     }
 
+    #[Can('settings.roles:delete')]
     public function delete(): void
     {
         $role = Role::findOrFail($this->confirmingDelete);

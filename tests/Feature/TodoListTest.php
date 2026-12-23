@@ -27,7 +27,7 @@ it('renders the list for a signed-in user', function () {
 });
 
 it('adds a task with a date, a time and a note', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['role_id' => Role::firstOrCreate(['code' => 'teacher'], ['name' => 'Teacher', 'scope' => 'staff'])->id]);
 
     Livewire::actingAs($user)
         ->test(TodoList::class)
@@ -49,7 +49,7 @@ it('adds a task with a date, a time and a note', function () {
 });
 
 it('adds a task with nothing but a title', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['role_id' => Role::firstOrCreate(['code' => 'teacher'], ['name' => 'Teacher', 'scope' => 'staff'])->id]);
 
     Livewire::actingAs($user)
         ->test(TodoList::class)
@@ -62,7 +62,7 @@ it('adds a task with nothing but a title', function () {
 });
 
 it('refuses a task without a title', function () {
-    Livewire::actingAs(User::factory()->create())
+    Livewire::actingAs(User::factory()->create(['role_id' => Role::firstOrCreate(['code' => 'teacher'], ['name' => 'Teacher', 'scope' => 'staff'])->id]))
         ->test(TodoList::class)
         ->set('form.title', '')
         ->call('add')
@@ -70,7 +70,7 @@ it('refuses a task without a title', function () {
 });
 
 it('refuses a time with no date', function () {
-    Livewire::actingAs(User::factory()->create())
+    Livewire::actingAs(User::factory()->create(['role_id' => Role::firstOrCreate(['code' => 'teacher'], ['name' => 'Teacher', 'scope' => 'staff'])->id]))
         ->test(TodoList::class)
         ->set('form.title', 'Meeting')
         ->set('form.due_on', '')
@@ -80,7 +80,7 @@ it('refuses a time with no date', function () {
 });
 
 it('marks a task done and back again', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['role_id' => Role::firstOrCreate(['code' => 'teacher'], ['name' => 'Teacher', 'scope' => 'staff'])->id]);
     $todo = Todo::factory()->for($user)->create();
 
     $component = Livewire::actingAs($user)->test(TodoList::class);
@@ -93,7 +93,7 @@ it('marks a task done and back again', function () {
 });
 
 it('removes a task once confirmed', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['role_id' => Role::firstOrCreate(['code' => 'teacher'], ['name' => 'Teacher', 'scope' => 'staff'])->id]);
     $todo = Todo::factory()->for($user)->create();
 
     Livewire::actingAs($user)
@@ -108,7 +108,7 @@ it('removes a task once confirmed', function () {
 it('never touches somebody else\'s task', function () {
     $other = Todo::factory()->create(['title' => 'Not yours']);
 
-    Livewire::actingAs(User::factory()->create())
+    Livewire::actingAs(User::factory()->create(['role_id' => Role::firstOrCreate(['code' => 'teacher'], ['name' => 'Teacher', 'scope' => 'staff'])->id]))
         ->test(TodoList::class)
         ->assertDontSee('Not yours')
         ->call('toggle', $other->id);
@@ -117,7 +117,7 @@ it('never touches somebody else\'s task', function () {
 })->throws(ModelNotFoundException::class);
 
 it('shows today\'s open tasks on the dashboard, and nothing else', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['role_id' => Role::firstOrCreate(['code' => 'teacher'], ['name' => 'Teacher', 'scope' => 'staff'])->id]);
     Todo::factory()->for($user)->create(['title' => 'Due today', 'due_at' => '10:30']);
     Todo::factory()->for($user)->create(['title' => 'Already late', 'due_on' => today()->subDays(2)]);
     Todo::factory()->for($user)->create(['title' => 'Next week', 'due_on' => today()->addWeek()]);

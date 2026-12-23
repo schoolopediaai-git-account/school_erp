@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Timetable;
 
+use App\Livewire\Attributes\Can;
 use App\Livewire\Concerns\InteractsWithToasts;
 use App\Models\Room;
 use App\Models\SchoolClass;
@@ -62,10 +63,14 @@ class RoomList extends Component
 
     public function save(TimetableSetupService $setup): void
     {
+        if ($this->denies($this->editingId ? 'settings.rooms:edit' : 'settings.rooms:add')) {
+            return;
+        }
+
         $this->validate([
             'form.name' => ['required', 'string', 'max:40'],
             'form.capacity' => ['nullable', 'integer', 'min:1', 'max:2000'],
-        ], [], ['form.name' => 'name', 'form.capacity' => 'seats']);
+        ], [], ['form.name' => __('name'), 'form.capacity' => __('seats')]);
 
         try {
             $room = $setup->saveRoom($this->form, $this->editingId ? Room::find($this->editingId) : null);
@@ -79,6 +84,7 @@ class RoomList extends Component
         $this->cancel();
     }
 
+    #[Can('settings.rooms:delete')]
     public function delete(TimetableSetupService $setup): void
     {
         $room = Room::findOrFail($this->confirmingDelete);
@@ -106,6 +112,7 @@ class RoomList extends Component
 
         // Which section calls each room home, for the list.
         $homes = DB::table('school_class_section')->whereNotNull('room_id')
+            ->where('academic_session_id', SchoolClass::sectionSessionId())
             ->get(['room_id', 'school_class_id', 'section_id']);
         $classes = SchoolClass::query()->whereIn('id', $homes->pluck('school_class_id'))->pluck('code', 'id');
         $sections = Section::query()->whereIn('id', $homes->pluck('section_id'))->pluck('name', 'id');

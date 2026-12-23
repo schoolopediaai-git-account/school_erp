@@ -12,6 +12,21 @@
     // The page behind the figure. The whole tile becomes the link; null for a
     // person who may not open that page, and the tile stays a plain figure.
     'href' => null,
+    // A Livewire call for a tile that changes this page rather than leaving
+    // it, e.g. "showState('pending')": the tile narrows the list below it.
+    // With an href as well, the href is only the no-script fallback (an
+    // in-page anchor); the click is prevented and the call made instead.
+    'click' => null,
+    // A short word at the foot of a tile that opens something ("View"), so
+    // a clickable tile reads as one at rest, not only on hover.
+    'cta' => null,
+    // This tile is the one picked to narrow the list below (PicksACard): an
+    // outline marks it, and screen readers hear it as the current one.
+    'picked' => false,
+    // One short line in plain words saying what the figure counts, e.g.
+    // "Receipts taken between the dates above. Cancelled ones not counted."
+    // Every tile carries one (owner, 2026-12-13), so nobody has to guess.
+    'note' => null,
 ])
 
 @php
@@ -47,10 +62,16 @@
     [$rule, $wash, $chip] = $accents[$accent] ?? $accents['copper'];
 @endphp
 
-@php $tag = $href ? 'a' : 'div'; @endphp
+@php
+    // A click tile is still an anchor (valid around the block content below,
+    // focusable, Enter activates it); without an href it points at itself.
+    $tag = $href || $click ? 'a' : 'div';
+    $interactive = $tag === 'a';
+@endphp
 
-<{{ $tag }} @if ($href)href="{{ $href }}" wire:navigate @endif{{ $attributes->merge([
-    'class' => 'flex flex-col gap-5 border-t-[3px] bg-surface-raised px-6 py-7 '.$rule.($href ? ' cursor-pointer' : ''),
+<{{ $tag }} @if ($click)href="{{ $href ?? '#' }}" wire:click.prevent="{{ $click }}" @elseif ($href)href="{{ $href }}" wire:navigate @endif{{ $attributes->merge([
+    'class' => 'flex flex-col gap-5 min-w-0 border-t-[3px] bg-surface-raised px-6 py-7 '.$rule.($interactive ? ' cursor-pointer' : '').($picked ? ' outline-2 outline-offset-2 outline-copper' : '').' @container',
+    'aria-current' => $picked ? 'true' : null,
     'style' => "background-image: linear-gradient(135deg, {$wash} 0%, var(--color-surface-raised) 72%);",
 ]) }}>
     {{-- The tile's subject as an illustration, for the u-art hover: books
@@ -72,7 +93,8 @@
         @endif
     </div>
 
-    {{-- Proportional figures: tabular digits look loose at display size. --}}
+    {{-- Proportional figures: tabular digits look loose at display size. The
+         tile is a container, so the figure fits its width (see .t-figure). --}}
     <p class="t-figure leading-none font-medium tracking-[-0.01em] text-ink">{{ $value }}</p>
 
     @if ($progress !== null)
@@ -89,5 +111,14 @@
         @else
             <p @class(['text-sm text-ink-soft', 'max-w-[62%] sm:max-w-[56%]' => $hasArt])>{{ $meta }}</p>
         @endif
+    @endif
+
+    @if ($note)
+        <p @class(['text-xs leading-snug text-ink-muted', 'max-w-[62%] sm:max-w-[56%]' => $hasArt])>{{ $note }}</p>
+    @endif
+
+    @if ($cta && $interactive)
+        {{-- Pushed to the foot, so a row of tiles keeps its "View" on one line. --}}
+        <span class="t-label mt-auto inline-flex w-fit items-center gap-1.5 text-copper-text" aria-hidden="true">{{ $cta }} <span>→</span></span>
     @endif
 </{{ $tag }}>

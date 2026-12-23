@@ -2,6 +2,7 @@
 
 use App\Livewire\Academics\OptionalSubjects;
 use App\Models\Enrollment;
+use App\Models\Lookup;
 use App\Models\Role;
 use App\Models\SchoolClass;
 use App\Models\Section;
@@ -9,7 +10,9 @@ use App\Models\Student;
 use App\Models\StudentSubject;
 use App\Models\User;
 use App\Services\AcademicStructureService;
+use App\Services\PermissionService;
 use App\Services\StudentSubjectService;
+use App\Support\Access\RoleAbilities;
 use App\Support\Context\SchoolContext;
 use App\Support\Lookups\LookupCatalogue;
 use Database\Seeders\SchoolSeeder;
@@ -177,59 +180,95 @@ it('moves the choices with a subject when its group is renamed', function () {
     expect(StudentSubject::where('student_id', $this->asha->id)->value('option_group'))->toBe('Languages');
 });
 
-it('sets up the options and records a pick on screen', function () {
-    $screen = Livewire::actingAs($this->user)
-        ->withQueryParams(['class' => $this->class->id])
-        ->test(OptionalSubjects::class)
-        ->assertSee('Class VIII')
-        ->assertSee('Third language')
-        ->assertSee('Asha')
-        ->call('pick', $this->asha->id, $this->french->id)
-        ->assertDispatched('toast');
-
-    expect(StudentSubject::where('student_id', $this->asha->id)->pluck('subject_id')->all())->toBe([$this->french->id]);
-
-    // The extra subject is a plain yes or no.
-    $screen->call('toggle', $this->asha->id, $this->music->id);
-    expect(StudentSubject::where('student_id', $this->asha->id)->count())->toBe(2);
-
-    $screen->call('toggle', $this->asha->id, $this->music->id);
-    expect(StudentSubject::where('student_id', $this->asha->id)->count())->toBe(1);
-
-    // Making Music core again takes it off the list of choices.
-    $screen->call('toggleOptional', $this->music->id);
-    expect($this->picker->optionsFor($this->class->fresh())['optional']->pluck('code')->all())->toEqualCanonicalizing(['SANS', 'FR']);
-});
-
-it('shows only the students who still have to choose', function () {
-    $this->picker->pick($this->asha, $this->sanskrit);
-    $this->picker->pick($this->bhim, $this->sanskrit);
-
-    Livewire::actingAs($this->user)
-        ->withQueryParams(['class' => $this->class->id, 'show' => 'pending'])
-        ->test(OptionalSubjects::class)
-        ->assertSee('Chandra')
-        ->assertDontSee('Asha');
-});
-
-it('gives the rest of the section from the screen, one section at a time', function () {
-    Livewire::actingAs($this->user)
-        ->withQueryParams(['class' => $this->class->id])
-        ->test(OptionalSubjects::class)
-        // Without a section chosen it asks which one.
-        ->call('giveRest', $this->sanskrit->id)
-        ->assertDispatched('toast', variant: 'error')
-        ->set('sectionId', $this->a->id)
-        ->call('giveRest', $this->sanskrit->id)
-        ->assertDispatched('toast');
-
-    expect($this->picker->counts($this->class, $this->a))->toBe([$this->sanskrit->id => 2])
-        ->and($this->picker->counts($this->class, $this->b))->toBe([]);
-});
-
 it('keeps optional subjects as their own menu entry', function () {
     $this->actingAs($this->user)
         ->get(route('academics.optionals'))
         ->assertOk()
         ->assertSee('Optional subjects');
+});
+
+it('shows a Stream column only where the class has streams this year', function () {
+    $screen = Livewire::actingAs($this->user)->test(OptionalSubjects::class)
+        ->set('classId', $this->class->id)->set('sectionId', $this->a->id)
+        ->assertViewHas('showStream', false);
+
+    $science = Lookup::create(['type' => 'stream', 'code' => 'SCI_TEST', 'name' => 'Sci-Bio']);
+    Enrollment::where('student_id', $this->asha->id)->update(['stream_id' => $science->id]);
+
+    $screen->call('$refresh')
+        ->assertViewHas('showStream', true)
+        ->assertSeeHtml('data-stream>Sci-Bio</td>');
+
+    // Another class with no streams keeps its table as it was.
+    $screen->set('classId', $this->other->id)->set('sectionId', $this->a->id)
+        ->assertViewHas('showStream', false);
+});
+
+it('lists students only once a class and a section are picked', function () {
+    Livewire::actingAs($this->user)->test(OptionalSubjects::class)
+        ->assertSee('Pick a class')->assertDontSee('Asha')
+        ->set('classId', $this->class->id)
+        ->assertSet('sectionId', null)
+        ->assertSee('Pick a section')->assertDontSee('Asha')
+        ->set('sectionId', $this->a->id)
+        ->assertSee('Asha')->assertSee('Bhim')->assertDontSee('Chandra')
+        // Another class starts with no section.
+        ->set('classId', $this->other->id)
+        ->assertSet('sectionId', null)->assertDontSee('Asha');
+});
+
+it('gives one student more than one subject from the dropdown, and takes one off', function () {
+    $taken = fn () => StudentSubject::where('student_id', $this->asha->id)->pluck('subject_id')->all();
+
+    $screen = Livewire::actingAs($this->user)
+        ->withQueryParams(['class' => $this->class->id, 'section' => $this->a->id])
+        ->test(OptionalSubjects::class)
+        ->assertDontSee('Set up the options')
+        ->call('setSubject', $this->asha->id, $this->french->id, true)
+        ->call('setSubject', $this->asha->id, $this->music->id, true);
+    expect($taken())->toEqualCanonicalizing([$this->french->id, $this->music->id]);
+
+    // Sanskrit and French are one choice: the new one takes its place.
+    $screen->call('setSubject', $this->asha->id, $this->sanskrit->id, true);
+    expect($taken())->toEqualCanonicalizing([$this->sanskrit->id, $this->music->id]);
+
+    $screen->call('setSubject', $this->asha->id, $this->sanskrit->id, false);
+    expect($taken())->toBe([$this->music->id]);
+
+    // Not optional here, or not in the section on screen: nothing happens.
+    $screen->call('setSubject', $this->asha->id, $this->maths->id, true)
+        ->call('setSubject', $this->chandra->id, $this->music->id, true);
+    expect(StudentSubject::count())->toBe(1);
+});
+
+it('lists who has which subject, of a section or the whole class', function () {
+    $this->picker->pick($this->asha, $this->music);
+
+    Livewire::actingAs($this->user)
+        ->withQueryParams(['class' => $this->class->id])
+        ->test(OptionalSubjects::class)
+        ->assertSee('Pick a section')
+        ->call('openTab', 'list')
+        // Only those who have one.
+        ->assertSee('Asha')->assertSee('Music')->assertDontSee('Bhim')->assertDontSee('Chandra')
+        ->assertDontSee('setSubject(', false)
+        ->set('sectionId', $this->b->id)
+        ->assertDontSee('Asha')->assertSee('No student here has an optional subject yet.');
+});
+
+it('shows a viewer the subjects and changes nothing for them', function () {
+    $this->picker->pick($this->asha, $this->music);
+
+    $role = Role::where('code', 'vice_principal')->firstOrFail();
+    app(PermissionService::class)->setMany($role, ['academics.optionals', 'students.all'], true);
+    app(PermissionService::class)->setMany($role, ['academics.optionals:edit'], false);
+    app(RoleAbilities::class)->forget();
+
+    Livewire::actingAs(User::factory()->create(['role_id' => $role->id]))
+        ->withQueryParams(['class' => $this->class->id, 'section' => $this->a->id])
+        ->test(OptionalSubjects::class)
+        ->assertSee('Music')->assertDontSee('setSubject(', false)
+        ->call('setSubject', $this->bhim->id, $this->music->id, true);
+
+    expect(StudentSubject::count())->toBe(1);
 });

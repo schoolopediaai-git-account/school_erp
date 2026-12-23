@@ -76,6 +76,11 @@ beforeEach(function () {
     foreach ([$this->english, $this->maths, $this->moral, $this->art, $this->sanskrit] as $s) {
         $structure->assignSubject($this->eight, $s);
     }
+    // 33 of 100 to pass, as set on Settings -> Subjects - the only pass marks
+    // there are (owner, 2026-09-30). Moral Science fails nobody.
+    foreach ([$this->english, $this->maths, $this->sanskrit] as $s) {
+        $s->update(['theory_pass_marks' => 33]);
+    }
     app(StudentSubjectService::class)->setOptional($this->eight, $this->sanskrit, true, 'Third language');
 
     foreach (['Aarav', 'Bela', 'Chirag', 'Dev'] as $i => $name) {
@@ -181,6 +186,21 @@ it('weights the exams, grades, passes and ranks', function () {
         ->and($by['Dev']->rank)->toBe(2)
         ->and($by['Bela']->rank)->toBe(3)
         ->and($by['Dev']->section_rank)->toBe(2);
+});
+
+it('lists the subjects on the marksheet in the order set on Exam subjects, the latest exam’s', function () {
+    ($this->fillTerm)($this->t1, ['90', '50', '20', '70'], ['80', '60', '25', '70'], ['10', '10', '10', '10'], ['A', 'B', 'C', 'B'], '70');
+    ($this->fillTerm)($this->t2, ['80', '50', '30', '70'], ['90', '60', '20', '70'], ['20', '20', '20', '20'], ['B', 'B', 'C', 'A'], '90');
+
+    $exams = app(ExamService::class);
+    // Term 1 keeps the list's order; Term 2, the later exam, puts Maths first.
+    $exams->movePaper($this->t2, $this->eight, $this->maths, -1);
+
+    $this->results->generate(annual(), $this->admin);
+
+    $aarav = Result::query()->where('student_id', $this->aarav->id)->sole();
+
+    expect(collect($aarav->subjects)->pluck('code')->take(2)->all())->toBe(['MATH', 'ENG']);
 });
 
 it('gives a compartment within the limit, and shares a rank on equal marks', function () {
@@ -342,7 +362,9 @@ it('sets a result up, makes it and publishes it on screen', function () {
         ->test(Results::class)
         ->assertDontSee('Add result')
         ->call('generate', $setup->id)
-        ->assertForbidden();
+        ->assertDispatched('toast', variant: 'error');
+
+    expect($setup->fresh()->isPublished())->toBeTrue();
 
     $plain = User::factory()->create(['role_id' => Role::firstOrCreate(['code' => 'teacher'], ['name' => 'Teacher'])->id]);
     $this->actingAs($plain)->get('/exams/results')->assertForbidden();
@@ -364,10 +386,10 @@ it('prints report cards as PDF, one or a class', function () {
     $html = view('pdf.report-card', ['cards' => [$card], 'letterhead' => Letterhead::for($card['school'])])->render();
     expect($html)->toContain('Annual Report Card')->toContain('Aarav')->toContain('Co-scholastic')->toContain('Passed');
 
-    $this->actingAs($this->admin)->get(route('exams.results.card', $result))
+    $this->actingAs($this->admin)->get(route('exams.results.card', [$result, 'pdf' => 1]))
         ->assertOk()->assertHeader('content-type', 'application/pdf');
 
-    $this->actingAs($this->admin)->get(route('exams.results.cards', ['setup' => $setup->id, 'class' => $this->eight->id]))
+    $this->actingAs($this->admin)->get(route('exams.results.cards', ['setup' => $setup->id, 'class' => $this->eight->id, 'pdf' => 1]))
         ->assertOk()->assertHeader('content-type', 'application/pdf');
 
     expect($this->results->reportCards($setup, $this->eight->id))->toHaveCount(4);
@@ -409,7 +431,7 @@ it('prints the office’s tabulation sheet for a class', function () {
         ->toContain('MORAL')->toContain('Moral Science');
 
     $this->actingAs($this->admin)
-        ->get(route('exams.results.tabulation', ['setup' => $setup->id, 'class' => $this->eight->id]))
+        ->get(route('exams.results.tabulation', ['setup' => $setup->id, 'class' => $this->eight->id, 'pdf' => 1]))
         ->assertOk()->assertHeader('content-type', 'application/pdf');
 
     // A class nobody has a result in is a 404, not an empty sheet.
@@ -450,7 +472,7 @@ it('puts every result of the year side by side on one consolidated sheet', funct
     expect($html)->toContain('Consolidated marksheet')->toContain('Term 1 result')->toContain('Annual')->toContain('Aarav');
 
     $this->actingAs($this->admin)
-        ->get(route('exams.results.consolidated', ['class' => $this->eight->id]))
+        ->get(route('exams.results.consolidated', ['class' => $this->eight->id, 'pdf' => 1]))
         ->assertOk()->assertHeader('content-type', 'application/pdf');
 });
 
@@ -859,4 +881,61 @@ it('leaves a made result alone when the grade scale gets a new version', functio
     $this->results->generate($setup->fresh(), $this->admin);
 
     expect(collect($before->fresh()->subjects)->firstWhere('code', 'ENG')['grade'])->toBe('A');
+});
+
+it('gives a parent their own child’s published results, without the rank, and nobody else’s', function () {
+    ($this->fillTerm)($this->t1, ['90', '50', '20', '70'], ['80', '60', '25', '70'], ['10', '10', '10', '10'], ['A', 'B', 'C', 'B'], '70');
+    ($this->fillTerm)($this->t2, ['80', '50', '30', '70'], ['90', '60', '20', '70'], ['20', '20', '20', '20'], ['B', 'B', 'C', 'A'], '90');
+
+    $setup = annual();
+    $this->results->generate($setup, $this->admin);
+
+    $family = \App\Models\Family::create(['school_id' => $this->school->id]);
+    $this->aarav->update(['family_id' => $family->id]);
+    $parent = User::factory()->create(['role_id' => Role::firstOrCreate(['code' => 'parent'], ['name' => 'Parent'])->id]);
+    \App\Models\Guardian::create(['school_id' => $this->school->id, 'family_id' => $family->id, 'name' => 'Mr Shah', 'user_id' => $parent->id]);
+    app(\App\Support\Access\ParentScope::class)->forget();
+    Sanctum::actingAs($parent, \App\Support\Access\Abilities::for($parent));
+
+    // Made but not published: the school has not let anybody see it yet.
+    $this->getJson("/api/v1/students/{$this->aarav->id}/results")->assertOk()->assertJsonCount(0, 'data');
+    $aaravResult = Result::query()->where('student_id', $this->aarav->id)->value('id');
+    $this->get("/api/v1/students/{$this->aarav->id}/results/{$aaravResult}/card")->assertNotFound();
+
+    $this->results->publish($setup, $this->admin);
+
+    $res = $this->getJson("/api/v1/students/{$this->aarav->id}/results")->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.result', 'Annual')
+        ->assertJsonPath('data.0.title', 'Annual Report Card')
+        ->assertJsonPath('data.0.session', '2026-27')
+        ->assertJsonPath('data.0.percent', 67)
+        ->assertJsonPath('data.0.status', 'PASS')
+        ->assertJsonPath('data.0.subjects.0.code', 'ENG');
+
+    // A child's place in the class never reaches a parent.
+    expect($res->json('data.0'))->not->toHaveKey('rank')->not->toHaveKey('section_rank')
+        ->and($res->json('data.0.report_card_url'))->toEndWith("/api/v1/students/{$this->aarav->id}/results/{$aaravResult}/card");
+
+    $this->get("/api/v1/students/{$this->aarav->id}/results/{$aaravResult}/card")->assertOk()->assertHeader('content-type', 'application/pdf');
+
+    // Bela is a classmate, not their child: refused by id, and her result
+    // under Aarav's address is no result of his.
+    $belaResult = Result::query()->where('student_id', $this->bela->id)->value('id');
+    $this->getJson("/api/v1/students/{$this->bela->id}/results")->assertForbidden()->assertJsonPath('code', 'forbidden');
+    $this->getJson("/api/v1/students/{$this->bela->id}/results/{$belaResult}/card")->assertForbidden();
+    $this->getJson("/api/v1/students/{$this->aarav->id}/results/{$belaResult}/card")->assertNotFound();
+
+    // Staff keep the rank, for a class they teach.
+    $staffUser = User::factory()->create(['role_id' => Role::firstOrCreate(['code' => 'class_teacher'], ['name' => 'Class teacher'])->id]);
+    $staff = Staff::factory()->create(['school_id' => $this->school->id, 'status' => 'ACTIVE', 'user_id' => $staffUser->id]);
+    ClassTeacher::create(['school_id' => $this->school->id, 'academic_session_id' => $this->session->id, 'school_class_id' => $this->eight->id, 'section_id' => $this->a->id, 'staff_id' => $staff->id]);
+    app(\App\Support\Access\TeachingScope::class)->forget();
+    Sanctum::actingAs($staffUser, ['students.view', 'exams.results']);
+
+    $staffView = $this->getJson("/api/v1/students/{$this->bela->id}/results")->assertOk();
+    expect($staffView->json('data.0'))->toHaveKey('rank');
+
+    Sanctum::actingAs($staffUser, ['students.view']);
+    $this->getJson("/api/v1/students/{$this->bela->id}/results")->assertForbidden()->assertJsonPath('code', 'missing_ability');
 });

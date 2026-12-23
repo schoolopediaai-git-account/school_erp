@@ -53,8 +53,23 @@ wrong.
 | | Decision | What it means in practice |
 |---|---|---|
 | **Concessions are a flat rupee amount** | No percentages anywhere | A staff-ward concession is "₹10,000", never "25%". Two concessions on the same head add up, and together stop at the fee — the bill reaches zero and no further. **A fee revision is therefore also a concession revision:** the ₹10,000 does not grow when tuition does |
-| **A mid-year admission is billed from where they join** | Not the whole year | A student joining 3 October is charged Quarter 3 and Quarter 4 plus the admission fee — ₹22,748 — and nothing for the quarters that have already passed |
+| **A mid-year admission is billed from where they join** — *by default; the school may choose otherwise since 6 October 2026, see below* | Not the whole year | A student joining 3 October is charged Quarter 3 and Quarter 4 plus the admission fee — ₹22,748 — and nothing for the quarters that have already passed |
 | **A transfer certificate carries no refund rule** | The school decides each case | Instalments not yet due are cancelled automatically. Everything else — an unpaid balance, or money already paid — is a decision somebody makes, with a reason recorded. The system will never propose a refund figure |
+
+### Settled by the school's owner, 6 October 2026 — where a mid-year bill starts
+
+The first decision above is now the school's own setting, on **Fee setup →
+Instalment plan → Mid-year admissions**. Design:
+`docs/design/fees-mid-year-billing.md`.
+
+| | Decision | What it means in practice |
+|---|---|---|
+| **Two options, one school-wide setting** | *From the instalment they join in* (`JOINING`, the default) or *From the start of the session* (`SESSION_START`). No per-student override | A school that never saves the setting bills exactly as before |
+| **Back-instalments fall due on the admission date** | With `SESSION_START`, every instalment already due when the child joined falls due on the admission date | A student admitted 3 October owes April and July from 3 October; no fine is counted from 20 April or 20 July |
+| **A once-a-year charge is charged once** | The admission fee and annual charges are never doubled by the setting | With `SESSION_START` it sits on its own instalment, due no earlier than the admission date. When the setting changes, a line already raised for it is kept rather than charged again — and a paid admission fee is never billed again |
+| **Changing the setting applies to new bills automatically** | Bills already raised change only when somebody presses **Apply to existing mid-year admissions** | Apply shows a preview first (per student: amount and lines to add, to take off, due dates moved, paid lines kept) and writes nothing until confirmed |
+| **Apply never touches money taken** | A line with a payment on it is kept as it is and listed | A refund is its own flow. Unpaid lines no longer owed are cancelled by reversing their entries — never deleted. A line the government was paying (RTE) loses its tick and its claim is reversed in Accounts with it; a re-dated RTE line keeps its tick |
+| **Who Apply covers** | Students with an active fee assignment in the open session on screen, admitted after that session started | Running Apply twice changes nothing the second time |
 
 ---
 
@@ -188,7 +203,9 @@ in whole rupees, so they never need rounding — fines and instalment shares do.
 ### 8. The quarter a mid-year admission joins in — full, or part?
 
 *Why it matters:* the owner has settled that billing starts where the student
-joins. What is left is whether the quarter they land in is charged whole.
+joins (the default; a school billing the whole session — see 6 October 2026
+above — charges every quarter whole anyway). What is left is whether the
+quarter they land in is charged whole.
 
 > Quarter 3 runs October to December and costs ₹11,374. One student joins on
 > 3 October, another on 19 December.
@@ -323,9 +340,8 @@ before next year begins.
 - [ ] Re-admissions pay the admission fee again (Chirag pays)
 - [ ] Something else: ______________________________________________
 
-*A school can also charge continuing students something new students do not —
-annual charges, a re-admission fee. That is set per fee head ("Who pays it" on
-the fee setup screen), not here.*
+*Who pays a fee head follows its kind: an admission fee is charged to new
+admissions only, every other head to every student. Fee setup does not ask.*
 
 ---
 

@@ -2,6 +2,8 @@
 
 use App\Livewire\ParentList;
 use App\Models\AcademicSession;
+use App\Models\District;
+use App\Models\Enrollment;
 use App\Models\Guardian;
 use App\Models\Role;
 use App\Models\School;
@@ -172,4 +174,64 @@ it('refuses a file that is not an image, and removes a photograph', function () 
     // Unlinked from the parent; the file itself stays on disk.
     expect($this->elder->fresh()->mother->hasPhoto())->toBeFalse();
     Storage::disk('local')->assertExists($path);
+});
+
+it('picks the district from the chosen state\'s list, for every child', function () {
+    $kolkata = builtInDistrictId('WB', 'Kolkata');
+    $kota = builtInDistrictId('RJ', 'Kota');
+
+    $page = Livewire::actingAs($this->admin)
+        ->test(ParentList::class)
+        ->call('edit', $this->elder->family_id)
+        ->assertSet('form.permanent_district_id', $kolkata)
+        ->assertSeeHtml('name="form.permanent_district_id"')
+        // A new state clears the district chosen under the old one.
+        ->set('form.permanent_state_code', 'RJ')
+        ->assertSet('form.permanent_district_id', null)
+        ->assertSee('Kota')
+        ->call('save')
+        ->assertHasErrors('form.permanent_district_id')
+        ->set('form.permanent_district_id', $kota)
+        ->call('save')
+        ->assertHasNoErrors();
+
+    foreach ([$this->elder, $this->younger] as $child) {
+        expect($child->fresh())
+            ->permanent_state_code->toBe('RJ')
+            ->permanent_district_id->toBe($kota)
+            ->permanent_district->toBe('Kota');
+    }
+
+    // Not in the list: added to the state and chosen, there and then.
+    Livewire::actingAs($this->admin)
+        ->test(ParentList::class)
+        ->call('edit', $this->elder->family_id)
+        ->set('newDistrict.permanent', 'Ramganj Mandi')
+        ->call('addDistrict', 'permanent')
+        ->assertHasNoErrors()
+        ->assertDispatched('toast', variant: 'success')
+        ->assertSet('form.permanent_district_id', District::where('name', 'Ramganj Mandi')->value('id'));
+});
+
+it('lists only families with a child enrolled in the session picked in the top bar', function () {
+    // Families carry no session: they follow their children (owner, 2026-12-06).
+    $old = AcademicSession::create([
+        'school_id' => $this->school->id, 'name' => '2025-26',
+        'starts_on' => '2025-04-01', 'ends_on' => '2026-03-31', 'is_current' => false,
+    ]);
+    Enrollment::query()->where('student_id', $this->other->id)->update(['academic_session_id' => $old->id]);
+    // The younger Das child too: the family stays (the elder is enrolled), the child is not named.
+    Enrollment::query()->where('student_id', $this->younger->id)->update(['academic_session_id' => $old->id]);
+
+    Livewire::actingAs($this->admin)->test(ParentList::class)
+        ->assertSee('Subodh Das')->assertSee('Tushar Das')
+        ->assertDontSee('Tamal Das')->assertDontSee('Amit Sen')
+        ->assertViewHas('families', fn ($families) => $families->total() === 1);
+
+    $this->admin->forceFill(['academic_session_id' => $old->id])->save();
+    app(SchoolContext::class)->forget();
+
+    Livewire::actingAs($this->admin)->test(ParentList::class)
+        ->assertSee('Amit Sen')->assertSee('Tamal Das')->assertDontSee('Tushar Das')
+        ->assertViewHas('families', fn ($families) => $families->total() === 2);
 });

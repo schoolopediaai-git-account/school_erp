@@ -3,6 +3,8 @@
 namespace App\Notifications;
 
 use App\Models\Notice;
+use App\Notifications\Concerns\PushesToPhones;
+use App\Support\Push\Audience;
 use Illuminate\Notifications\Notification;
 
 /**
@@ -13,12 +15,21 @@ use Illuminate\Notifications\Notification;
  */
 class NoticePublished extends Notification
 {
-    public function __construct(private readonly Notice $notice) {}
+    use PushesToPhones;
 
-    /** @return list<string> */
-    public function via(object $notifiable): array
+    /**
+     * @param  string|null  $for  parent or staff (Support\Push\Audience); null: by person
+     * @param  array<int, string>  $childNames  parent user id => their child's first name(s) the notice names
+     */
+    public function __construct(
+        private readonly Notice $notice,
+        private readonly ?string $for = null,
+        private readonly array $childNames = [],
+    ) {}
+
+    public function audience(object $notifiable): ?string
     {
-        return ['database'];
+        return $this->for;
     }
 
     /** @return array<string, mixed> */
@@ -39,6 +50,28 @@ class NoticePublished extends Notification
             // the notice is for, and only the admin and principal can write.
             'url' => route('notifications.index', ['show' => 'notices', 'notice' => $this->notice->id], false),
             'notice_id' => $this->notice->id,
+        ];
+    }
+
+    /**
+     * The phone push (FcmChannel): plain words for a lock screen - a first
+     * name at most, never marks, money or anything else about the child.
+     *
+     * @return array{title: string, body: string, route: string, type: string, id: string}
+     */
+    public function toFcm(object $notifiable): array
+    {
+        // The title only: the body may carry anything the school wrote. A
+        // parent sees which child it is about, when it names their child.
+        $title = $this->notice->isEvent() ? __('Coming up') : __('New notice');
+        $child = $this->for === Audience::PARENT ? ($this->childNames[(int) ($notifiable->id ?? 0)] ?? '') : '';
+
+        return [
+            'title' => $child !== '' ? $child.': '.$title : $title,
+            'body' => mb_strimwidth((string) $this->notice->title, 0, 100, '…'),
+            'route' => '/notices',
+            'type' => 'notice.published',
+            'id' => (string) $this->notice->id,
         ];
     }
 }

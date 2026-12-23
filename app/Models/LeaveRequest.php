@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToSchool;
 use App\Models\Concerns\BelongsToSession;
+use App\Support\Files\Attachment;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -27,6 +28,12 @@ class LeaveRequest extends Model
     /** First or second half of a single day. */
     public const HALVES = ['FIRST', 'SECOND'];
 
+    /**
+     * A photo or a PDF with the application - a doctor's note. Each kind has
+     * its own limit (Attachment::storeWithTypeLimits: a photo 2 MB, a PDF 3 MB).
+     */
+    public const ATTACHMENT_MIMES = Attachment::PHOTOS_AND_PDF;
+
     protected $guarded = [];
 
     protected function casts(): array
@@ -35,6 +42,7 @@ class LeaveRequest extends Model
             'from_date' => 'date',
             'to_date' => 'date',
             'days' => 'decimal:1',
+            'attachment_bytes' => 'integer',
             'decided_at' => 'datetime',
         ];
     }
@@ -55,6 +63,19 @@ class LeaveRequest extends Model
     public function decidedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'decided_by');
+    }
+
+    public function hasAttachment(): bool
+    {
+        return $this->attachment_path !== null;
+    }
+
+    /** "PDF · 240 KB", or null with no file. */
+    public function attachmentLabel(): ?string
+    {
+        return $this->hasAttachment()
+            ? Attachment::label($this->attachment_mime, $this->attachment_name, (int) $this->attachment_bytes)
+            : null;
     }
 
     public function isPending(): bool

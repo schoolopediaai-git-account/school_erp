@@ -14,8 +14,10 @@ use App\Models\SessionRollover;
 use App\Models\SessionRolloverStudent;
 use App\Models\SubjectTeacher;
 use App\Models\User;
+use App\Support\Content\Words;
 use App\Support\Context\SchoolContext;
 use App\Support\Lookups\LookupCatalogue;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -31,7 +33,8 @@ use Illuminate\Support\Facades\DB;
  *   - **approve.** A person says the list is right. Until then nothing runs;
  *   - **execute.** Each student gets their enrolment in the new session, in
  *     one transaction, a chunk at a time. It is safe to run again: a row that
- *     is done is left alone.
+ *     is done is left alone. Subjects limited to some sections keep those
+ *     limits in the new session, unless it already has limits of its own.
  *
  * Who goes where is data, not code: the result setup, what a compartment
  * means, and what happens to a student with no result. The next class is the
@@ -39,6 +42,15 @@ use Illuminate\Support\Facades\DB;
  *
  * Closing a session (M07-09) is here too: a closed year's exam data is
  * read-only, and only `session.reopen` opens it again.
+ *
+ * The store (inventory, M19-32 / M07-08) needs nothing from a rollover, on
+ * purpose. Stock, its movements and what staff still have out belong to no
+ * session. "Still to give" rows (stock_handover_dues) carry the session
+ * they were paid in, but are read without a session filter: a set paid
+ * for last year and not yet given **stays with the student** and is still
+ * listed - by the new session's class and section once they are promoted.
+ * The yearly stock count is a reminder on Accounts → Year-end, not a
+ * step here.
  */
 class RolloverService
 {
@@ -50,6 +62,7 @@ class RolloverService
     public const CHUNK = 200;
 
     /** @var array<string, string> what a rule may say */
+    #[Words]
     public const CHOICES = [
         SessionRolloverStudent::PROMOTE => 'Promote',
         SessionRolloverStudent::DETAIN => 'Keep in the same class',
@@ -59,6 +72,7 @@ class RolloverService
     public function __construct(
         private readonly SchoolContext $context,
         private readonly LookupCatalogue $catalogue,
+        private readonly AcademicStructureService $structure,
     ) {}
 
     /** @return Collection<int, SessionRollover> */
@@ -165,6 +179,9 @@ class RolloverService
         }
 
         $rollover->loadMissing(['fromSession', 'toSession']);
+        // The new year needs its sections before students are put in them
+        // (sections-per-session-plan.md section 5); a year set up by hand keeps its own.
+        $this->structure->copyClassSections((int) $rollover->from_session_id, (int) $rollover->to_session_id);
         $classes = SchoolClass::query()->ordered()->get();
         $ladder = $classes->where('is_active', true)->values();
 
@@ -241,7 +258,7 @@ class RolloverService
             SessionRolloverStudent::DETAIN => $enrollment->school_class_id,
             default => null,
         };
-        $row['to_section_id'] = $row['to_class_id'] ? $this->sectionFor($row['to_class_id'], $enrollment->section_id) : null;
+        $row['to_section_id'] = $row['to_class_id'] ? $this->sectionFor($row['to_class_id'], $enrollment->section_id, (int) $rollover->to_session_id) : null;
 
         return $row + ['decision' => $decision, 'reason' => $reason];
     }
@@ -318,10 +335,28 @@ class RolloverService
         return $count;
     }
 
-    /** The classes a student can be put in, with their sections. @return Collection<int, SchoolClass> */
-    public function classChoices(): Collection
+    /**
+     * The classes a student can be put in, with their sections in the year
+     * they move into (null: the session picked in the top bar).
+     *
+     * @return Collection<int, SchoolClass>
+     */
+    public function classChoices(?int $sessionId = null): Collection
     {
-        return SchoolClass::query()->with('sections')->where('is_active', true)->ordered()->get();
+        $classes = SchoolClass::query()->where('is_active', true)->ordered()->get();
+
+        if ($classes->isEmpty()) {
+            return $classes;
+        }
+
+        // Every class's sections in that session in one query - Eloquent's
+        // own eager load, on sectionsIn() so the session is the one asked
+        // for rather than the top bar's.
+        $relation = Relation::noConstraints(fn () => $classes->first()->sectionsIn($sessionId));
+        $relation->addEagerConstraints($classes->all());
+        $relation->match($relation->initRelation($classes->all(), 'sections'), $relation->getEager(), 'sections');
+
+        return $classes;
     }
 
     private function decideRow(SessionRolloverStudent $row, string $decision, ?int $toClassId, ?int $toSectionId): void
@@ -336,13 +371,15 @@ class RolloverService
             throw new DomainRefusal(__('Choose what happens to this student.'));
         }
 
-        $classes = $this->classChoices();
+        $toSession = $row->sessionRollover?->to_session_id;
+        $classes = $this->classChoices($toSession);
 
         $class = match ($decision) {
             SessionRolloverStudent::PROMOTE => $toClassId
                 ? $classes->firstWhere('id', $toClassId)
                 : $this->nextClass($classes->firstWhere('id', $row->from_class_id) ?? SchoolClass::find($row->from_class_id), $classes),
-            SessionRolloverStudent::DETAIN => SchoolClass::with('sections')->find($row->from_class_id),
+            SessionRolloverStudent::DETAIN => $classes->firstWhere('id', $row->from_class_id)
+                ?? tap(SchoolClass::find($row->from_class_id), fn (?SchoolClass $c) => $c?->setRelation('sections', $c->sectionsIn($toSession)->get())),
             default => null,
         };
 
@@ -355,7 +392,7 @@ class RolloverService
         if ($class) {
             $section = $toSectionId && $class->sections->contains('id', $toSectionId)
                 ? $toSectionId
-                : $this->sectionFor($class->id, $row->from_section_id);
+                : $this->sectionFor($class->id, $row->from_section_id, $toSession);
         }
 
         $row->update([
@@ -435,6 +472,12 @@ class RolloverService
             $this->copyTeachers($rollover);
         }
 
+        // Subjects by section carry into the new year unless it has its own
+        // (subject-sections-plan.md section 11). Safe to run again.
+        $this->structure->copySubjectSections((int) $rollover->from_session_id, (int) $rollover->to_session_id);
+        // So do the sections each class runs (sections-per-session-plan.md section 5).
+        $this->structure->copyClassSections((int) $rollover->from_session_id, (int) $rollover->to_session_id);
+
         $rollover->update(['status' => SessionRollover::DONE, 'executed_by' => $user->id, 'executed_at' => now()]);
 
         return $counts;
@@ -447,8 +490,10 @@ class RolloverService
             return;
         }
 
-        if ($session->id === $this->context->sessionId() && AcademicSession::query()->where('is_current', true)->whereKeyNot($session->id)->doesntExist()) {
-            // Closing the only working year would leave nowhere to write.
+        if ($session->is_current) {
+            // The school's default year is where everybody writes; closing it
+            // would leave nowhere to write. Judged on the school's default,
+            // not on the session this person happens to be viewing.
             throw new DomainRefusal(__('Make another session the default before closing this one.'));
         }
 
@@ -557,17 +602,16 @@ class RolloverService
         return $ladder->first(fn (SchoolClass $c) => $c->sequence > $class->sequence);
     }
 
-    /** The same section name in the new class, where it has one. */
-    private function sectionFor(int $classId, ?int $sectionId): ?int
+    /** The same section name in the new class, in the new year, where it has one. */
+    private function sectionFor(int $classId, ?int $sectionId, ?int $sessionId): ?int
     {
         if (! $sectionId) {
             return null;
         }
 
         $name = Section::query()->whereKey($sectionId)->value('name');
-        $class = SchoolClass::with('sections')->find($classId);
 
-        return $class?->sections->firstWhere('name', $name)?->id;
+        return SchoolClass::find($classId)?->sectionsIn($sessionId)->get()->firstWhere('name', $name)?->id;
     }
 
     private function choice(mixed $value, string $default): string

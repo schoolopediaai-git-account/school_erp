@@ -4,7 +4,7 @@
         :subtitle="__('Read-only. The staff by the month, and the whole year month by month. Marking happens on the staff attendance screen.')"
     >
         <x-slot:actions>
-            <x-button variant="ghost" wire:click="export">{{ __('Export CSV') }}</x-button>
+            <x-button variant="ghost" wire:click="export">{{ __('Export to Excel') }}</x-button>
         </x-slot:actions>
     </x-page-header>
 

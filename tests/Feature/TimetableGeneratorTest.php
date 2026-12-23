@@ -2,6 +2,7 @@
 
 use App\Livewire\Timetable\Routine;
 use App\Livewire\Timetable\RoutineGenerator;
+use App\Models\AcademicSession;
 use App\Models\Role;
 use App\Models\SchoolClass;
 use App\Models\Section;
@@ -151,7 +152,7 @@ it('will not run while a subject has nobody to teach it', function () {
     $readiness = $this->generator->readiness();
 
     expect($readiness['ready'])->toBeFalse()
-        ->and(collect($readiness['blockers'])->pluck('message')->implode(' '))->toContain('Nobody teaches Mathematics');
+        ->and(collect($readiness['blockers'])->pluck('message')->implode(' '))->toContain('No teacher for Mathematics');
 });
 
 it('places every period with nobody and no room in two places at once', function () {
@@ -250,7 +251,7 @@ it('leaves a period out and says why when it cannot fit', function () {
 
     expect($timetable->unplaced())->not->toBeEmpty()
         ->and(collect($timetable->unplaced())->pluck('subject')->unique()->all())->toBe(['Science'])
-        ->and(collect($timetable->unplaced())->pluck('reason')->implode(' '))->toContain('no room left in the week')
+        ->and(collect($timetable->unplaced())->pluck('reason')->implode(' '))->toContain('reached the limit for the week')
         ->and($this->generator->clashes($timetable))->toBe(['teacher' => 0, 'room' => 0, 'section' => 0]);
 });
 
@@ -319,4 +320,68 @@ it('throws a draft away without touching what is running', function () {
     expect(Timetable::find($draft->id))->toBeNull()
         ->and($this->routines->current()->id)->toBe($running->id)
         ->and(entriesOf($running->fresh()))->toHaveCount(49);
+});
+
+it('links what is in use, what is waiting and the new one, and nothing when there is none', function () {
+    // Nothing built yet: "No timetable in use yet", no link to a timetable.
+    Livewire::actingAs($this->user)->test(RoutineGenerator::class)
+        ->assertSee('No timetable in use yet')
+        ->assertSee('Make the timetable')
+        ->assertDontSeeHtml('?v=')
+        ->assertDontSeeHtml(e(route('timetable.generate', ['left' => 1])));
+
+    // One routine waiting to start, and a draft that could not fit Science:
+    // Chitra takes four periods a week, and Science needs twelve.
+    $this->setup->setLimits($this->chitra, ['max_per_day' => 2, 'max_per_week' => 4, 'max_in_a_row' => 2]);
+    $waiting = $this->generator->generate('Next month');
+    $this->routines->publish($waiting, today()->addDays(10), $this->user->id);
+    $draft = $this->generator->generate('Another try');
+
+    Livewire::actingAs($this->user)->test(RoutineGenerator::class)
+        ->assertSeeHtml(e(route('timetable.routine', ['v' => $draft->id])))
+        ->assertSeeHtml(e(route('timetable.generate', ['left' => 1])))
+        ->assertSeeHtml(e(route('timetable.routine', ['v' => $waiting->id])))
+        ->assertSee('Next timetable starts on '.today()->addDays(10)->format('d/m/Y'))
+        ->assertSee('New timetable — not in use yet')
+        ->assertSee('could not fit');
+
+    // ":n could not fit" opens on what was left over.
+    Livewire::actingAs($this->user)->withQueryParams(['left' => 1])->test(RoutineGenerator::class)
+        ->assertSet('showUnplaced', true)
+        ->assertSee('reached the limit for the week');
+});
+
+it('links the timetable in use, and a new one that fitted to the routine itself', function () {
+    $running = $this->generator->generate('Running');
+    $this->routines->publish($running, today(), $this->user->id);
+
+    Livewire::actingAs($this->user)->test(RoutineGenerator::class)
+        ->assertSee('In use now: the timetable from '.today()->format('d/m/Y'))
+        ->assertSeeHtml(e(route('timetable.routine', ['v' => $running->id])));
+
+    $draft = $this->generator->generate('Everything fits');
+
+    Livewire::actingAs($this->user)->test(RoutineGenerator::class)
+        ->assertSeeHtml(e(route('timetable.routine', ['v' => $draft->id])))
+        ->assertDontSeeHtml(e(route('timetable.generate', ['left' => 1])));
+});
+
+it('opens only a routine version of the session picked in the top bar', function () {
+    // Session rule (owner, 2026-12-06): a stale ?v= from another session
+    // falls back to this session's routine.
+    $timetable = $this->generator->generate();
+    $this->routines->publish($timetable, today(), $this->user->id);
+
+    $other = AcademicSession::create([
+        'school_id' => app(SchoolContext::class)->schoolId(), 'name' => '2030-31', 'starts_on' => '2030-04-01', 'ends_on' => '2031-03-31',
+    ]);
+    $stale = Timetable::query()->create([
+        'school_id' => app(SchoolContext::class)->schoolId(), 'academic_session_id' => $other->id,
+        'name' => 'Old routine', 'status' => 'DRAFT',
+    ]);
+
+    Livewire::actingAs($this->user)
+        ->withQueryParams(['v' => $stale->id])
+        ->test(Routine::class)
+        ->assertViewHas('timetable', fn ($t) => $t?->id === $timetable->id);
 });

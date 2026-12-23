@@ -96,7 +96,7 @@ beforeEach(function () {
 
     // Periodic Test 1, sat and marked: the Half Yearly carries it.
     $pt = $exams->saveExam(['name' => 'Periodic Test 1', 'kind' => 'PERIODIC_TEST', 'term' => 1, 'starts_on' => '2026-07-20', 'ends_on' => '2026-07-31', 'classes' => [$this->class->id]]);
-    $marks->save($pt, [$this->class->id], [['title' => 'Test paper', 'source' => 'WRITTEN', 'marks' => '40']]);
+    $marks->save($pt, [$this->class->id], [['title' => 'Test paper', 'source' => 'WRITTEN', 'marks' => '40']], null, '14');
     foreach ($this->subjects as $i => $subject) {
         $exams->savePaper($pt, $this->class, $subject, ['exam_on' => Carbon::parse('2026-07-20')->addWeekdays($i)->toDateString()]);
     }

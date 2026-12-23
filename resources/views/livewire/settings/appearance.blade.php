@@ -4,28 +4,35 @@
          put back if the page is left unsaved. --}}
     x-data="{
         saved: @js($saved),
-        apply(brand, sizes) {
+        apply(brand, sizes, weights) {
             const root = document.documentElement;
             root.dataset.brand = brand;
             Object.entries(sizes || {}).forEach(([key, px]) => {
                 const value = parseInt(px, 10);
                 if (value > 0) root.style.setProperty('--fs-' + key, value + 'px');
             });
+            {{-- Bold is there only while it is on: app.css makes a kind of
+                 text bold only when its --fw-* is set. --}}
+            Object.entries(weights || {}).forEach(([key, bold]) => {
+                if (bold) root.style.setProperty('--fw-' + key, '{{ \App\Services\AppearanceService::BOLD }}');
+                else root.style.removeProperty('--fw-' + key);
+            });
         },
         get dirty() {
             return this.$wire.brand !== this.saved.brand
-                || Object.keys(this.saved.sizes).some((key) => String(this.$wire.sizes[key]) !== String(this.saved.sizes[key]));
+                || Object.keys(this.saved.sizes).some((key) => String(this.$wire.sizes[key]) !== String(this.saved.sizes[key]))
+                || Object.keys(this.saved.weights).some((key) => Boolean(this.$wire.weights[key]) !== Boolean(this.saved.weights[key]));
         },
         destroy() {
-            this.apply(this.saved.brand, this.saved.sizes);
+            this.apply(this.saved.brand, this.saved.sizes, this.saved.weights);
         },
     }"
-    x-effect="apply($wire.brand, $wire.sizes)"
+    x-effect="apply($wire.brand, $wire.sizes, $wire.weights)"
     x-on:appearance-saved.window="saved = $event.detail.saved; if ($event.detail.mode) document.documentElement.dataset.mode = $event.detail.mode"
 >
     <x-page-header
         :title="__('Theme & fonts')"
-        :subtitle="__('How the application looks for you — your colours and your text sizes. Everyone sets their own; nobody else’s screen changes.')"
+        :subtitle="__('Your own colours, text sizes and bold. Nobody else’s screen changes.')"
     />
 
     {{-- ------------------------------------------------------------ theme --}}
@@ -95,16 +102,16 @@
         <div class="flex flex-wrap items-end justify-between gap-3">
             <div>
                 <h2 id="fonts-heading" class="t-title">{{ __('Font sizes') }}</h2>
-                <p class="text-body text-ink-soft">{{ __('Each kind of text on its own. Move a slider and every page changes as you go, the menu included.') }}</p>
+                <p class="text-body text-ink-soft">{{ __('Each kind of text on its own. Move a slider or tick Bold and every page changes as you go, the menu included.') }}</p>
             </div>
-            <x-button size="sm" variant="ghost" wire:click="defaults">{{ __('Default sizes') }}</x-button>
+            <x-button size="sm" variant="ghost" wire:click="defaults">{{ __('Default sizes & bold') }}</x-button>
         </div>
 
         <div class="grid grid-cols-1 gap-5 xl:gap-x-(--gutter) xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start">
             <div class="u-hover-shadow flex flex-col border-t-[3px] border-t-ink bg-surface-raised">
                 @foreach ($roles as $key => $role)
                     <div wire:key="size-{{ $key }}"
-                        class="grid grid-cols-1 gap-3 border-b border-line-soft px-4 py-4 last:border-b-0 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_6rem] sm:items-center sm:gap-5">
+                        class="grid grid-cols-1 gap-3 border-b border-line-soft px-4 py-4 last:border-b-0 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto] sm:items-center sm:gap-5">
                         <div class="min-w-0">
                             <p class="text-body font-medium text-ink">{{ $role['label'] }}</p>
                             <p class="flex flex-wrap items-center gap-1.5 pt-1">
@@ -119,15 +126,23 @@
                             <input type="range" min="{{ $role['min'] }}" max="{{ $role['max'] }}" step="1"
                                 wire:model="sizes.{{ $key }}" class="w-full accent-copper"
                                 aria-label="{{ __(':label size', ['label' => $role['label']]) }}" />
-                            <p class="truncate text-ink" style="font-size: var(--fs-{{ $key }}); line-height: 1.3;">{{ $role['sample'] }}</p>
+                            <p class="truncate text-ink" style="font-size: var(--fs-{{ $key }}); font-weight: var(--fw-{{ $key }}, {{ $role['weight'] }}); line-height: 1.3;">{{ $role['sample'] }}</p>
                         </div>
 
-                        <div class="flex items-center gap-2">
-                            <input type="number" min="{{ $role['min'] }}" max="{{ $role['max'] }}" inputmode="numeric"
-                                wire:model="sizes.{{ $key }}"
-                                aria-label="{{ __(':label size in pixels', ['label' => $role['label']]) }}"
-                                @class(['u-input t-num w-16 py-1 text-center', 'border-error' => $errors->has("sizes.$key")]) />
-                            <span class="text-sm text-ink-muted">px</span>
+                        <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
+                            <span class="flex items-center gap-2">
+                                <input type="number" min="{{ $role['min'] }}" max="{{ $role['max'] }}" inputmode="numeric"
+                                    wire:model="sizes.{{ $key }}"
+                                    aria-label="{{ __(':label size in pixels', ['label' => $role['label']]) }}"
+                                    @class(['u-input t-num w-16 py-1 text-center', 'border-error' => $errors->has("sizes.$key")]) />
+                                <span class="text-sm text-ink-muted">px</span>
+                            </span>
+                            {{-- Bold for this kind of text alone; off is its weight as built. --}}
+                            <span class="block w-auto">
+                                <x-form.checkbox name="weights.{{ $key }}" :label="__('Bold')"
+                                    wire:model="weights.{{ $key }}"
+                                    aria-label="{{ __(':label bold', ['label' => $role['label']]) }}" />
+                            </span>
                         </div>
 
                         <p class="text-sm text-ink-muted sm:col-span-3">
@@ -139,6 +154,9 @@
                         @enderror
                     </div>
                 @endforeach
+                @error('weights')
+                    <p class="px-4 pb-4 text-sm text-error" role="alert">{{ $message }}</p>
+                @enderror
             </div>
 
             {{-- The roles together, as a page would put them. --}}
@@ -178,8 +196,8 @@
     @if ($forEveryone)
         <x-card :lift="false" :title="__('For everyone')" tone="raised" accent="amber">
             <div class="flex flex-col gap-5">
-                <p class="max-w-prose text-body text-ink-soft">
-                    {{ __('Make the colour theme and text sizes chosen above, with the light or dark picked here, everyone’s look. It replaces what each person chose for themselves; anyone can still change their own afterwards.') }}
+                <p class="text-body text-ink-soft">
+                    {{ __('Give everyone this look, with the light or dark picked here. It replaces their own choice; they can change it again later.') }}
                 </p>
 
                 <div class="flex flex-col gap-2">
@@ -197,7 +215,7 @@
                         wire:click="applyToEveryone"
                         wire:loading.attr="disabled"
                         wire:target="applyToEveryone"
-                        wire:confirm="{{ trans_choice('This changes the look of :count person to the theme, text sizes and light or dark on this page, replacing what they chose. Apply to everyone?|This changes the look of all :count people to the theme, text sizes and light or dark on this page, replacing what each of them chose. Apply to everyone?', $people, ['count' => $people]) }}"
+                        wire:confirm="{{ trans_choice('This changes the look of :count person to the theme, text sizes, bold and light or dark on this page, replacing what they chose. Apply to everyone?|This changes the look of all :count people to the theme, text sizes, bold and light or dark on this page, replacing what each of them chose. Apply to everyone?', $people, ['count' => $people]) }}"
                     >
                         <span wire:loading.remove wire:target="applyToEveryone">{{ __('Apply to everyone') }}</span>
                         <span wire:loading wire:target="applyToEveryone">{{ __('Applying…') }}</span>

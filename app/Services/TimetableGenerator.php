@@ -8,6 +8,7 @@ use App\Models\ClassTeacher;
 use App\Models\Room;
 use App\Models\SchoolClass;
 use App\Models\Subject;
+use App\Models\TeacherLimit;
 use App\Models\Timetable;
 use App\Models\TimetableEntry;
 use App\Support\Context\SchoolContext;
@@ -52,17 +53,6 @@ class TimetableGenerator
     /** Periods placed per step(), so one request stays short. */
     private const CHUNK = 220;
 
-    /** Why a period could not be placed. */
-    public const REASONS = [
-        'no-teacher' => 'Nobody teaches it in this section',
-        'teacher-busy' => 'Its teacher is teaching somewhere else in every free period',
-        'teacher-full' => 'Its teacher has no room left in the week',
-        'no-room' => 'No free room of the kind it needs',
-        'no-pair' => 'No two free periods in a row for a double',
-        'per-day' => 'Every day it could go on already has its most-a-day of this subject',
-        'no-slot' => 'The section has no free period left',
-    ];
-
     private array $bells = [];
 
     private array $bellOf = [];
@@ -104,7 +94,7 @@ class TimetableGenerator
         if (BellSchedule::query()->count() === 0) {
             return [
                 'ready' => false,
-                'blockers' => [['what' => __('Bell timings'), 'message' => __('No bell timing is set up, so a day has no periods yet.')]],
+                'blockers' => [['what' => __('Bell timings'), 'message' => __('Bell timing is not set, so the day has no periods yet.')]],
                 'warnings' => [], 'sections' => 0, 'periods' => 0,
             ];
         }
@@ -112,39 +102,44 @@ class TimetableGenerator
         $roomCounts = Room::query()->where('is_active', true)->get()->countBy('kind');
         $kindDemand = [];
 
-        foreach (SchoolClass::query()->where('is_active', true)->ordered()->get() as $class) {
-            $plan = $this->setup->classPlan($class);
+        $classes = SchoolClass::query()->where('is_active', true)->ordered()->get();
+        $plans = $this->setup->classPlans($classes);
+
+        foreach ($classes as $class) {
+            $plan = $plans->get($class->id);
 
             if ($plan['planned'] === 0) {
-                $warnings[] = ['what' => $class->name, 'message' => __('No periods planned, so it will have no timetable.')];
+                $warnings[] = ['what' => $class->name, 'message' => __('No periods are set for this class, so it gets no timetable.')];
 
                 continue;
             }
 
             if ($plan['capacity'] === 0) {
-                $blockers[] = ['what' => $class->name, 'message' => __('Its bell timing has no working day.')];
+                $blockers[] = ['what' => $class->name, 'message' => __('Its bell timing has no school days.')];
 
                 continue;
             }
 
             if ($plan['planned'] > $plan['capacity']) {
-                $blockers[] = ['what' => $class->name, 'message' => __('Needs :planned periods a week but its bell holds :capacity.', ['planned' => $plan['planned'], 'capacity' => $plan['capacity']])];
+                $blockers[] = ['what' => $class->name, 'message' => __('Needs :planned periods a week, but the week has only :capacity.', ['planned' => $plan['planned'], 'capacity' => $plan['capacity']])];
             } elseif ($plan['planned'] < $plan['capacity']) {
-                $warnings[] = ['what' => $class->name, 'message' => trans_choice('{1}1 period a week will be left free.|[2,*]:count periods a week will be left free.', $plan['capacity'] - $plan['planned'], ['count' => $plan['capacity'] - $plan['planned']])];
+                $warnings[] = ['what' => $class->name, 'message' => trans_choice('{1}1 period a week stays free.|[2,*]:count periods a week stay free.', $plan['capacity'] - $plan['planned'], ['count' => $plan['capacity'] - $plan['planned']])];
             }
 
             foreach ($plan['sections'] as $sectionRow) {
                 $sections++;
-                $periods += $plan['planned'];
+                $periods += $sectionRow['planned'];
                 $label = $class->code.($sectionRow['section'] ? ' / '.$sectionRow['section']->name : '');
 
+                // Only the section's own subjects: Biology is XI Science's,
+                // not XI Arts'.
                 foreach ($plan['subjects'] as $row) {
-                    if ($row['periods'] === 0) {
+                    if ($row['periods'] === 0 || ! in_array($row['subject']->id, $sectionRow['subject_ids'], true)) {
                         continue;
                     }
 
                     if (($sectionRow['teachers'][$row['subject']->id] ?? null) === null) {
-                        $blockers[] = ['what' => $label, 'message' => __('Nobody teaches :subject.', ['subject' => $row['subject']->name])];
+                        $blockers[] = ['what' => $label, 'message' => __('No teacher for :subject.', ['subject' => $row['subject']->name])];
                     }
 
                     if ($row['room_kind']) {
@@ -153,7 +148,7 @@ class TimetableGenerator
                 }
 
                 if ($sectionRow['section'] && $sectionRow['room_id'] === null) {
-                    $warnings[] = ['what' => $label, 'message' => __('No home room, so its periods will show without a room.')];
+                    $warnings[] = ['what' => $label, 'message' => __('No class room is set, so its periods show without a room.')];
                 }
             }
         }
@@ -166,19 +161,19 @@ class TimetableGenerator
             $kindLabel = app(LookupCatalogue::class)->labelFor('room_kind', $kind) ?? $kind;
 
             if ($have === 0) {
-                $blockers[] = ['what' => $kindLabel, 'message' => __('Subjects need a :kind but the school has none.', ['kind' => mb_strtolower($kindLabel)])];
+                $blockers[] = ['what' => $kindLabel, 'message' => __('Some subjects need a :kind, but the school has none.', ['kind' => mb_strtolower($kindLabel)])];
             } elseif ($demand > $supply) {
-                $blockers[] = ['what' => $kindLabel, 'message' => __(':demand periods a week need a :kind; :have of them hold :supply.', [
+                $blockers[] = ['what' => $kindLabel, 'message' => __(':demand periods a week need a :kind, but :have of them can take only :supply.', [
                     'demand' => $demand, 'kind' => mb_strtolower($kindLabel), 'have' => $have, 'supply' => $supply,
                 ])];
             } elseif ($demand > $supply * 0.85) {
-                $warnings[] = ['what' => $kindLabel, 'message' => __('Nearly full: :demand periods a week for :supply places. Some may not fit.', ['demand' => $demand, 'supply' => $supply])];
+                $warnings[] = ['what' => $kindLabel, 'message' => __('Almost full: :demand periods a week for :supply places. Some may not fit.', ['demand' => $demand, 'supply' => $supply])];
             }
         }
 
         foreach ($this->setup->teacherLoads() as $load) {
             if ($load['over']) {
-                $blockers[] = ['what' => $load['staff']->fullName(), 'message' => __('Has :n periods but a limit of :max a week.', ['n' => $load['periods'], 'max' => $load['limits']['max_per_week']])];
+                $blockers[] = ['what' => $load['staff']->fullName(), 'message' => __('Has :n periods a week, but the limit is :max.', ['n' => $load['periods'], 'max' => $load['limits']['max_per_week']])];
 
                 continue;
             }
@@ -186,7 +181,7 @@ class TimetableGenerator
             $free = max(0, min($weekSlots - count($load['limits']['unavailable'] ?? []), $load['limits']['max_per_week']));
 
             if ($load['periods'] > $free) {
-                $blockers[] = ['what' => $load['staff']->fullName(), 'message' => __('Has :n periods but is free for only :free of the week.', ['n' => $load['periods'], 'free' => $free])];
+                $blockers[] = ['what' => $load['staff']->fullName(), 'message' => __('Has :n periods a week, but is free for only :free.', ['n' => $load['periods'], 'free' => $free])];
             }
         }
 
@@ -205,7 +200,7 @@ class TimetableGenerator
             Timetable::query()->where('academic_session_id', $this->context->sessionId())->draft()->delete();
 
             return Timetable::create([
-                'name' => $name ?: __('Draft of :date', ['date' => now()->format('d M Y, H:i')]),
+                'name' => $name ?: __('Made on :date', ['date' => now()->format('d M Y, H:i')]),
                 'status' => Timetable::DRAFT,
                 'generated_at' => now(),
                 'stats' => ['placed' => 0, 'unplaced' => [], 'cursor' => 0, 'total' => 0, 'seconds' => 0, 'moved' => 0],
@@ -251,8 +246,9 @@ class TimetableGenerator
                 $unplaced[] = [
                     'section' => $unit['label'],
                     'subject' => $unit['subject']->name,
+                    'subject_tag' => $unit['subject']->tag(),
                     'periods' => $unit['size'],
-                    'reason' => __(self::REASONS[$this->whyNot($unit, $occupancy)]),
+                    'reason' => $this->reasonText($this->whyNot($unit, $occupancy)),
                 ];
 
                 continue;
@@ -306,15 +302,19 @@ class TimetableGenerator
     {
         $units = [];
 
-        foreach (SchoolClass::query()->where('is_active', true)->ordered()->get() as $class) {
-            $plan = $this->setup->classPlan($class);
+        $classes = SchoolClass::query()->where('is_active', true)->ordered()->get();
+        $plans = $this->setup->classPlans($classes);
+
+        foreach ($classes as $class) {
+            $plan = $plans->get($class->id);
 
             foreach ($plan['sections'] as $sectionRow) {
                 $key = $class->id.'-'.(int) $sectionRow['key'];
                 $label = $class->code.($sectionRow['section'] ? ' / '.$sectionRow['section']->name : '');
 
                 foreach ($plan['subjects'] as $row) {
-                    if ($row['periods'] === 0) {
+                    // A section's week holds only its own subjects.
+                    if ($row['periods'] === 0 || ! in_array($row['subject']->id, $sectionRow['subject_ids'], true)) {
                         continue;
                     }
 
@@ -353,7 +353,7 @@ class TimetableGenerator
     private function weight(array $unit): int
     {
         $limits = $this->limits[$unit['staff_id']] ?? [];
-        $busyness = (int) (($limits['load'] ?? 0) / max(1, $limits['max_per_week'] ?? 32) * 60);
+        $busyness = (int) (($limits['load'] ?? 0) / max(1, $limits['max_per_week'] ?? TeacherLimit::defaults()['max_per_week']) * 60);
 
         return ($unit['size'] === 2 ? 400 : 0)
             + ($unit['room_kind'] ? 200 : 0)
@@ -383,7 +383,7 @@ class TimetableGenerator
             ];
         }
 
-        foreach (DB::table('school_class_section')->whereNotNull('room_id')->get() as $row) {
+        foreach (DB::table('school_class_section')->whereNotNull('room_id')->where('academic_session_id', $this->context->sessionId())->get() as $row) {
             $this->homeRooms[$row->school_class_id.'-'.$row->section_id] = (int) $row->room_id;
         }
 
@@ -632,7 +632,7 @@ class TimetableGenerator
     private function teacherFits(array $unit, int $weekday, int $period, array $window, array $occupancy, ?int $ignore = null): bool
     {
         $staffId = $unit['staff_id'];
-        $limits = $this->limits[$staffId] ?? ['max_per_day' => 7, 'max_per_week' => 32, 'max_in_a_row' => 4, 'unavailable' => []];
+        $limits = $this->limits[$staffId] ?? TeacherLimit::defaults();
         $busy = $occupancy['teacher'][$staffId][$weekday] ?? [];
 
         if (! $this->free($busy, $window, $ignore)) {
@@ -990,6 +990,20 @@ class TimetableGenerator
         ];
     }
 
+    /** Why a period could not be placed, in the words the review screen shows. */
+    private function reasonText(string $why): string
+    {
+        return match ($why) {
+            'no-teacher' => __('No teacher is set for it in this class'),
+            'teacher-busy' => __('Its teacher is busy in another class at every free time'),
+            'teacher-full' => __('Its teacher has reached the limit for the week'),
+            'no-room' => __('No free room of the right kind'),
+            'no-pair' => __('No two free periods side by side for a double period'),
+            'per-day' => __('Every free day already has the most periods of this subject allowed'),
+            default => __('This class has no free period left'),
+        };
+    }
+
     /** Why a unit found nowhere to go - what the review screen shows. */
     private function whyNot(array $unit, array $occupancy): string
     {
@@ -1050,7 +1064,7 @@ class TimetableGenerator
             $unit['size'] === 2 && ! $pairFree => 'no-pair',
             $perDayBlocked && ! $roomBlocked && ! $teacherBlocked => 'per-day',
             $roomBlocked => 'no-room',
-            $teacherBlocked => ($occupancy['teacherWeek'][$unit['staff_id']] ?? 0) >= ($limits['max_per_week'] ?? 32) ? 'teacher-full' : 'teacher-busy',
+            $teacherBlocked => ($occupancy['teacherWeek'][$unit['staff_id']] ?? 0) >= ($limits['max_per_week'] ?? TeacherLimit::defaults()['max_per_week']) ? 'teacher-full' : 'teacher-busy',
             default => 'no-slot',
         };
     }

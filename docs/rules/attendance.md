@@ -7,9 +7,9 @@ changing it after M00-19 is a one-line change plus its test.
 
 | Rule | As built | Where |
 |---|---|---|
-| Student statuses | P present · A absent · L late · H half day · LV leave | `AttendanceStatus::forStudents()` |
-| Staff statuses | the same, plus OD on duty | `AttendanceStatus::forStaff()` |
-| What a status is worth | P, L, OD = 1 day · H = ½ · A, LV = 0 | `AttendanceStatus::weight()` |
+| Student statuses | P present · A absent · L late · H half day · LV leave · PL preparation leave | `AttendanceStatus::forStudents()` |
+| Staff statuses | P, A, L, H, LV, plus OD on duty (no PL) | `AttendanceStatus::forStaff()` |
+| What a status is worth | P, L, OD, PL = 1 day · H = ½ · A, LV = 0 | `AttendanceStatus::weight()` |
 | Percentage | days attended ÷ days **marked** — an unmarked day is a missing register page, not an absence | `AttendanceService::registerRow()` |
 | Low attendance flag | below 75% (the usual board eligibility line — confirm against the board circular, R-21) | `AttendanceRegister::THRESHOLD` |
 | Weekly off | Sunday, every week, never stored | `AttendanceService::closedReason()` |

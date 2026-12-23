@@ -270,6 +270,23 @@ it('grants and approves from the screen', function () {
     expect($this->ledger->balanceOf($this->student))->toBe(44000.0);
 });
 
+it('lets a concession start only inside the current session', function () {
+    $sibling = rule('SIB', 5200);
+    $session = App\Support\Context\SchoolContext::class;
+    $starts = app($session)->session()->starts_on->toDateString();
+
+    Livewire::test(Concessions::class)
+        ->call('openGrant')
+        ->call('chooseStudent', $this->student->id)
+        ->set('grantConcessionId', $sibling->id)
+        ->set('grantFrom', Illuminate\Support\Carbon::parse($starts)->subDay()->toDateString())
+        ->call('grant')
+        ->assertHasErrors(['grantFrom' => 'after_or_equal'])
+        ->set('grantFrom', $starts)
+        ->call('grant')
+        ->assertHasNoErrors();
+});
+
 it('asks who and which before it will grant anything', function () {
     Livewire::test(Concessions::class)
         ->call('openGrant')
@@ -391,4 +408,48 @@ it('pages the register on the screen', function () {
         ->call('gotoPage', 2)
         ->assertSee('Student5')
         ->assertDontSee('Student30');
+});
+
+// ------------------------------------------------------------ figures as links
+
+it('opens the register on the grants behind each figure', function () {
+    $register = fn (string $status) => e(route('fees.concessions', ['tab' => 'register', 'status' => $status]));
+    rule('SIB', 5200);
+
+    Livewire::test(Concessions::class)
+        ->assertSeeHtml('href="'.$register(FeeConcessionGrant::PENDING).'"')
+        ->assertSeeHtml('href="'.$register(FeeConcessionGrant::ACTIVE).'"')
+        // Half way through a grant, a link would take what was picked with it.
+        ->call('openGrant')
+        ->assertDontSeeHtml('href="'.$register(FeeConcessionGrant::PENDING).'"');
+});
+
+it('walks the three steps in order, starting at step 1 when there is nothing to give', function () {
+    Livewire::test(Concessions::class)
+        ->assertSet('tab', 'rules')
+        ->assertSee('Make concession types')
+        ->assertSee('Next: Give to a student')
+        // Step 2 is not open before a concession exists.
+        ->assertSeeHtml('aria-disabled="true"');
+
+    rule('SIB', 5200);
+
+    Livewire::test(Concessions::class)
+        ->assertSet('tab', 'register')
+        ->call('goToStep', 'give')
+        ->assertSet('tab', 'give')
+        ->assertSee('Give a concession')
+        ->call('goToStep', 'nowhere')
+        ->assertSet('tab', 'give');
+});
+
+it('narrows the register to what the figure counted, from the address', function () {
+    grantsFor(2, rule('SIB', 5200));
+    $this->concessions->grant($this->student, rule('STAFF', 1000, needsApproval: true), '2026-04-01');
+
+    Livewire::withQueryParams(['status' => FeeConcessionGrant::PENDING])
+        ->test(Concessions::class)
+        ->assertSet('status', FeeConcessionGrant::PENDING)
+        ->assertSee($this->student->fullName())
+        ->assertDontSee('Student1 Kumar');
 });

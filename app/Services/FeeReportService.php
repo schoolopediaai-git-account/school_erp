@@ -3,9 +3,11 @@
 namespace App\Services;
 
 use App\Models\FeeDemand;
+use App\Models\FeeReceipt;
 use App\Models\Student;
 use App\Support\Context\SchoolContext;
 use App\Support\Fees\Money;
+use App\Support\Lookups\LookupCatalogue;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -45,13 +47,28 @@ class FeeReportService
     /**
      * One row per student who owes something.
      *
-     * @param  array{class?: ?int, section?: ?int, bucket?: ?string, search?: ?string, min?: ?float}  $filters
+     * @param  array{class?: ?int, section?: ?int, bucket?: ?string, search?: ?string, min?: ?float, company?: ?int}  $filters
      * @return Collection<int, array<string, mixed>>
      */
     public function dues(array $filters = [], Carbon|string|null $on = null, ?int $sessionId = null): Collection
     {
+        return $this->owing($filters, $on, $sessionId, lateOnly: false);
+    }
+
+    /**
+     * The list behind dues() and defaulters(). With $lateOnly a row counts
+     * only the bill lines already past their due date - the balance, the
+     * line count and the "at least" filter all read the late money alone,
+     * and a student with nothing late is left out (owner, 2026-11-26:
+     * the defaulter list shows pending dues, never coming ones).
+     *
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function owing(array $filters, Carbon|string|null $on, ?int $sessionId, bool $lateOnly): Collection
+    {
         $on = Carbon::parse($on ?? now())->startOfDay();
         $sessionId ??= $this->context->sessionId();
+        $lateBefore = app(FeeDefaulterRuleService::class)->lateBefore($on)->toDateString();
 
         // Balance per bill line, once, in the database.
         $balances = DB::table('fee_ledger_entries')
@@ -80,37 +97,51 @@ class FeeReportService
                     ->orWhere('s.last_name', 'like', $like)
                     ->orWhere('s.admission_no', 'like', $like));
             })
-            ->groupBy('d.student_id', 's.first_name', 's.middle_name', 's.last_name', 's.admission_no', 'c.name', 'c.sequence', 'sec.name')
+            // The "School" filter (multi-company plan §4.4).
+            ->when(app(FeeCompanyService::class)->validFilter($filters['company'] ?? null), fn ($q, $company) => app(FeeCompanyService::class)->constrainStudents($q, 'd.student_id', [$company]))
+            ->groupBy('d.student_id', 's.first_name', 's.middle_name', 's.last_name', 's.admission_no', 's.is_rte', 's.concession_type_id', 'c.name', 'c.sequence', 'sec.name')
             ->select([
                 'd.student_id',
                 's.first_name', 's.middle_name', 's.last_name', 's.admission_no',
+                // For the RTE badge beside the name (owner, 2026-10-15).
+                's.is_rte', 's.concession_type_id',
                 'c.name as class_name', 'c.sequence as class_sequence', 'sec.name as section_name',
                 DB::raw('SUM(b.balance) as balance'),
                 // `lines` is reserved in MariaDB; an unquoted alias is a syntax error.
                 DB::raw('COUNT(*) as line_count'),
                 DB::raw('MIN(d.due_date) as oldest_due'),
             ])
+            // Late = defaulted by the school's setting (FeeDefaulterRuleService).
+            ->selectRaw('SUM(CASE WHEN d.due_date < ? THEN b.balance ELSE 0 END) as late_balance', [$lateBefore])
+            ->selectRaw('SUM(CASE WHEN d.due_date < ? THEN 1 ELSE 0 END) as late_count', [$lateBefore])
             ->orderBy('c.sequence')
             ->orderBy('s.first_name')
             ->get();
 
+        // RTE means what Student::isRte() means: ticked, or RTE as the concession.
+        $rteConcession = app(LookupCatalogue::class)->find('concession_type', 'RTE');
+
         return $rows
-            ->map(function ($row) use ($on) {
+            ->map(function ($row) use ($on, $rteConcession, $lateOnly) {
                 $oldest = Carbon::parse($row->oldest_due);
                 $days = max(0, (int) $oldest->diffInDays($on, false));
 
                 return [
                     'student_id' => (int) $row->student_id,
                     'name' => trim(implode(' ', array_filter([$row->first_name, $row->middle_name, $row->last_name]))),
+                    'rte' => (bool) $row->is_rte || ($rteConcession !== null && (int) $row->concession_type_id === $rteConcession),
                     'admission_no' => $row->admission_no,
                     'class' => trim(($row->class_name ?? '—').($row->section_name ? ' ('.$row->section_name.')' : '')),
-                    'lines' => (int) $row->line_count,
+                    // For sorting by class in class order, not A to Z.
+                    'class_sequence' => $row->class_sequence !== null ? (int) $row->class_sequence : null,
+                    'lines' => $lateOnly ? (int) $row->late_count : (int) $row->line_count,
                     'oldest_due' => $oldest,
                     'days_overdue' => $days,
                     'bucket' => $this->bucketFor($days),
-                    'balance' => Money::paise((float) $row->balance),
+                    'balance' => Money::paise((float) ($lateOnly ? $row->late_balance : $row->balance)),
                 ];
             })
+            ->when($lateOnly, fn (Collection $rows) => $rows->filter(fn (array $row) => $row['days_overdue'] > 0 && $row['balance'] > 0.004)->values())
             ->when(
                 ($filters['bucket'] ?? null) !== null && ($filters['bucket'] ?? '') !== '',
                 fn (Collection $rows) => $rows->where('bucket', $filters['bucket'])->values(),
@@ -149,18 +180,46 @@ class FeeReportService
      *
      * @return Collection<int, FeeDemand>
      */
-    public function linesFor(int $studentId, ?int $sessionId = null): Collection
+    public function linesFor(int $studentId, ?int $sessionId = null, bool $lateOnly = false): Collection
     {
         return FeeDemand::query()
             ->where('student_id', $studentId)
             ->where('academic_session_id', $sessionId ?? $this->context->sessionId())
             ->open()
+            ->when($lateOnly, fn ($q) => $q->where('due_date', '<', app(FeeDefaulterRuleService::class)->lateBefore()->toDateString()))
             ->withSum('entries as balance', 'amount')
             ->with('head')
             ->orderBy('due_date')
             ->get()
             ->filter(fn (FeeDemand $demand) => (float) $demand->balance > 0.004)
             ->values();
+    }
+
+    /**
+     * linesFor() for many students at once - the Excel export of the dues
+     * list, which puts every student's outstanding instalments on their row.
+     * A fixed number of queries, however long the list.
+     *
+     * @param  list<int>  $studentIds
+     * @return Collection<int, Collection<int, FeeDemand>> keyed by student id
+     */
+    public function linesForStudents(array $studentIds, ?int $sessionId = null, bool $lateOnly = false): Collection
+    {
+        $sessionId ??= $this->context->sessionId();
+
+        return collect(array_chunk(array_values(array_unique($studentIds)), 500))
+            ->flatMap(fn (array $ids) => FeeDemand::query()
+                ->whereIn('student_id', $ids)
+                ->where('academic_session_id', $sessionId)
+                ->open()
+                ->when($lateOnly, fn ($q) => $q->where('due_date', '<', app(FeeDefaulterRuleService::class)->lateBefore()->toDateString()))
+                ->withSum('entries as balance', 'amount')
+                ->with('head')
+                ->orderBy('due_date')
+                ->orderBy('id')
+                ->get())
+            ->filter(fn (FeeDemand $demand) => (float) $demand->balance > 0.004)
+            ->groupBy(fn (FeeDemand $demand) => (int) $demand->student_id);
     }
 
     /** What the school is owed in total, and by how many students. */
@@ -173,12 +232,34 @@ class FeeReportService
         ];
     }
 
-    /** Students to chase - only those genuinely past the due date. */
+    /**
+     * Students to chase - only those genuinely past the due date, and only
+     * the money that is late: an instalment still to come is not counted.
+     */
     public function defaulters(array $filters = [], Carbon|string|null $on = null, ?int $sessionId = null): Collection
     {
-        return $this->dues($filters, $on, $sessionId)
-            ->where('days_overdue', '>', 0)
-            ->values();
+        return $this->owing($filters, $on, $sessionId, lateOnly: true);
+    }
+
+    /**
+     * The latest receipts issued in the session picked in the top bar
+     * (receipts carry no session scope, so it is filtered here), newest first - the
+     * dashboard's "Latest fee receipts". A cancelled receipt is not money in,
+     * so it is left out. Student, their class this session and the payment
+     * mode come eager-loaded: a fixed number of queries, whatever the limit.
+     *
+     * @return Collection<int, FeeReceipt>
+     */
+    public function latestReceipts(int $limit = 5): Collection
+    {
+        return FeeReceipt::query()
+            ->issued()
+            ->where('academic_session_id', $this->context->sessionId())
+            ->with(['mode', 'student.currentEnrollment.schoolClass', 'student.currentEnrollment.section'])
+            ->orderByDesc('receipt_date')
+            ->orderByDesc('id')
+            ->limit(max(1, $limit))
+            ->get();
     }
 
     private function bucketFor(int $days): string

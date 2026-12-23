@@ -8,6 +8,7 @@ use App\Models\BoardProfileVersion;
 use App\Models\ClassTeacher;
 use App\Models\Enrollment;
 use App\Models\Exam;
+use App\Models\ExamSubject;
 use App\Models\ReportCardTemplate;
 use App\Models\Result;
 use App\Models\ResultRemark;
@@ -20,6 +21,7 @@ use App\Models\User;
 use App\Support\Access\Abilities;
 use App\Support\Context\SchoolContext;
 use App\Support\Exams\BoardRules;
+use App\Support\Exams\ExamSubjectOrder;
 use App\Support\Lookups\LookupCatalogue;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -63,7 +65,8 @@ class ResultService
         private readonly SchoolContext $context,
         private readonly MarkEntryService $entry,
         private readonly GradeScaleService $grades,
-        private readonly AttendanceService $attendance,
+        private readonly ExamAttendanceDaysService $examAttendance,
+        private readonly AcademicStructureService $structure,
     ) {}
 
     /** @return Collection<int, ResultSetup> this session's results */
@@ -426,9 +429,19 @@ class ResultService
                     'code' => $line['code'],
                     'name' => $line['name'],
                     'graded' => (bool) $line['graded'],
+                    // Marks that go into nobody's total (a marks-or-grade subject).
+                    'in_total' => (bool) ($line['in_total'] ?? ! $line['graded']),
                     'part' => $line['part'],
                     'max' => $line['max'] ?? null,
                 ];
+
+                // A subject taking marks or a grade per student mixes both in
+                // one column: it is a marks column as soon as anybody has marks.
+                if (! $line['graded'] && $columns[$line['id']]['graded']) {
+                    $columns[$line['id']]['graded'] = false;
+                    $columns[$line['id']]['in_total'] = (bool) ($line['in_total'] ?? true);
+                    $columns[$line['id']]['max'] = $line['max'] ?? null;
+                }
             }
         }
 
@@ -552,7 +565,7 @@ class ResultService
     public function classResults(ResultSetup $setup, SchoolClass $class): array
     {
         $weights = $this->weights($setup, $class->id);
-        $exams = Exam::query()->whereKey(array_keys($weights))->get()->sortBy(fn (Exam $e) => $e->starts_on->toDateString())->values();
+        $exams = Exam::query()->whereKey(array_keys($weights))->get()->sortBy(fn (Exam $e) => $e->starts_on?->toDateString() ?? '9999-12-31')->values();
 
         $enrollments = Enrollment::query()
             ->with('student')
@@ -576,6 +589,20 @@ class ResultService
             ->filter(fn (Subject $s) => $s->isShownIn('report_card'))
             ->values();
 
+        // The marksheet order set on Exam subjects, from the latest of the
+        // result's exams that has the subject - so a result of Term 1 and
+        // Term 2 prints in Term 2's order.
+        $papers = ExamSubject::query()
+            ->whereIn('exam_id', $exams->pluck('id'))
+            ->where('school_class_id', $class->id)
+            ->get()
+            ->sortBy(fn (ExamSubject $p) => $exams->search(fn (Exam $e) => $e->id === $p->exam_id))
+            ->keyBy('subject_id');
+
+        // The class's Exam subjects list's order first.
+        $places = app(ExamSubjectOrder::class)->places($class->id, (int) $setup->academic_session_id);
+        $subjects = $subjects->sortBy(fn (Subject $s) => ExamSubjectOrder::key($places, $papers->get($s->id), $s))->values();
+
         $chosen = StudentSubject::query()
             ->where('academic_session_id', $setup->academic_session_id)
             ->whereIn('student_id', $ids)
@@ -593,24 +620,30 @@ class ResultService
 
         // The board's rules for this class on the result's day - the last day
         // of its last exam (M01-05, ADR-019). Never the board's name.
-        $profile = app(BoardProfileService::class)->versionFor($class, Carbon::parse($exams->last()->ends_on));
+        $profile = app(BoardProfileService::class)->versionFor($class, Carbon::parse($exams->last()->ends_on ?? today()));
         $rules = BoardRules::normalise($profile?->rules);
 
-        // Attendance from the start of the session to the end of the last exam.
-        $attendance = $this->attendance->studentTotals(
-            Carbon::parse($setup->loadMissing('academicSession')->academicSession?->starts_on ?? $exams->first()->starts_on),
-            Carbon::parse($exams->last()->ends_on),
-            $class->id,
-        )->mapWithKeys(fn ($row) => [$row['student']->id => $row['percent']]);
+        // Attendance as Exam attendance has it for the last exam - the daily
+        // register's figure unless corrected there.
+        $attendance = $this->examAttendance->totals($exams->last(), $class->id)
+            ->map(fn (array $row) => $row['percent']);
 
         $rows = [];
 
         foreach ($enrollments as $enrollment) {
             $sid = (int) $enrollment->student_id;
+            $sectionId = $enrollment->section_id ? (int) $enrollment->section_id : null;
             $lines = [];
 
             foreach ($subjects as $subject) {
                 if ($subject->pivot->is_optional && ! in_array($sid, $chosen->get($subject->id, []), true)) {
+                    continue;
+                }
+
+                // A student's subjects are those of their section: a subject
+                // limited to other sections is not on their result, whatever
+                // was typed before the limit.
+                if (! $this->structure->teaches($class->id, $sectionId, $subject->id, (int) $setup->academic_session_id)) {
                     continue;
                 }
 
@@ -645,10 +678,27 @@ class ResultService
             'part' => $subject->partLabel() ?? (string) $subject->category,
             'part_code' => (string) $subject->category,
             'graded' => $subject->isGraded(),
+            // Marks for some students, a grade picked for others
+            // (marks-or-grade-plan.md 2b).
+            'either' => $subject->takesEitherMarksOrGrade(),
+            // This student was given a grade instead of marks in some exam.
+            'direct' => false,
+            // Its marks go into the total, percentage, rank and best of N.
+            'in_total' => $subject->countsInTotal(),
             'exams' => [],
         ];
 
-        if ($subject->isGraded()) {
+        // A marks-or-grade or marks-to-grade subject where this student was
+        // given a grade directly in any exam of the result: the student's
+        // line is a graded line - the grade of the latest complete exam, no
+        // marks in the total, no pass decided (owner, 2026-12-05).
+        if ($subject->takesEitherMarksOrGrade() && $this->givenAGrade($subject, $exams, $scores, $sid)) {
+            $line['graded'] = true;
+            $line['direct'] = true;
+            $line['in_total'] = false;
+        }
+
+        if ($line['graded']) {
             $grade = null;
 
             foreach ($exams as $exam) {
@@ -659,13 +709,30 @@ class ResultService
                 }
 
                 $row = $s['rows'][$sid] ?? null;
+                $direct = (bool) ($row['direct'] ?? false);
+
+                // A paper with marks but no "out of" carries nothing to show
+                // for a student who was not given a grade in it.
+                if ($line['either'] && ! $direct && $s['max'] <= 0) {
+                    continue;
+                }
+
                 $line['exams'][$exam->id] = [
                     'name' => $exam->name,
                     'grade' => $row['grade'] ?? null,
                     'absent' => (bool) ($row['absent'] ?? false),
-                ];
+                ] + ($line['either'] && ! $direct ? [
+                    // Marks in this exam, shown as entered.
+                    'obtained' => round((float) ($row['total'] ?? 0), 2),
+                    'max' => $s['max'],
+                ] : []) + ($line['either'] ? ['direct' => $direct] : []);
 
-                if ($row && ($row['complete'] ?? false)) {
+                // The grade the line shows: a graded subject's, a grade picked
+                // directly, or the grade a marks-to-grade subject's marks
+                // reach. Marks-or-grade marks are no grade.
+                $gives = $subject->isGraded() || $direct || $subject->convertsToGrade();
+
+                if ($row && ($row['complete'] ?? false) && $gives) {
                     $grade = $row;
                 }
             }
@@ -687,9 +754,17 @@ class ResultService
         $wSum = 0.0;
         $obtained = 0.0;
         $max = 0.0;
+        // The practical share of both, for a subject passed part by part.
+        $practical = 0.0;
+        $practicalMax = 0.0;
         $complete = true;
         $absent = true;
         $last = null;
+        // Pass marks, weighted the way the marks are - over the exams that set one.
+        $passMarks = 0.0;
+        $passOf = 0.0;
+        // Theory and practical passed apart - only where every exam does so.
+        $splitEverywhere = true;
 
         foreach ($exams as $exam) {
             $s = $scores[$exam->id][$subject->id] ?? null;
@@ -714,7 +789,16 @@ class ResultService
             $wSum += $w;
             $obtained += $w * (float) $row['total'];
             $max += $w * $s['max'];
+            $practical += $w * (float) ($row['practical'] ?? 0);
+            $practicalMax += $w * (float) ($s['practical_max'] ?? 0);
             $last = $exam;
+
+            if (($s['pass'] ?? null) !== null) {
+                $passMarks += $w * (float) $s['pass'];
+                $passOf += $w * $s['max'];
+            }
+
+            $splitEverywhere = $splitEverywhere && ($s['split'] ?? false);
         }
 
         if ($line['exams'] === [] || $wSum <= 0) {
@@ -723,13 +807,40 @@ class ResultService
 
         $obtained /= $wSum;
         $max /= $wSum;
+        $practical /= $wSum;
+        $practicalMax /= $wSum;
         $percent = $max > 0 ? $obtained / $max * 100 : null;
 
+        // Marks-or-grade marks turn into a grade only on a scale that says
+        // where each grade starts; else they are shown as marks.
         $band = $percent !== null && $complete
-            ? $this->grades->versionFor($subject, $class, $last, marks: true)?->bandFor($percent)
+            ? $this->grades->marksVersionFor($subject, $class, $last)?->bandFor($percent)
             : null;
 
-        $pass = $subject->pass_percent;
+        // The pass mark as a share of the marks: each exam's pass marks, set
+        // with its marks distribution, weighted as its marks are.
+        $pass = $passOf > 0 ? round($passMarks / $passOf * 100, 2) : null;
+
+        // Theory and practical passed separately, each against its own pass
+        // marks from the Subjects page (a number of the weighted marks), when
+        // the subject asks for it, no exam decides it on the total, and the
+        // exams had a practical at all.
+        $split = $splitEverywhere && $practicalMax > 0;
+        $theoryMax = $max - $practicalMax;
+        $theoryPercent = $split && $theoryMax > 0 ? round(($obtained - $practical) / $theoryMax * 100, 2) : null;
+        $practicalPercent = $split ? round($practical / $practicalMax * 100, 2) : null;
+        $theoryPass = $split ? $subject->theoryPassMarks() : null;
+        $practicalPass = $split ? $subject->practicalPassMark() : null;
+
+        $passed = match (true) {
+            ! $complete => null,
+            // A marks-or-grade subject decides no pass (owner, 2026-12-05).
+            $subject->marksOrGrade() => null,
+            $split => ($theoryPass === null || round($obtained - $practical, 2) >= $theoryPass)
+                && ($practicalPass === null || round($practical, 2) >= $practicalPass),
+            $pass === null => null,
+            default => round($percent ?? 0, 2) >= $pass,
+        };
 
         return $line + [
             'obtained' => round($obtained, 2),
@@ -740,9 +851,30 @@ class ResultService
             'absent' => $absent,
             'complete' => $complete,
             'pass_percent' => $pass,
+            'theory_pass_marks' => $theoryPass,
+            'practical_pass_marks' => $practicalPass,
+            'theory_percent' => $theoryPercent,
+            'practical_percent' => $practicalPercent,
             // Not decided while a mark is missing, or with no pass mark.
-            'passed' => ! $complete || $pass === null ? null : round($percent ?? 0, 2) >= $pass,
+            'passed' => $passed,
         ];
+    }
+
+    /**
+     * Whether a student was given a grade directly, instead of marks, in any
+     * exam of the result - for a subject that takes either.
+     *
+     * @param  Collection<int, Exam>  $exams
+     */
+    private function givenAGrade(Subject $subject, Collection $exams, array $scores, int $sid): bool
+    {
+        foreach ($exams as $exam) {
+            if ((bool) ($scores[$exam->id][$subject->id]['rows'][$sid]['direct'] ?? false)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -754,7 +886,8 @@ class ResultService
         $lines = $this->counted($lines, BoardRules::normalise($rules));
         $marked = array_values(array_filter($lines, fn ($l) => ! $l['graded']));
         // The total and percentage are over the subjects counted; passing is
-        // still every marked subject's own pass mark.
+        // still every marked subject's own pass mark (a marks-or-grade line
+        // has none - its `passed` is always null).
         $inTotal = array_values(array_filter($marked, fn ($l) => $l['counted']));
         $obtained = array_sum(array_column($inTotal, 'obtained'));
         $max = array_sum(array_column($inTotal, 'max'));
@@ -775,7 +908,7 @@ class ResultService
         if ($percent !== null && $inTotal !== [] && $status !== Result::INCOMPLETE) {
             $subject = Subject::find($inTotal[0]['id']);
             $lastExam = Exam::find(array_key_last($inTotal[0]['exams']));
-            $grade = $subject && $lastExam ? $this->grades->versionFor($subject, $class, $lastExam, marks: true)?->bandFor($percent)?->grade : null;
+            $grade = $lastExam ? $this->grades->totalVersionFor($subject, $class, $lastExam)?->bandFor($percent)?->grade : null;
         }
 
         return [
@@ -810,10 +943,13 @@ class ResultService
     private function counted(array $lines, array $rules): array
     {
         $best = $rules['best_of'] ?? null;
-        $marked = array_keys(array_filter($lines, fn ($l) => ! $l['graded']));
+        // Only the lines whose marks go into the total compete: never a
+        // graded line, nor a marks-or-grade subject's marks.
+        $inTotal = fn (array $l) => (bool) ($l['in_total'] ?? ! $l['graded']);
+        $marked = array_keys(array_filter($lines, $inTotal));
 
         if ($best === null || count($marked) <= $best) {
-            return array_map(fn ($l) => $l + ['counted' => ! $l['graded']], $lines);
+            return array_map(fn ($l) => $l + ['counted' => $inTotal($l)], $lines);
         }
 
         $always = array_map('strtoupper', $rules['always_counted'] ?? []);
@@ -826,7 +962,7 @@ class ResultService
         $chosen = array_slice([...$first, ...$rest], 0, max($best, count($first)));
 
         foreach ($lines as $i => $line) {
-            $lines[$i]['counted'] = ! $line['graded'] && in_array($i, $chosen, true);
+            $lines[$i]['counted'] = $inTotal($line) && in_array($i, $chosen, true);
         }
 
         return $lines;

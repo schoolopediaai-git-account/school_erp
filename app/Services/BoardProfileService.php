@@ -11,6 +11,7 @@ use App\Models\ResultSetupExam;
 use App\Models\SchoolClass;
 use App\Models\User;
 use App\Support\Context\SchoolContext;
+use App\Support\Context\SessionDates;
 use App\Support\Exams\BoardRules;
 use App\Support\Lookups\LookupCatalogue;
 use Illuminate\Support\Carbon;
@@ -242,9 +243,12 @@ class BoardProfileService
     public function resultDefaults(): array
     {
         $board = $this->context->school()?->board_id;
+        // In force on today, or on the last day of the session picked in the
+        // top bar once that session is over.
+        $day = SessionDates::defaultDay($this->context->session());
 
         $version = $board
-            ? BoardProfileVersion::query()->where('board_id', $board)->whereDate('effective_from', '<=', today())->latestFirst()->first()
+            ? BoardProfileVersion::query()->where('board_id', $board)->whereDate('effective_from', '<=', $day->toDateString())->latestFirst()->first()
             : null;
 
         $rules = BoardRules::normalise($version?->rules);

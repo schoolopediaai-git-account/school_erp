@@ -1,3 +1,9 @@
+@props([
+    // /licence: an installation without an active licence speaks as the
+    // product, never as a school (insidedigit/erp-licence, page.blade.php).
+    'generic' => false,
+    'title' => null,
+])
 <!DOCTYPE html>
 @php
     // Theme & fonts (AppearanceService): the look last used on this browser
@@ -6,7 +12,7 @@
     $look = auth()->user()
         ? $appearance->remembered(auth()->user())
         : $appearance->signInLook(request()->cookie(\App\Services\AppearanceService::DEVICE_COOKIE));
-    $appearanceSizes = $appearance->sizeVariables($look['sizes']);
+    $appearanceSizes = $appearance->lookVariables($look);
 @endphp
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" data-brand="{{ $look['brand'] }}" data-mode="{{ $look['mode'] }}"@if ($appearanceSizes) style="{{ $appearanceSizes }}"@endif>
 <head>
@@ -17,8 +23,10 @@
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
 
+    {{-- What a picture that cannot load shows instead (resources/js/image-fallback.js). --}}
+    <meta name="image-placeholder" content="{{ asset('images/placeholder-image.svg') }}">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body class="min-h-dvh">
@@ -32,7 +40,11 @@
         >
             {{-- The school first, and big: whose system this is. --}}
             <div class="border-b border-on-dark/10 pb-10">
-                <x-school-mark size="xl" invert details />
+                @if ($generic)
+                    <p class="text-3xl font-medium text-on-dark">{{ config('app.name') }}</p>
+                @else
+                    <x-school-mark size="xl" invert details />
+                @endif
             </div>
 
             <div class="max-w-xl">
@@ -84,7 +96,11 @@
             class="flex flex-col items-center px-[var(--gutter)] pt-10 pb-8 lg:hidden"
             style="background-color: var(--color-surface-dark); background-image: var(--gradient-dark);"
         >
-            <x-school-mark size="xl" invert details stack />
+            @if ($generic)
+                <p class="text-3xl font-medium text-on-dark">{{ config('app.name') }}</p>
+            @else
+                <x-school-mark size="xl" invert details stack />
+            @endif
             <span class="mt-6 block h-[3px] w-16" style="background-image: var(--gradient-brand);" aria-hidden="true"></span>
         </header>
 
@@ -94,5 +110,7 @@
             </div>
         </main>
     </div>
+{{-- Words our scripts say on their own (resources/js/words.js). --}}
+<x-script-words />
 </body>
 </html>

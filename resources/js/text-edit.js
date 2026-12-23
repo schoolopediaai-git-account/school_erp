@@ -12,9 +12,13 @@
  * rule that counts children - and this runs on every screen in the application,
  * so it cannot afford to be clever.
  *
- * A string with :placeholders is not on the page as the code wrote it, so it
- * cannot be found here; those are reworded from Settings → Content, and the
- * panel says so.
+ * Never a date, number or name the ERP fills in, and never data from the
+ * records (owner, 2026-12-15): the server leaves those out of the list, and
+ * words that share an element with such a value get a span of their own, so
+ * the value itself is never inside the box.
+ *
+ * Every save lands in the one JSON file of screen text, so the same words on
+ * every other screen change with it.
  */
 
 /** Attributes worth editing: the label a field shows before anything is typed. */
@@ -28,7 +32,28 @@ export default function textEdit() {
     document.addEventListener('DOMContentLoaded', start);
     document.addEventListener('livewire:navigated', start);
     // Livewire redraws a component after every action; the marks go with it.
-    document.addEventListener('livewire:update', () => queueMicrotask(mark));
+    // The server sends the strings the new HTML says (effect "uiTexts").
+    if (window.Livewire) {
+        hookRoundTrips();
+    } else {
+        document.addEventListener('livewire:init', hookRoundTrips, { once: true });
+    }
+}
+
+function hookRoundTrips() {
+    window.Livewire.hook('commit', ({ succeed }) => {
+        succeed(({ effects }) => {
+            if (!document.body.hasAttribute('data-text-edit')) {
+                return;
+            }
+
+            for (const row of effects?.uiTexts ?? []) {
+                strings.set(row.text, { source: row.source });
+            }
+
+            queueMicrotask(mark);
+        });
+    });
 }
 
 function start() {
@@ -39,7 +64,7 @@ function start() {
     }
 
     try {
-        strings = new Map(JSON.parse(payload.textContent).map((row) => [row.text, row.source]));
+        strings = new Map(JSON.parse(payload.textContent).map((row) => [row.text, { source: row.source }]));
     } catch {
         return;
     }
@@ -75,26 +100,69 @@ function mark() {
         },
     });
 
+    const found = [];
+
     while (walker.nextNode()) {
         const node = walker.currentNode;
-        const source = strings.get(node.nodeValue.trim());
+        const entry = strings.get(node.nodeValue.trim());
 
-        if (source) {
-            node.parentElement.setAttribute('data-ui-text', source);
+        if (entry) {
+            found.push([node, entry]);
         }
+    }
+
+    for (const [node, entry] of found) {
+        let target = node.parentElement;
+
+        if (target.hasAttribute('data-ui-text') && !target.hasAttribute('data-ui-text-wrap')) {
+            continue;
+        }
+
+        // The words share their element with something else - a date, a
+        // count, a name. Only the words are ours to edit, so they get a thin
+        // span of their own while the pencil is on; the rest is never marked.
+        if (sharesElement(node)) {
+            if (target.hasAttribute('data-ui-text-wrap')) {
+                continue;
+            }
+
+            const wrap = document.createElement('span');
+            wrap.setAttribute('data-ui-text-wrap', '');
+            node.replaceWith(wrap);
+            wrap.appendChild(node);
+            target = wrap;
+        }
+
+        target.setAttribute('data-ui-text', entry.source);
     }
 
     for (const attribute of ATTRIBUTES) {
         for (const element of document.querySelectorAll(`[${attribute}]`)) {
-            const source = strings.get(element.getAttribute(attribute).trim());
+            const entry = strings.get(element.getAttribute(attribute).trim());
 
-            // The mode's own chrome is not the application's words.
-            if (source && !element.hasAttribute('data-ui-text') && !element.closest('[data-text-edit-skip]')) {
-                element.setAttribute('data-ui-text', source);
+            // The mode's own chrome is not the application's words. A title or
+            // aria-label only on something with no words of its own (an icon
+            // button): on a card it would draw the box round the card's
+            // figures, which are the ERP's, not ours.
+            const own = attribute === 'placeholder' || element.textContent.trim() === '';
+
+            if (entry && own && !element.hasAttribute('data-ui-text') && !element.closest('[data-text-edit-skip]')) {
+                element.setAttribute('data-ui-text', entry.source);
                 element.setAttribute('data-ui-text-attribute', attribute);
             }
         }
     }
+}
+
+/** Is there anything else to read in this text's element? */
+function sharesElement(node) {
+    return Array.from(node.parentElement.childNodes).some((other) => {
+        if (other === node) {
+            return false;
+        }
+
+        return (other.textContent ?? '').trim() !== '';
+    });
 }
 
 function onClick(event) {
@@ -121,7 +189,7 @@ function open(element) {
 
     const source = element.getAttribute('data-ui-text');
     const attribute = element.getAttribute('data-ui-text-attribute');
-    const showing = attribute ? element.getAttribute(attribute) : element.textContent.trim();
+    const showing = (attribute ? element.getAttribute(attribute) : element.textContent).trim();
 
     build();
 
@@ -240,7 +308,7 @@ async function send(what) {
 
         write(current, saved.text);
         // So the same words can be found again if they are edited twice.
-        strings.set(saved.text, source);
+        strings.set(saved.text, { source });
 
         close();
     } catch (failure) {

@@ -6,35 +6,38 @@
         }
 
         return $mode === 'teacher'
-            ? ['top' => $entry->sectionLabel(), 'mid' => $entry->subject?->label(), 'low' => $entry->room?->name]
-            : ['top' => $entry->subject?->name, 'mid' => $entry->staff?->fullName(), 'low' => $entry->room?->name];
+            ? ['top' => $entry->sectionLabel(), 'mid' => $entry->subject?->label(), 'low' => $entry->room?->name, 'tag' => $entry->subject]
+            : ['top' => $entry->subject?->name, 'mid' => $entry->staff?->fullName(), 'low' => $entry->room?->name, 'tag' => $entry->subject];
     };
 @endphp
 
 <div class="flex flex-col gap-8">
     <x-page-header
         :title="__('Timetable')"
-        :subtitle="__('The routine as it runs: one section\'s week, or one teacher\'s. Built by the generator and published from a date.')"
+        :subtitle="__('The timetable in use: one class\'s week, or one teacher\'s. The system makes it, and it starts on the date you pick.')"
     >
         <x-slot:actions>
-            <x-button variant="ghost" :href="route('timetable.generate')" wire:navigate>{{ __('Generate') }}</x-button>
+            <x-button @click="$dispatch('guide-start')" variant="ghost" dusk="show-me-how">{{ __('Show me how') }}</x-button>
+            <x-button variant="ghost" :href="route('timetable.generate')" wire:navigate data-guide="generate">{{ __('Make timetable') }}</x-button>
         </x-slot:actions>
     </x-page-header>
+
+    <x-guide id="timetable" :steps="$guide" />
 
     @if (! $timetable)
         <div class="flex flex-col items-start gap-3 border-l-[3px] border-l-line-strong bg-surface-sunk px-6 py-8">
             <p class="t-overline text-ink-muted">{{ __('No timetable yet') }}</p>
-            <p class="max-w-prose text-body leading-6 text-ink-soft">{{ __('Set the periods and teachers for each class, then let the generator build one.') }}</p>
+            <p class="text-body leading-6 text-ink-soft">{{ __('Set the periods and teachers for each class, then let the generator build one.') }}</p>
             <div class="flex flex-wrap gap-2 pt-1">
-                <x-button :href="route('timetable.generate')" wire:navigate>{{ __('Generate the timetable') }}</x-button>
-                <x-button variant="ghost" :href="route('timetable.setup')" wire:navigate>{{ __('Timetable setup') }}</x-button>
+                <x-button :href="route('timetable.generate')" wire:navigate>{{ __('Make the timetable') }}</x-button>
+                <x-button variant="ghost" :href="route('timetable.setup')" wire:navigate data-guide="setup-link">{{ __('Timetable setup') }}</x-button>
             </div>
         </div>
     @else
         {{-- What to show. --}}
         <section class="u-hover-shadow flex flex-col gap-4 border border-line border-t-[3px] border-t-copper bg-surface-raised p-3 sm:p-5" aria-label="{{ __('What to show') }}">
             <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:gap-6">
-                <div class="grid grid-cols-2 border border-line-strong sm:w-64" role="group" aria-label="{{ __('Read by') }}">
+                <div class="grid grid-cols-2 border border-line-strong sm:w-64" role="group" aria-label="{{ __('Read by') }}" data-guide="read-by">
                     @foreach (['class' => __('Class'), 'teacher' => __('Teacher')] as $key => $label)
                         <button type="button" wire:click="setMode('{{ $key }}')" aria-pressed="{{ $mode === $key ? 'true' : 'false' }}"
                             @class([
@@ -45,7 +48,7 @@
                     @endforeach
                 </div>
 
-                <div @class(['w-full', 'lg:w-72' => $mode === 'teacher', 'lg:w-[26rem]' => $mode !== 'teacher']) wire:key="pick-{{ $mode }}-{{ $for }}">
+                <div @class(['w-full', 'lg:w-72' => $mode === 'teacher', 'lg:w-[26rem]' => $mode !== 'teacher']) wire:key="pick-{{ $mode }}-{{ $for }}" data-guide="pick">
                     @if ($mode === 'teacher')
                         <x-form.select name="for" :label="__('Teacher')" :options="$teachers" keyed wire:model.live="for" />
                     @else
@@ -62,7 +65,7 @@
                     </p>
                     <p class="text-body font-medium text-ink">{{ $timetable->name }}</p>
                     @if ($versions->count() > 1)
-                        <div class="w-48 lg:ml-auto">
+                        <div class="w-48 lg:ml-auto" data-guide="version">
                             <x-form.select
                                 name="timetableId"
                                 :label="__('Version')"
@@ -88,7 +91,7 @@
 
         {{-- A white card with a coloured top rule, like every section of the
              page. Amber: the chooser above is copper. --}}
-        <x-card :title="$title" tone="raised" accent="amber">
+        <x-card :title="$title" tone="raised" accent="amber" data-guide="week">
             <x-slot:action>
                 <p class="t-num text-sm text-ink-muted">{{ trans_choice('{0}No periods|{1}1 period a week|[2,*]:count periods a week', $placed, ['count' => $placed]) }}</p>
             </x-slot:action>
@@ -132,7 +135,9 @@
                                     <span class="text-sm text-ink-muted">{{ $row->label ?: __('Break') }}</span>
                                 @elseif ($content)
                                     <span class="truncate text-body font-medium text-ink">{{ $content['top'] }}</span>
+                                                @if ($mode !== 'teacher')<x-subject-tag :subject="$content['tag']" class="truncate" />@endif
                                     <span class="truncate text-sm text-ink-soft">{{ $content['mid'] }}@if ($content['low']) · {{ $content['low'] }}@endif</span>
+                                                @if ($mode === 'teacher')<x-subject-tag :subject="$content['tag']" class="truncate" />@endif
                                 @else
                                     <span class="text-sm text-ink-muted">{{ __('Free') }}</span>
                                 @endif
@@ -188,7 +193,9 @@
                                                 'border-l-amber bg-amber-fill' => $entry->is_double,
                                             ])>
                                                 <span class="truncate text-sm font-medium text-ink">{{ $content['top'] }}</span>
+                                                @if ($mode !== 'teacher')<x-subject-tag :subject="$content['tag']" class="truncate" />@endif
                                                 <span class="truncate text-sm text-ink-soft">{{ $content['mid'] }}</span>
+                                                @if ($mode === 'teacher')<x-subject-tag :subject="$content['tag']" class="truncate" />@endif
                                                 @if ($content['low'])
                                                     <span class="truncate text-sm text-ink-muted">{{ $content['low'] }}</span>
                                                 @endif

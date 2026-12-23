@@ -3,6 +3,7 @@
 namespace App\Livewire\Exams;
 
 use App\Exceptions\DomainRefusal;
+use App\Livewire\Attributes\Can;
 use App\Livewire\Concerns\InteractsWithToasts;
 use App\Models\Exam;
 use App\Models\ExamSeatPlan;
@@ -76,6 +77,7 @@ class SeatPlan extends Component
         $this->picked = null;
     }
 
+    #[Can('exams.seating:edit')]
     public function saveRooms(SeatPlanService $seating): bool
     {
         $plan = $this->plan($seating);
@@ -95,6 +97,7 @@ class SeatPlan extends Component
         });
     }
 
+    #[Can('exams.seating:edit')]
     public function generate(SeatPlanService $seating): void
     {
         if (! $this->saveRooms($seating)) {
@@ -110,6 +113,7 @@ class SeatPlan extends Component
     }
 
     /** A seat clicked: the first is remembered, the second swaps with it. */
+    #[Can('exams.seating:edit')]
     public function pick(int $roomId, int $row, int $col, SeatPlanService $seating): void
     {
         if ($this->picked === null) {

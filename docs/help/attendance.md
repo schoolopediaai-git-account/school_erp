@@ -84,17 +84,34 @@ For any other closure — a festival, heavy rain, an election — either:
 - go to **System → Holidays** to add a day or a whole break (Sundays inside
   a break are skipped).
 
-A holiday applies to **every class and the staff**. Declared holidays show in
-red in the calendar, with the reason. **Not a holiday** on the banner, or
-**Remove** on the Holidays screen, makes the day a working day again.
+Declared holidays show in red in the calendar, with the reason. **Not a
+holiday** on the banner, or **Remove** on the Holidays screen, makes the day a
+working day again.
 
 A day somebody was already marked on cannot be made a holiday.
+
+### Who a holiday is for
+
+On **System → Holidays** each holiday has a **Holiday for** choice:
+
+| Choice | Example | Students | Staff |
+|---|---|---|---|
+| **Students and staff** (the default) | Diwali, 15 August | No attendance | No attendance, never a salary cut, not counted inside a leave |
+| **Students only** | PTM day, result day | No attendance | A normal working day — mark the staff as usual |
+| **Staff only** | A staff-only day off | A normal school day | No attendance, never a salary cut, not counted inside a leave |
+
+Holidays added before this choice existed count for both. A holiday declared
+from the Students or Staff marking screen is for both. Only the holidays that
+apply to a register show on it: a students-only PTM day stays open on the
+Staff screen. A holiday for one group is refused only when that group was
+already marked on the day; declaring the same day for the other group makes it
+a holiday for both.
 
 ## Reports
 
 Reports are read-only, separate from marking, and **separate for students and
 staff**, so a role can be given one without the other. Every report has
-**Export CSV**.
+**Export to Excel**.
 
 **Reports → Attendance · students**
 

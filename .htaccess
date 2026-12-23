@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-#  Run the app from  insidedigit.com/school-erp  with the project where it is.
+#  Run the app from  schoolopedia.ai.in/school-erp  with the project where it is.
 #
 #  WHERE THIS GOES
 #    public_html/school-erp/.htaccess
@@ -64,7 +64,7 @@ Options -Indexes -MultiViews
     #     .git/config is a file called "config" and sails straight past a
     #     pattern written for ".git*". The folder has to be denied as a folder.
     # -----------------------------------------------------------------------
-    RewriteRule ^(\.git|\.claude|app|bootstrap|config|database|design|docs|node_modules|resources|routes|storage|tests|vendor)(/|$) - [F,L]
+    RewriteRule ^(\.git|\.claude|app|bootstrap|config|database|design|docs|node_modules|packages|resources|routes|storage|tests|vendor)(/|$) - [F,L]
 
     # -----------------------------------------------------------------------
     #  3. Authorization header, for the /api/v1 requests the mobile app will
@@ -85,15 +85,18 @@ Options -Indexes -MultiViews
     #
     #     Listed rather than matched loosely, because a loose rule here is how
     #     public/ becomes a second doorway into the project. This is every file
-    #     this app actually publishes: the Vite build, and the two the browser
-    #     asks for by fixed name.
+    #     this app actually publishes: the Vite build, the pictures the screens
+    #     use (public/images - the default user picture, the sample
+    #     letterhead), and the two the browser asks for by fixed name.
+    #     face/ is the face kiosk's model and QR reader (public/face, loaded by
+    #     the phone's browser).
     #
     #     Student photographs and staff documents are deliberately absent. They
     #     live on the private disk and are streamed by the application after it
     #     has checked the session and the school scope (PROJECT_PLAN.md 8.7) -
     #     there is no URL for them to be served from.
     # -----------------------------------------------------------------------
-    RewriteRule ^(build/.*|favicon\.ico|robots\.txt)$ public/$1 [L,QSA]
+    RewriteRule ^(build/.*|images/.*|face/.*|favicon\.ico|robots\.txt)$ public/$1 [L,QSA]
 
     # -----------------------------------------------------------------------
     #  6. Everything else to the front controller in THIS folder.
@@ -110,6 +113,10 @@ Options -Indexes -MultiViews
 #     a changed file is a different URL and can never be served stale.
 # ---------------------------------------------------------------------------
 
+# Never add text/event-stream to this list: the import pages stream their
+# step-by-step progress as text/event-stream (docs/DEPLOY.md section 7), and a
+# compressed stream reaches the browser only at the end. Those responses also
+# carry "Content-Encoding: none", which makes mod_deflate pass them through.
 <IfModule mod_deflate.c>
     AddOutputFilterByType DEFLATE text/html text/css text/plain text/xml application/javascript application/json image/svg+xml
 </IfModule>
@@ -126,11 +133,11 @@ Options -Indexes -MultiViews
 #  AFTER UPLOADING, CHECK THESE FIVE. Takes a minute; skipping it is how a
 #  database password ends up on the internet.
 #
-#    insidedigit.com/school-erp/login             -> the sign-in page, styled
-#    insidedigit.com/school-erp/.env              -> Forbidden, never text
-#    insidedigit.com/school-erp/storage/logs/     -> Forbidden
-#    insidedigit.com/school-erp/vendor/           -> Forbidden
-#    insidedigit.com/school-erp/PROJECT_PLAN.md   -> Forbidden
+#    schoolopedia.ai.in/school-erp/login             -> the sign-in page, styled
+#    schoolopedia.ai.in/school-erp/.env              -> Forbidden, never text
+#    schoolopedia.ai.in/school-erp/storage/logs/     -> Forbidden
+#    schoolopedia.ai.in/school-erp/vendor/           -> Forbidden
+#    schoolopedia.ai.in/school-erp/PROJECT_PLAN.md   -> Forbidden
 #
 #  "Styled" is the one to look at properly. An unstyled sign-in page means the
 #  build was not uploaded - public/build/ is not in git and has to be built

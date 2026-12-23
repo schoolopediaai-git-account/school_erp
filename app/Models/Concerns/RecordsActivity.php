@@ -51,8 +51,20 @@ trait RecordsActivity
         });
 
         static::deleted(function (Model $model) {
-            app(ActivityLogger::class)->deleted($model, $model->activitySummaryFor('deleted'));
+            // A model may say what it was as it goes (Guardian: a hard
+            // delete leaves nothing else to read it from).
+            $fields = method_exists($model, 'activityDeletedFields') ? $model->activityDeletedFields() : [];
+
+            app(ActivityLogger::class)->deleted($model, $model->activitySummaryFor('deleted'), $fields);
         });
+
+        // A soft-deleted record brought back. Its save moves only deleted_at,
+        // which the diff ignores, so without this a restore left no trace.
+        if (method_exists(static::class, 'restored')) {
+            static::restored(function (Model $model) {
+                app(ActivityLogger::class)->restored($model, $model->activitySummaryFor('restored'));
+            });
+        }
     }
 
     /** A model may write its own sentence; most do not need to. */

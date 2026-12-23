@@ -3,6 +3,7 @@
 namespace App\Livewire\Exams;
 
 use App\Exceptions\DomainRefusal;
+use App\Livewire\Attributes\Can;
 use App\Livewire\Concerns\CompactsHtml;
 use App\Livewire\Concerns\InteractsWithToasts;
 use App\Models\Exam;
@@ -10,6 +11,7 @@ use App\Models\SchoolClass;
 use App\Models\Section;
 use App\Models\Subject;
 use App\Services\MarkEntryService;
+use App\Support\Academics\ClassSectionOptions;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Renderless;
@@ -159,6 +161,7 @@ class MarksEntry extends Component implements CompactsHtml
      * @return array{ok: bool, saved: array<int, array<string, mixed>>, errors: array<int, array<int|string, string>>}
      */
     #[Renderless]
+    #[Can('exam.marks.enter:edit')]
     public function saveRows(array $rows, MarkEntryService $entry): array
     {
         [$exam, $class, $section, $subject] = $this->target();
@@ -188,14 +191,21 @@ class MarksEntry extends Component implements CompactsHtml
             'saved' => collect($result['saved'])->map(fn (array $row) => [
                 'total' => MarkEntryService::number($row['total']),
                 'carried' => (object) $row['carried'],
+                // The test boxes of a part typed here, as saved ("AB" for "a").
+                'tests' => (object) ($row['tests'] ?? []),
                 'complete' => $row['complete'],
                 'grade' => $row['grade'] ?? null,
                 'remark' => $row['remark'] ?? null,
+                // Marks or grade: true when the row was given a grade, not marks.
+                'direct' => (bool) ($row['direct'] ?? false),
+                // A Grade subject's one box, as stored ("62%" comes back as its grade).
+                'value' => $row['value'] ?? null,
             ])->all(),
             'errors' => $result['errors'],
         ];
     }
 
+    #[Can('exam.marks.enter:edit')]
     public function submit(MarkEntryService $entry): void
     {
         [$exam, $class, $section, $subject] = $this->target();
@@ -279,10 +289,15 @@ class MarksEntry extends Component implements CompactsHtml
 
         $inClass = $sheets->when($this->classFilter !== '', fn ($c) => $c->filter(fn (array $s) => $s['class']->id === (int) $this->classFilter));
 
-        // Sections of the chosen class, or of every class: by name, in order,
-        // with "Whole class" last for a class that is not split.
-        $sectionOptions = $inClass->pluck('section')->filter()->pluck('name')->unique()->sort(SORT_NATURAL)
-            ->mapWithKeys(fn (string $name) => [$name => __('Section :s', ['s' => $name])])
+        // Sections of the chosen class only - none until a class is picked
+        // (a list of one class has it picked already) - and only those it
+        // still runs: by name, in order, with "Whole class" last for a class
+        // that is not split.
+        $listClasses = $sheets->pluck('class')->unique('id');
+        $picked = $this->classFilter !== '' ? (int) $this->classFilter : ($listClasses->count() === 1 ? $listClasses->first()->id : null);
+        $sectionOptions = $picked === null ? [] : collect(app(ClassSectionOptions::class)->sections($picked))
+            ->only($inClass->pluck('section')->filter()->pluck('id')->all())
+            ->mapWithKeys(fn (string $name) => [$name => $name])
             ->when($inClass->contains(fn (array $s) => $s['section'] === null), fn ($c) => $c->put(self::WHOLE_CLASS, __('Whole class')))
             ->all();
 

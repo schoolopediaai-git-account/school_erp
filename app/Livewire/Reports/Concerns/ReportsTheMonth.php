@@ -4,6 +4,7 @@ namespace App\Livewire\Reports\Concerns;
 
 use App\Support\Attendance\AttendanceStatus;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Url;
 use Throwable;
 
@@ -30,6 +31,26 @@ trait ReportsTheMonth
 
     #[Url(as: 'sort')]
     public string $sort = 'roll';
+
+    /**
+     * The two filters over the people (month) and the rows (year): only those
+     * below the line, only those with an absence. Alpine applies them in the
+     * page; they sit in the URL so a stat card can open the list already
+     * filtered to what its figure counts. Off, they leave the address.
+     */
+    #[Url(as: 'low', except: false)]
+    public bool $lowOnly = false;
+
+    #[Url(as: 'absent', except: false)]
+    public bool $absentOnly = false;
+
+    /**
+     * What a link back into this screen must carry to keep what the reader
+     * is looking at: the section, for students; nothing more for staff.
+     *
+     * @return array<string, string>
+     */
+    abstract protected function linkContext(): array;
 
     protected function settleMonth(): void
     {
@@ -75,8 +96,36 @@ trait ReportsTheMonth
             'average' => $marked > 0 ? round($rows->sum('attended') / $marked * 100, 1) : null,
             'absences' => $rows->sum(fn ($r) => $r['counts'][AttendanceStatus::ABSENT] ?? 0),
             'lowCount' => $rows->filter(fn ($r) => AttendanceStatus::isLow($r['percent']))->count(),
+            'absentCount' => $rows->filter(fn ($r) => ($r['counts'][AttendanceStatus::ABSENT] ?? 0) > 0)->count(),
             'workingDays' => collect($register['days'])->filter(fn ($d) => ! $d['closed'] && ! $d['future'])->count(),
+            'cardLinks' => [
+                // The average and the working days are both made of days: the
+                // calendar shows each day's share present, holidays greyed.
+                'average' => $this->reportLink(['report' => 'month', 'month' => $this->month, 'view' => 'calendar']),
+                'working' => $this->reportLink(['report' => 'month', 'month' => $this->month, 'view' => 'calendar']),
+                'absences' => $this->reportLink(['report' => 'month', 'month' => $this->month, 'view' => 'people', 'absent' => 1]),
+                'low' => $this->reportLink(['report' => 'month', 'month' => $this->month, 'view' => 'people', 'low' => 1]),
+            ],
         ];
+    }
+
+    /**
+     * This screen's address with the reader's section and order kept, for a
+     * stat card to open. Null for a reader the route would refuse - the route
+     * and its ability share one name (routes/web.php) - so the card stays a
+     * plain figure.
+     *
+     * @param  array<string, string|int>  $query
+     */
+    protected function reportLink(array $query): ?string
+    {
+        if (Gate::denies(static::ROUTE)) {
+            return null;
+        }
+
+        $keep = $this->linkContext() + ($this->sort !== 'roll' ? ['sort' => $this->sort] : []);
+
+        return route(static::ROUTE, $query + $keep);
     }
 
     /**

@@ -291,7 +291,7 @@ it('will not take back an application that is already closed', function () {
 // ------------------------------------------------------------------ screen
 
 it('shows the queue and decides from it', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['role_id' => Role::where('code', 'admin')->value('id')]);
 
     $request = ask(['from_date' => '2026-09-14', 'to_date' => '2026-09-15']);
 
@@ -305,7 +305,7 @@ it('shows the queue and decides from it', function () {
 });
 
 it('applies from the screen and says why it cannot', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['role_id' => Role::where('code', 'admin')->value('id')]);
 
     Livewire::actingAs($user)->test(LeaveScreen::class)
         ->set('form.staff_id', $this->asha->id)
@@ -432,4 +432,66 @@ it('never reads somebody else\'s notification', function () {
     Livewire::actingAs($clerk)->test(NotificationBell::class)->call('markRead', $id);
 
     expect($principal->unreadNotifications()->count())->toBe(1);
+});
+
+// ------------------------------------------------------ figures as links
+
+it('opens the applications behind each figure, and the kinds from the last', function () {
+    $user = User::factory()->create(['role_id' => Role::where('code', 'admin')->value('id')]);
+
+    Livewire::actingAs($user)->test(LeaveScreen::class)
+        ->assertSeeHtml('href="'.e(route('staff.leave', ['tab' => 'requests', 'show' => 'PENDING'])).'" wire:navigate')
+        ->assertSeeHtml('href="'.e(route('staff.leave', ['tab' => 'requests', 'show' => 'AWAY_TODAY'])).'" wire:navigate')
+        ->assertSeeHtml('href="'.e(route('staff.leave', ['tab' => 'requests', 'show' => 'THIS_MONTH'])).'" wire:navigate')
+        ->assertSeeHtml('href="'.e(route('staff.leave', ['tab' => 'types'])).'" wire:navigate');
+});
+
+it('narrows the applications to exactly what each figure counts', function () {
+    // Away today: approved, and today is inside it.
+    $this->leave->approve(ask(['from_date' => '2026-09-09', 'to_date' => '2026-09-09', 'reason' => 'Out today.']));
+    // Approved for later this month: not away today.
+    $this->leave->approve(ask(['staff_id' => $this->bikram->id, 'from_date' => '2026-09-14', 'to_date' => '2026-09-15', 'reason' => 'Later this month.']));
+    // Approved, but starting next month.
+    $this->leave->approve(ask(['staff_id' => $this->bikram->id, 'leave_type_id' => $this->earned->id, 'from_date' => '2026-10-05', 'to_date' => '2026-10-06', 'reason' => 'Next month.']));
+    // Still waiting.
+    ask(['from_date' => '2026-09-21', 'to_date' => '2026-09-21', 'reason' => 'Still waiting.']);
+
+    $summary = $this->leave->summary();
+    $reasons = fn (string $show) => $this->leave->requests($show)->pluck('reason')->sort()->values()->all();
+
+    expect($summary['away_today'])->toBe(1)
+        ->and($reasons('AWAY_TODAY'))->toBe(['Out today.'])
+        ->and($summary['this_month'])->toBe(3.0)
+        ->and($reasons('THIS_MONTH'))->toBe(['Later this month.', 'Out today.'])
+        ->and($this->leave->requests('THIS_MONTH')->sum('days'))->toEqual(3)
+        ->and($summary['waiting'])->toBe(1)
+        ->and($reasons('PENDING'))->toBe(['Still waiting.']);
+
+    $user = User::factory()->create(['role_id' => Role::where('code', 'admin')->value('id')]);
+
+    // The screen reads the same slice from its address, and says which it is.
+    Livewire::actingAs($user)->withQueryParams(['show' => 'AWAY_TODAY'])->test(LeaveScreen::class)
+        ->assertSet('show', 'AWAY_TODAY')
+        ->assertSee('Out today.')
+        ->assertDontSee('Later this month.')
+        ->assertDontSee('Still waiting.');
+});
+
+it('fills the application dates with a day inside the session picked in the top bar', function () {
+    $user = User::factory()->create(['role_id' => Role::where('code', 'admin')->value('id')]);
+
+    Livewire::actingAs($user)->test(LeaveScreen::class)
+        ->assertSet('form.from_date', '2026-09-09')
+        ->assertSet('form.to_date', '2026-09-09');
+
+    $old = AcademicSession::create([
+        'school_id' => $this->school->id, 'name' => '2025-26',
+        'starts_on' => '2025-04-01', 'ends_on' => '2026-03-31', 'is_current' => false,
+    ]);
+    $user->forceFill(['academic_session_id' => $old->id])->save();
+    app(SchoolContext::class)->forget();
+
+    Livewire::actingAs($user)->test(LeaveScreen::class)
+        ->assertSet('form.from_date', '2026-03-31')
+        ->assertSet('form.to_date', '2026-03-31');
 });

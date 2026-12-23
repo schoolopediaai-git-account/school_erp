@@ -14,6 +14,16 @@ it('shows the sign-in screen to a guest', function () {
         ->assertSee('Sign in');
 });
 
+it('puts an eye beside the password box to show what was typed', function () {
+    $this->get('/login')
+        ->assertOk()
+        ->assertSeeHtml('data-password-toggle')
+        ->assertSeeHtml('aria-controls="password"')
+        ->assertSeeHtml('aria-label="Show password"')
+        // The email box is not a password box: no eye.
+        ->assertDontSeeHtml('aria-controls="email"');
+});
+
 it('signs a user in with correct credentials', function () {
     $user = User::factory()->create([
         'email' => 'admin@school.test',

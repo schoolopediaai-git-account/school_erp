@@ -1,6 +1,6 @@
 ---
 module: M11
-title: Grade scales — the grades a subject can get, versioned by date
+title: Grade scales — lists of grades, with or without percentages
 roles: [super_admin, admin, principal]
 abilities: [exams.grades]
 screens:
@@ -10,11 +10,10 @@ keywords:
   - grading
   - A1 A2 B1
   - grade point
-  - co-scholastic grades
   - marks to grade
-  - needs improvement
+  - percent from
+  - total grade
   - new version
-  - circular
 audience: office, principal
 ---
 
@@ -22,67 +21,68 @@ audience: office, principal
 
 ## What this screen is for
 
-**Examination → Grade scales** holds the grades a subject can get. A school
-usually has a few scales:
+**Exams → Grade scales** keeps the lists of grades the school uses, for
+example:
 
-- a **scholastic** scale, where marks are turned into a grade — A1 from 91%,
-  A2 from 81%, and so on;
-- a **co-scholastic** scale, where the teacher gives the grade directly — A, B, C;
-- perhaps a descriptive one for the youngest classes.
+- **A1 – E (8 grades)**: A1 from 91%, A2 from 81% … E from 0;
+- **A – C**: A from 62% (31 of 50), B from 32%, C from 0;
+- **Words**: Excellent, Good, Needs work (no percentages).
 
-Subjects set to **Grade** on Subjects are graded on a scale directly. Subjects
-set to **Marks → grade** are marked, and the total is shown as a grade.
+A list is not tied to Scholastic or Co-scholastic. Each subject picks its list
+on **Settings → Subjects → Grade scale**.
 
-## Adding a scale
+## Adding grades
 
-**Add scale**, then either:
-
-- **start from a template** — your board's are listed first. Templates are the
-  common reading of each scheme, **not a verified rule**: check every grade
-  against your board's current circular before you use the scale; or
-- **start from nothing** — give it a name and choose whether marks are turned
-  into a grade or the grade is given directly.
-
-## Grades
-
-Each row is one grade:
+The form on the left adds one grade at a time, as in the old ERP:
 
 | Box | What it means |
 |---|---|
-| Grade | What the report card prints — A1, B, Good |
-| From % | Marks scales only: the grade runs from here up to the next grade |
-| Grade point | Where the scheme has one — 10, 9 |
-| Remark | The words beside it — Outstanding |
-| Not passed | A result on this grade has not passed — *needs improvement* |
+| Scale | The list it goes in, or **New list…** with a name |
+| Grade | What the report card prints: A1, B, Good |
+| Percent from | Where the grade starts. *Percent to* is filled in from the next grade |
+| Grade point | Where the scheme has one: 10, 9 |
+| Description | The words beside it: Outstanding |
+| Not passed | A result on this grade has not passed |
 
-- The lowest grade of a marks scale starts at **0**, so every total has a grade.
+- Fill **Percent from** for **every** grade, so marks turn into grades, or leave
+  it empty for **every** grade, so the grades are only picked. Some with and some
+  without is refused.
+- With percentages, the lowest grade starts at **0**, so every total has a grade.
 - A percentage is not rounded first: **90.5% is below a grade that starts at 91**.
-- **Reference** is the circular or decision the grades follow. Fill it in.
+- **Start from a ready list** gives you a finished list to change.
 
-## Where a scale applies
+## Used for the total
 
-Tick the **subject categories** and the **classes** it grades. Nothing ticked
-means everywhere. When two scales could grade a subject, the more particular one
-wins: category and class, then class, then category, then everywhere. A subject shown as
-a grade from marks only uses a marks scale.
+One list with percentages is **Used for the total**. It grades the total and
+percentage on report cards, and a Number subject that has no list of its own.
+
+## How subjects use it
+
+On **Settings → Subjects** each subject is:
+
+- **Number**: the report card prints the marks; or
+- **Grade**: the report card prints a grade. In marks entry the teacher types
+  marks (**45**), a grade (**A**) or a percentage (**62%**); **AB** is absent.
+  Marks turn into the grade they reach when the list has percentages. A Grade
+  subject is not added to the total and does not decide pass or fail.
 
 ## Versions
 
-A scale keeps every version it has had. The version in force on an exam's
+A list keeps every version it has had. The version in force on an exam's
 **first day** grades that exam.
 
-- As soon as anyone is graded on a version it becomes **read-only** (*in use*).
-- When the board changes its grades, **Start new version** from the day the
-  change applies. It starts as a copy; change its grades and save. Exams from
-  that day use it; earlier exams — and their marksheets — keep theirs.
+- As soon as anyone is graded on a version it becomes **read-only**.
+- When the grades change, start a **new version from a date** (Settings on the
+  list). Earlier exams keep theirs.
 - A version nobody has been graded on can be removed.
 
 ## When something does not work
 
 | What you see | What it means | What to do |
 |---|---|---|
-| "The lowest grade has to start at 0%…" | Some totals would have no grade | Set the bottom grade's *From %* to 0 |
-| "Two grades start at the same percentage." | Two rows overlap | Give each its own starting percentage |
+| "Marks below 62 % get no grade yet…" | The lowest grade does not start at 0 | Add a grade from 0 |
+| "Two grades start at the same percentage." | Two rows overlap | Give each its own Percent from |
 | "Grades have been given on this version…" | It is in use | Start a new version from a date |
-| "Exams from that day have already been graded…" | The new version would take grades away from the old one | Start it after those exams |
-| Marks entry says no grade scale applies | No scale covers that subject and class | Tick its subject category or class on a scale |
+| Marks typed for a Grade subject stay as marks | Its list has no percentages | Fill Percent from on the list, or type the grade |
+| No total grade on report cards | No list is used for the total | Switch **Used for the total** on a list with percentages |
+| Marks entry says no grade scale applies | The subject has no list | Pick one on Settings → Subjects |

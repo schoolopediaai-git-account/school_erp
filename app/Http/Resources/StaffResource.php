@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Models\Staff;
 use App\Support\Privacy\Mask;
+use App\Support\Staff\StaffPhotoUrl;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -32,6 +33,8 @@ class StaffResource extends JsonResource
                 'last' => $this->last_name,
                 'full' => $this->fullName(),
             ],
+            // GET /staff/{id}/photo, or null without a photograph (StaffPhotoUrl).
+            'photo_url' => StaffPhotoUrl::for($this->resource, $request->user()),
             'post' => $this->postLabel(),
             'is_teaching' => (bool) $this->is_teaching,
             'status' => $this->status,

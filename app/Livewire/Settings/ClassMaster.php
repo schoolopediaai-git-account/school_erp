@@ -2,11 +2,14 @@
 
 namespace App\Livewire\Settings;
 
+use App\Livewire\Attributes\Can;
 use App\Livewire\Concerns\InteractsWithToasts;
 use App\Models\SchoolClass;
 use App\Models\Section;
 use App\Services\AcademicStructureService;
+use App\Support\Context\SchoolContext;
 use App\Support\Lookups\LookupCatalogue;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Url;
@@ -20,6 +23,9 @@ use RuntimeException;
  * not to a class. What lives here is the link between the two, and it is a real
  * foreign key (school_class_section), so an assignment with students behind it
  * cannot be removed.
+ *
+ * The ticks and seats belong to the session picked in the top bar
+ * (sections-per-session-plan.md); a closed session's are only shown.
  */
 class ClassMaster extends Component
 {
@@ -91,6 +97,10 @@ class ClassMaster extends Component
 
     public function saveClass(AcademicStructureService $structure): void
     {
+        if ($this->denies($this->editingClass ? 'classes.manage:edit' : 'classes.manage:add')) {
+            return;
+        }
+
         // A removed class does not hold its code against a new one.
         $unique = Rule::unique('school_classes', 'code')->ignore($this->editingClass)->whereNull('deleted_at');
 
@@ -116,6 +126,7 @@ class ClassMaster extends Component
         $this->toast(__(':name saved.', ['name' => $class->name]));
     }
 
+    #[Can('classes.manage:delete')]
     public function deleteClass(AcademicStructureService $structure): void
     {
         try {
@@ -134,21 +145,31 @@ class ClassMaster extends Component
 
     // ----------------------------------------------- class-section assignment
 
+    #[Can('classes.manage:edit')]
     public function toggleSection(int $sectionId, AcademicStructureService $structure): void
     {
         $class = SchoolClass::findOrFail($this->selected);
         $section = Section::findOrFail($sectionId);
-
-        $wasAssigned = $class->sections()->where('sections.id', $sectionId)->exists();
         $this->assignmentRevision++;
+
+        if ($this->sessionClosed()) {
+            $this->toastError(__('This session is closed; its sections are not changed.'));
+
+            return;
+        }
+
+        $wasAssigned = $class->sections()->wherePivot('is_active', true)->where('sections.id', $sectionId)->exists();
 
         try {
             if ($wasAssigned) {
-                $structure->detachSection($class, $section);
+                $droppedSubjects = $structure->detachSection($class, $section);
                 $this->toast(__('Section :section removed from :class.', [
                     'section' => $section->name,
                     'class' => $class->name,
-                ]));
+                ]).($droppedSubjects === [] ? '' : ' '.__(':subjects taught only in that section, so taken off :class too.', [
+                    'subjects' => implode(', ', $droppedSubjects),
+                    'class' => $class->name,
+                ])));
             } else {
                 $structure->assignSection($class, $section, 40);
                 $this->toast(__('Section :section added to :class.', [
@@ -161,17 +182,30 @@ class ClassMaster extends Component
         }
     }
 
+    #[Can('classes.manage:edit')]
     public function setCapacity(int $sectionId, ?string $capacity, AcademicStructureService $structure): void
     {
         $class = SchoolClass::findOrFail($this->selected);
         $section = Section::findOrFail($sectionId);
         $seats = $capacity === '' || $capacity === null ? null : (int) $capacity;
 
+        if ($this->sessionClosed()) {
+            $this->toastError(__('This session is closed; its sections are not changed.'));
+
+            return;
+        }
+
         $structure->setSectionCapacity($class, $section, $seats);
 
         $this->toast($seats === null
             ? __('Seat limit cleared for :class section :section.', ['class' => $class->name, 'section' => $section->name])
             : __(':class section :section set to :seats seats.', ['class' => $class->name, 'section' => $section->name, 'seats' => $seats]));
+    }
+
+    /** A closed session's sections are only shown. */
+    private function sessionClosed(): bool
+    {
+        return (bool) app(SchoolContext::class)->session()?->isClosed();
     }
 
     #[Layout('components.layouts.app')]
@@ -182,11 +216,63 @@ class ClassMaster extends Component
             : null;
 
         return view('livewire.settings.class-master', [
-            'classes' => SchoolClass::query()->withCount('enrollments')->ordered()->get(),
+            // This session's on-roll count (owner, 2026-11-24), the number the
+            // dashboard and attendance quote - not every enrolment ever.
+            // Remove still refuses on any enrolment (AcademicStructureService).
+            'classes' => SchoolClass::query()
+                ->withCount(['enrollments' => fn ($q) => $q->onRoll(app(SchoolContext::class)->sessionId())])
+                ->ordered()
+                ->get(),
             'sections' => Section::query()->orderBy('name')->get(),
             'selectedClass' => $selectedClass,
-            'assigned' => $selectedClass?->sections->keyBy('id') ?? collect(),
+            // Ticked: the sections the class runs in the session picked in the
+            // top bar (a row kept switched off only for old records is not).
+            'assigned' => $selectedClass?->sections->where('pivot.is_active', true)->keyBy('id') ?? collect(),
+            'sessionName' => app(SchoolContext::class)->session()?->name,
+            'sessionClosed' => $this->sessionClosed(),
             'streams' => app(LookupCatalogue::class)->options('stream'),
+            'guides' => $this->guides(),
         ]);
+    }
+
+    /**
+     * The "Show me how" walk-throughs: the page's, the class form's and the
+     * remove box's. The list is cards on a phone and a table from xl, so the
+     * steps about a class's buttons point at the list as a whole. A step
+     * about a button the role does not have is left out here.
+     *
+     * @return array<string, list<array{target?: string, title: string, body: string}>>
+     */
+    private function guides(): array
+    {
+        return [
+            'page' => [
+                ['title' => __('Classes'), 'body' => __('This is the list of classes the school teaches, like Nursery to Class XII. Each class can have sections, like A and B.')],
+                ...(Gate::allows('classes.manage:add') ? [
+                    ['target' => '[data-guide="new-class"]', 'title' => __('Add a class'), 'body' => __('Press New class. A form opens to type its Code, Name and Order.')],
+                ] : []),
+                ['target' => '[data-guide="class-list"]', 'title' => __('Pick a class'), 'body' => __('Click a class, or press Sections on a phone, to see the sections it runs.')],
+                ['target' => '[data-guide="class-list"]', 'title' => __('Tick its sections'), 'body' => __('Tick each section the class runs and type its Seats. Only ticked sections are offered when you admit a student. A section with students in it cannot be unticked.')],
+                ...(Gate::allows('classes.manage:edit') ? [
+                    ['target' => '[data-guide="class-list"]', 'title' => __('Edit a class'), 'body' => __('Press Edit to change a class’s code, name or order. A new name shows everywhere at once.')],
+                ] : []),
+                ...(Gate::allows('classes.manage:delete') ? [
+                    ['target' => '[data-guide="class-list"]', 'title' => __('Delete a class'), 'body' => __('Press Delete to remove a class. A class with students in it cannot be removed.')],
+                ] : []),
+                ['target' => '[data-guide="sections-link"]', 'title' => __('Need a new section?'), 'body' => __('Press Sections to add a section like A or B. Then come back here and tick it.')],
+            ],
+            'form' => [
+                ['target' => '[data-guide="cf-code"]', 'title' => __('Code'), 'body' => __('A short code printed on marksheets, like VI or XII.')],
+                ['target' => '[data-guide="cf-name"]', 'title' => __('Name'), 'body' => __('The full name, like Class VI. It shows on every screen.')],
+                ['target' => '[data-guide="cf-order"]', 'title' => __('Order'), 'body' => __('A number for the teaching order. A smaller number comes first: Nursery 10, Class I 40.')],
+                ['target' => '[data-guide="cf-stream"]', 'title' => __('Stream'), 'body' => __('Only for Classes XI and XII, like Science or Commerce. Leave it on No stream for the others.')],
+                ['target' => '[data-guide="cf-save"]', 'title' => __('Save'), 'body' => __('Save class adds it to the list; Save changes keeps your edit. Cancel closes the form without saving.')],
+            ],
+            'delete' => [
+                ['title' => __('Remove the class'), 'body' => __('The class is taken off the list.')],
+                ['title' => __('Students in it?'), 'body' => __('A class with students in it cannot be removed. Mark it inactive instead.')],
+                ['title' => __('Remove or go back'), 'body' => __('Press Remove class to remove it. Press Cancel to keep it.')],
+            ],
+        ];
     }
 }

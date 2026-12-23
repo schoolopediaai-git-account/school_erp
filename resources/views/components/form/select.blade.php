@@ -20,6 +20,18 @@
     // underneath it - a field that looks live and refuses to open is worse
     // than one that says it is closed.
     'disabled' => false,
+    // The school list the options come from (`religion`, `designation`): a
+    // "+ Add to Religions" link opens a popup that adds a value and selects
+    // it here (App\Livewire\Settings\QuickLookup) - for somebody who may add
+    // to the lists, on a list the school manages.
+    'lookup' => null,
+    // false: still takes a value added from another field of the same list,
+    // but draws no "+ Add" link of its own - for a list of rows that share one.
+    'quickAdd' => true,
+    // What the options are keyed by: 'code' (most lists) or 'id' (a select
+    // that saves the list row's id, like a student's Stream) - so a value
+    // added from the popup lands with the right key.
+    'lookupKey' => 'code',
 ])
 
 @php
@@ -46,12 +58,16 @@
      | value and nothing ever matches the model. That bug shipped once.
      */
     $isList = $keyed === null ? array_is_list($options) : ! $keyed;
+
+    $lookupList = $lookup ? (\App\Livewire\Settings\LookupMaster::types()[$lookup] ?? null) : null;
+    $quickAdd = $quickAdd && $lookupList !== null && ! $disabled && \App\Livewire\Settings\QuickLookup::canAdd($lookup);
 @endphp
 
 <div
     class="flex w-full flex-col gap-2"
-    x-data="searchableSelect({ placeholder: @js($placeholder), searchThreshold: @js((int) $searchThreshold) })"
+    x-data="searchableSelect({ placeholder: @js($placeholder), searchThreshold: @js((int) $searchThreshold), lookup: @js($lookup), lookupKey: @js($lookupKey), origin: @js($fieldId) })"
     @keydown.escape.stop="close()"
+    @if ($lookup) x-on:lookup-added.window="lookupAdded($event.detail)" @endif
     @click.outside="close()"
 >
     <label id="{{ $fieldId }}-label" @class(['t-overline text-ink-muted', 'sr-only' => $hideLabel])>
@@ -104,7 +120,7 @@
             ])
         >
             <span
-                class="truncate"
+                class="truncate capitalize"
                 :class="selectedLabel ? 'text-ink' : 'text-line-strong'"
                 x-text="selectedLabel || placeholder"
             ></span>
@@ -114,12 +130,16 @@
             </svg>
         </button>
 
-        {{-- Separation is a border, never a shadow (ADR-016). --}}
+        {{-- Separation is a border, never a shadow (ADR-016). Fixed, placed
+             from the button (searchable-select.js place()): a table's
+             overflow-x-auto wrapper would clip an absolute list. --}}
         <div
+            x-ref="panel"
             x-show="open"
             x-cloak
             x-transition.opacity.duration.100ms
-            class="absolute top-full left-0 z-40 mt-1 flex w-full min-w-[14rem] flex-col border border-line-strong bg-surface-raised"
+            :style="panelStyle"
+            class="fixed z-40 flex min-w-[14rem] flex-col border border-line-strong bg-surface-raised"
         >
             <template x-if="showSearch">
                 <div class="border-b border-line-soft p-2">
@@ -164,7 +184,7 @@
                                 'text-ink-soft': option.value !== value && index !== active,
                             }"
                         >
-                            <span class="truncate" x-text="option.label"></span>
+                            <span class="truncate capitalize" x-text="option.label"></span>
                             <span x-show="option.value === value" class="t-overline shrink-0" aria-hidden="true">&check;</span>
                         </button>
                     </li>
@@ -197,4 +217,12 @@
     @error($name)
         <p class="font-mono text-sm leading-4 tracking-[0.06em] text-error">{{ $message }}</p>
     @enderror
+
+    @if ($quickAdd)
+        <button type="button" data-quick-add="{{ $fieldId }}"
+            class="t-label self-start text-sm text-copper-text transition-colors duration-200 hover:text-copper"
+            x-on:click="$dispatch('quick-lookup', { type: @js($lookup), origin: @js($fieldId) })">
+            + {{ __('Add to :list', ['list' => __($lookupList)]) }}
+        </button>
+    @endif
 </div>

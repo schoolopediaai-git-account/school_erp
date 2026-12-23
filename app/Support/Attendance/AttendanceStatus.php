@@ -23,13 +23,19 @@ final class AttendanceStatus
 
     public const LEAVE = 'LV';
 
+    /**
+     * Students only: preparation leave - the days off before a board exam to
+     * study at home. The school gives them, so they count as days attended.
+     */
+    public const PREP_LEAVE = 'PL';
+
     /** Staff only: away on school work - an exam duty, a training. */
     public const ON_DUTY = 'OD';
 
     /** @return list<string> */
     public static function forStudents(): array
     {
-        return [self::PRESENT, self::ABSENT, self::LATE, self::HALF_DAY, self::LEAVE];
+        return [self::PRESENT, self::ABSENT, self::LATE, self::HALF_DAY, self::LEAVE, self::PREP_LEAVE];
     }
 
     /** @return list<string> */
@@ -46,6 +52,7 @@ final class AttendanceStatus
             self::LATE => __('Late'),
             self::HALF_DAY => __('Half day'),
             self::LEAVE => __('Leave'),
+            self::PREP_LEAVE => __('Preparation leave'),
             self::ON_DUTY => __('On duty'),
             default => $code,
         };
@@ -55,11 +62,12 @@ final class AttendanceStatus
      * How much of a day the code is worth in a percentage. Late is a day
      * attended; half day is half; leave is a day not attended - approved, but
      * still not in class, which is what a 75% eligibility rule asks about.
+     * Preparation leave is the school's own gift of days, so it counts in full.
      */
     public static function weight(string $code): float
     {
         return match ($code) {
-            self::PRESENT, self::LATE, self::ON_DUTY => 1.0,
+            self::PRESENT, self::LATE, self::ON_DUTY, self::PREP_LEAVE => 1.0,
             self::HALF_DAY => 0.5,
             default => 0.0,
         };
@@ -84,6 +92,7 @@ final class AttendanceStatus
             self::HALF_DAY => 'bg-amber-fill text-copper-text border-copper',
             self::LEAVE => 'bg-surface-sunk text-ink-soft border-line-strong',
             self::ON_DUTY => 'bg-surface-tint text-copper-text border-copper',
+            self::PREP_LEAVE => 'bg-surface-tint text-success border-success',
             default => 'bg-surface-sunk text-ink-muted border-line',
         };
     }
@@ -101,6 +110,7 @@ final class AttendanceStatus
             self::HALF_DAY => 'bg-amber',
             self::LEAVE => 'bg-stone',
             self::ON_DUTY => 'bg-copper',
+            self::PREP_LEAVE => 'bg-success/50',
             default => 'bg-line-strong',
         };
     }

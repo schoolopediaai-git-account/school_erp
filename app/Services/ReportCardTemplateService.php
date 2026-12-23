@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Support\Context\SchoolContext;
 use App\Support\Exams\BoardRules;
 use App\Support\Printing\Letterhead;
+use App\Support\Printing\PrintablePdf;
 use App\Support\Printing\PrintImage;
 use App\Support\Printing\ReportCardLayout;
 use App\Support\Printing\ReportCardSample;
@@ -283,7 +284,7 @@ class ReportCardTemplateService
      * @param  list<array<string, mixed>>  $cards  ResultService::reportCard()
      * @param  array<string, mixed>|null  $design  design() / designFor()
      */
-    public function pdf(array $cards, ?array $design = null): \Barryvdh\DomPDF\PDF
+    public function pdf(array $cards, ?array $design = null): PrintablePdf
     {
         $design ??= $this->designFor($cards[0]['setup'] ?? null);
 

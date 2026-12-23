@@ -20,6 +20,9 @@ class StudentFactory extends Factory
     public function definition(): array
     {
         $gender = fake()->randomElement(['M', 'F']);
+        // A real district of the state, so the model files it under the
+        // built-in list instead of adding a made-up one (SyncsDistrictNames).
+        [$state, $district] = fake()->randomElement([['DL', 'West Delhi'], ['MH', 'Pune'], ['KA', 'Bengaluru Urban'], ['UP', 'Lucknow']]);
 
         return [
             'admission_no' => fake()->unique()->numerify('2026/####'),
@@ -40,8 +43,8 @@ class StudentFactory extends Factory
             'mother_tongue_code' => fake()->randomElement(['HIN', 'ENG', 'BEN', 'TAM']),
             'permanent_address' => fake()->streetAddress(),
             'permanent_city' => fake()->city(),
-            'permanent_district' => fake()->city(),
-            'permanent_state_code' => fake()->randomElement(['DL', 'MH', 'KA', 'UP']),
+            'permanent_district' => $district,
+            'permanent_state_code' => $state,
             'permanent_pin' => fake()->numerify('######'),
             'emergency_name' => fake()->name(),
             'emergency_relationship' => 'FATHER',

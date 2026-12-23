@@ -14,7 +14,7 @@
     $cols = [5 => 'grid-cols-5', 6 => 'grid-cols-6'][count($codes)] ?? 'grid-cols-5';
 @endphp
 
-<div class="grid w-full {{ $cols }} gap-1.5 sm:flex sm:w-auto sm:shrink-0" role="radiogroup" aria-label="{{ __('Attendance for :name', ['name' => $name]) }}">
+<div class="grid w-full {{ $cols }} gap-1.5 sm:flex sm:w-auto sm:shrink-0" data-guide="status" role="radiogroup" aria-label="{{ __('Attendance for :name', ['name' => $name]) }}">
     @foreach ($codes as $code)
         <button
             type="button"

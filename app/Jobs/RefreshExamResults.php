@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Services\ExamReportService;
 use App\Services\ReportFileService;
+use App\Support\Queue\WebQueueRunner;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
@@ -25,7 +26,7 @@ class RefreshExamResults implements ShouldQueue
 
     public function __construct()
     {
-        $this->onQueue(ReportFileService::QUEUE);
+        $this->onQueue(ReportFileService::QUEUE)->onConnection(WebQueueRunner::connection());
     }
 
     public function handle(ExamReportService $reports): void

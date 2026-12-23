@@ -18,6 +18,11 @@ use Illuminate\Support\Facades\DB;
  * Exam attendance (M11-04): who sat each paper. The one writer of
  * `exam_attendances`.
  *
+ * **No screen takes it any more** (owner, 2026-09-23: a school does not
+ * take attendance separately at an exam - an absence is typed as A / AB on
+ * Marks entry). What stays is what Seat plan reads from here: which papers
+ * are sat on a day, and by whom (days(), sheets()).
+ *
  *   - **which papers.** Those of an exam whose date sheet is out, on the day
  *     they are sat - never ahead of it;
  *   - **which students.** The same list marks entry uses: the section's

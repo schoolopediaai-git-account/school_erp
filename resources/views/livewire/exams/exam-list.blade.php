@@ -1,222 +1,233 @@
 @php use Illuminate\Support\Facades\Gate; @endphp
+@php
+    $canAdd = Gate::allows('exams.setup:add');
+    $showForm = $editingId ? Gate::allows('exams.setup:edit') : $canAdd;
+@endphp
 <div class="flex flex-col gap-5 sm:gap-8">
     <x-page-header
-        :title="__('Exams')"
-        :subtitle="__('The exams this session holds and the classes that sit each one. Set every paper’s marks and date on Exam subjects, then put the date sheet out.')"
-    >
-        <x-slot:actions>
-            @can('exams.marks')
-                <x-button variant="ghost" :href="route('exams.marks')" wire:navigate>{{ __('Marks distribution') }}</x-button>
-            @endcan
-            <x-button variant="ghost" :href="route('exams.subjects')" wire:navigate>{{ __('Exam subjects') }}</x-button>
-            <x-button wire:click="compose" :active="$editingId === 0">{{ __('Add exam') }}</x-button>
-        </x-slot:actions>
-    </x-page-header>
+        :title="__('Exam name')"
+        :subtitle="__('Add the exams of this session. Next: Exam setup for classes and marks, then Exam subjects.')"
+    />
 
-    <div class="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-4">
-        <x-stat
-            class="u-lift u-art u-sheen u-sheen-bright" accent="copper" icon="exams" :index="0"
-            :label="__('Exams this session')"
-            :value="$summary['exams']"
-            :meta="__('Unit tests, periodic tests, term exams')"
-        />
-        <x-stat
-            class="u-lift u-art u-sheen u-sheen-bright" accent="amber" icon="check" :index="1"
-            :label="__('Date sheets out')"
-            :value="$summary['published']"
-            :meta="$summary['exams'] - $summary['published']
-                ? trans_choice('{1}1 still in draft|[2,*]:count still in draft', $summary['exams'] - $summary['published'], ['count' => $summary['exams'] - $summary['published']])
-                : __('Nothing in draft')"
-        />
-        <x-stat
-            class="u-lift u-art u-sheen u-sheen-bright" accent="stone" icon="sessions" :index="2"
-            :label="__('Next exam')"
-            :value="$summary['next']?->starts_on->translatedFormat('j M') ?? '—'"
-            :meta="$summary['next']?->name ?? __('Nothing coming up')"
-        />
-        <x-stat
-            class="u-lift u-art u-sheen u-sheen-bright" accent="ink" icon="attendance" :index="3"
-            :label="__('Papers still to date')"
-            :value="$summary['undated']"
-            :meta="$summary['undated'] ? __('Needed before publishing') : __('Every paper has its day')"
-            :status="$summary['undated'] ? 'warn' : null"
-        />
-    </div>
+    {{-- The form on the left, the list on the right (owner, 2026-12-04). --}}
+    <div class="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start lg:gap-x-(--gutter)">
+        @if ($showForm)
+            <x-card :lift="false" wire:key="exam-form-{{ $editingId ?? 0 }}-{{ $feeding['part'] ?? '' }}" tone="raised" accent="amber"
+                :title="$editingId ? __('Edit exam') : ($feedingInto ? __('Add a test to :part of :exam', $feedingInto) : __('Add exam'))"
+                class="min-w-0 scroll-mt-24 lg:col-span-12 xl:col-span-4"
+                x-data x-init="{{ $editingId || $feeding ? '$el.scrollIntoView({ behavior: \'smooth\', block: \'start\' })' : '' }}">
+                <div class="flex flex-col gap-5">
+                {{-- A test a part of another exam takes its marks from - say which. --}}
+                @if ($feedingInto)
+                    <p class="border-l-[3px] border-l-copper bg-surface-alt px-4 py-3 text-body text-ink-soft">
+                        {{ __('This test is added to :part of :exam as soon as it is saved. Next, set what it is out of, then its subjects.', $feedingInto) }}
+                    </p>
+                @elseif ($feedsInto->isNotEmpty())
+                    <p class="border-l-[3px] border-l-copper bg-surface-alt px-4 py-3 text-body text-ink-soft">
+                        {{ __('This test feeds :parts.', ['parts' => $feedsInto->map(fn ($f) => __(':part of :exam', $f))->join(', ')]) }}
+                    </p>
+                @endif
 
-    @if ($editingId !== null)
-        {{-- The form is its own amber card, like every side form. --}}
-        <x-card :lift="false" wire:key="exam-form-{{ $editingId }}" :title="$editingId ? __('Change this exam') : __('Add an exam')" tone="raised" accent="amber">
-            <div class="flex flex-col gap-5">
-
-                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                    <x-form.field name="form.name" wire:model="form.name" :label="__('Name')" :helper="__('Half Yearly, Periodic Test 1')" required />
-                    <x-form.field name="form.code" wire:model="form.code" :label="__('Short code')" :helper="__('Optional — made from the name')" />
-                    <x-form.select name="form.kind_code" wire:model="form.kind_code" :label="__('Kind')" keyed :options="$kinds" required />
-                    <x-form.select name="form.term_code" wire:model="form.term_code" :label="__('Term')" keyed :placeholder="__('No term')"
-                        :options="$terms" />
-                    <x-form.date name="form.starts_on" wire:model="form.starts_on" :label="__('Starts on')" :value="$form['starts_on'] ?? ''" range="session" required />
-                    <x-form.date name="form.ends_on" wire:model="form.ends_on" :label="__('Ends on')" :value="$form['ends_on'] ?? ''" range="session" :min="($form['starts_on'] ?? '') ?: null" required />
-                    <div class="sm:col-span-2">
-                        <x-form.field name="form.note" wire:model="form.note" :label="__('Note')" :helper="__('For the office — not printed anywhere')" />
-                    </div>
-                </div>
-
-                <div class="flex flex-col gap-3 border-t border-line-soft pt-5" role="group" aria-labelledby="exam-classes-label">
-                    <div class="flex flex-wrap items-baseline justify-between gap-3">
-                        <p id="exam-classes-label" class="t-overline text-ink-muted">{{ __('Classes that sit it') }} <span class="text-error" aria-hidden="true">*</span></p>
-                        <span class="flex gap-4">
-                            <button type="button" wire:click="allClasses(true)" class="t-label text-copper-text transition-colors hover:text-copper">{{ __('All') }}</button>
-                            <button type="button" wire:click="allClasses(false)" class="t-label text-ink-muted transition-colors hover:text-ink">{{ __('None') }}</button>
-                        </span>
-                    </div>
-                    <div class="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4 xl:grid-cols-6">
-                        @foreach ($classes as $schoolClass)
-                            <label class="flex cursor-pointer items-center gap-2 text-body text-ink">
-                                <input type="checkbox" value="{{ $schoolClass->id }}" wire:model="form.classes" class="h-4 w-4 shrink-0 accent-copper" />
-                                {{ $schoolClass->name }}
-                            </label>
-                        @endforeach
-                    </div>
-                    @error('form.classes')
-                        <p class="font-mono text-sm tracking-[0.06em] text-error">{{ $message }}</p>
-                    @enderror
-                </div>
+                <x-form.field name="form.name" wire:model="form.name" wire:keydown.enter="save" :label="__('Name')" :helper="__('Like Term 1 or Annual Exam')" required />
+                @error('form.classes')
+                    <p class="text-sm text-error" role="alert">{{ $message }}</p>
+                @enderror
 
                 <div class="flex flex-wrap gap-3">
-                    <x-button wire:click="save" wire:loading.attr="disabled">{{ $editingId ? __('Save') : __('Add exam') }}</x-button>
-                    <x-button variant="ghost" wire:click="close">{{ __('Cancel') }}</x-button>
-                </div>
-            </div>
-        </x-card>
-    @endif
-
-    {{-- One dashboard card an exam (x-card raised + u-lift, like the
-         dashboard's panels): status up top, the three numbers, how far the
-         dating has got, each class, then what can be done with it. Copper
-         rule once the date sheet is out, amber while it is a draft. --}}
-    {{-- items-start: each card is as tall as its own content, so the footer
-         strip is always the card's bottom edge, never floating above white. --}}
-    <div class="grid grid-cols-1 gap-6 xl:grid-cols-2 xl:items-start">
-        @forelse ($exams as $exam)
-            @php
-                $rows = $progress[$exam->id];
-                $papers = $rows->sum('papers');
-                $dated = $rows->sum('dated');
-                $percent = $papers ? (int) round($dated / $papers * 100) : 0;
-            @endphp
-
-            <x-card wire:key="exam-{{ $exam->id }}" :title="$exam->name" tone="raised"
-                :accent="$exam->isPublished() ? 'copper' : 'amber'" class="u-lift">
-                <x-slot:action>
-                    <span @class([
-                        't-label px-2 py-1',
-                        'bg-success-fill text-success' => $exam->isPublished(),
-                        'bg-warning-fill text-warning' => ! $exam->isPublished(),
-                    ])>{{ $exam->statusLabel() }}</span>
-                </x-slot:action>
-
-                <div class="flex flex-col gap-5">
-                    <div class="-mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
-                        <p class="t-num text-body font-medium text-copper-text">{{ $exam->dateLabel() }}</p>
-                        <span class="t-num text-sm text-ink-muted">{{ $exam->code }}</span>
-                        <span class="flex flex-wrap gap-2 sm:ml-auto">
-                            <span class="t-label bg-surface-sunk px-2 py-1 text-ink-soft">{{ $exam->kindLabel() }}</span>
-                            @if ($exam->termLabel())
-                                <span class="t-label bg-surface-sunk px-2 py-1 text-ink-soft">{{ $exam->termLabel() }}</span>
-                            @endif
-                        </span>
-                    </div>
-
-                    {{-- The three numbers, set out the way the dashboard sets out figures. --}}
-                    <dl class="grid grid-cols-3 border-y border-line-soft py-4">
-                        @foreach ([
-                            [__('Papers set'), $papers],
-                            [__('Classes'), $rows->count()],
-                            [__('Dated'), $dated.'/'.$papers],
-                        ] as [$figureLabel, $figure])
-                            <div @class(['flex min-w-0 flex-col gap-2', 'border-l border-line-soft pl-4 sm:pl-6' => ! $loop->first])>
-                                <dt class="t-overline truncate text-ink-muted">{{ $figureLabel }}</dt>
-                                <dd class="t-num text-figure-sm leading-none font-medium text-ink">{{ $figure }}</dd>
-                            </div>
-                        @endforeach
-                    </dl>
-
-                    <div class="flex flex-col gap-2">
-                        <div class="flex items-baseline justify-between gap-3">
-                            <p class="text-sm text-ink-muted">
-                                {{ trans_choice('{0}No papers set yet|{1}1 paper set|[2,*]:count papers set', $papers, ['count' => $papers]) }}
-                                · {{ __(':dated dated', ['dated' => $dated]) }}
-                            </p>
-                            <p class="t-num text-sm font-medium text-ink">{{ $percent }}%</p>
-                        </div>
-                        <div class="h-2 w-full bg-surface-sunk" role="img"
-                            aria-label="{{ __(':percent% of papers dated', ['percent' => $percent]) }}">
-                            <div class="u-grow-x h-full bg-copper" style="width: {{ $percent }}%; --i: {{ $loop->index }}"></div>
-                        </div>
-                    </div>
-
-                    {{-- Each class opens straight onto its papers. Green once every
-                         paper it has is dated. --}}
-                    <div class="flex flex-col gap-2">
-                        <p class="t-overline text-ink-muted">{{ __('By class') }}</p>
-                        <div class="flex flex-wrap gap-2">
-                            @foreach ($rows as $row)
-                                @php $ready = $row['papers'] > 0 && $row['dated'] === $row['papers']; @endphp
-                                <a href="{{ route('exams.subjects', ['exam' => $exam->id, 'class' => $row['class']->id]) }}" wire:navigate
-                                    @class([
-                                        't-num border px-2.5 py-1 text-sm transition-colors hover:border-copper hover:text-copper-text',
-                                        'border-success bg-success-fill text-success' => $ready,
-                                        'border-line bg-surface-alt text-ink-soft' => ! $ready,
-                                    ])
-                                    title="{{ __(':class — :papers of :subjects subjects set, :dated dated', ['class' => $row['class']->name, 'papers' => $row['papers'], 'subjects' => $row['subjects'], 'dated' => $row['dated']]) }}">
-                                    {{ $row['class']->code }} <span class="text-ink-muted">{{ $row['papers'] }}/{{ $row['subjects'] }}</span>
-                                </a>
-                            @endforeach
-                        </div>
-                    </div>
-
-                    @if ($exam->note)
-                        <p class="border-l-[3px] border-l-amber bg-surface-alt px-4 py-3 text-sm text-ink-soft">{{ $exam->note }}</p>
+                    <x-button wire:click="save" wire:loading.attr="disabled">{{ __('Save') }}</x-button>
+                    @canany(['exams.marks', 'exams.papers'])
+                        <x-button variant="ghost" wire:click="saveAndContinue" wire:loading.attr="disabled">{{ __('Save and next') }}</x-button>
+                    @endcanany
+                    @if ($editingId || $feeding)
+                        <x-button variant="ghost" wire:click="close">{{ __('Cancel') }}</x-button>
                     @endif
                 </div>
-
-                {{-- What can be done with it, on the card's footer strip: the
-                     one step this exam is actually on, then everything else
-                     behind a menu. Six wrapped buttons was three rows at 360. --}}
-                <div class="-mx-6 mt-6 -mb-6 flex flex-wrap items-center gap-2 border-t border-line-soft bg-surface-alt px-6 py-4">
-                    @if ($exam->isPublished())
-                        @can('exam.marks.enter')
-                            <x-button size="sm" :href="route('exams.entry', ['exam' => $exam->id])" wire:navigate>{{ __('Enter marks') }}</x-button>
-                        @endcan
-                        <x-button size="sm" variant="ghost" :href="route('exams.subjects', ['exam' => $exam->id])" wire:navigate>{{ __('Papers') }}</x-button>
-                    @else
-                        <x-button size="sm" :href="route('exams.subjects', ['exam' => $exam->id])" wire:navigate>{{ __('Set papers') }}</x-button>
-                        <x-button size="sm" variant="ghost" wire:click="publish({{ $exam->id }})">{{ __('Put the date sheet out') }}</x-button>
-                    @endif
-
-                    <span class="ml-auto">
-                        {{-- Everything the exam leads to, in the order the term
-                             runs: the marks split, the hall, the day, the result. --}}
-                        <x-row-actions :label="__('More')" :actions="[
-                            Gate::allows('exams.marks') ? ['label' => __('Marks distribution'), 'href' => route('exams.marks', ['exam' => $exam->id])] : null,
-                            Gate::allows('exams.seating') && $exam->isPublished() ? ['label' => __('Seat plan'), 'href' => route('exams.seating', ['exam' => $exam->id])] : null,
-                            Gate::allows('exams.attendance') && $exam->isPublished() ? ['label' => __('Exam attendance'), 'href' => route('exams.attendance', ['exam' => $exam->id])] : null,
-                            Gate::allows('exams.results') ? ['label' => __('Results'), 'href' => route('exams.results')] : null,
-                            ['label' => __('Change'), 'click' => 'edit('.$exam->id.')', 'active' => $editingId === $exam->id],
-                            $exam->isPublished()
-                                ? ['label' => __('Back to draft'), 'click' => 'unpublish('.$exam->id.')',
-                                   'confirm' => __('Take the date sheet back to draft? Teachers stop seeing it until it goes out again.')]
-                                : ['label' => __('Remove'), 'click' => 'delete('.$exam->id.')', 'danger' => true,
-                                   'confirm' => __('Remove :exam and every paper set for it?', ['exam' => $exam->name])],
-                        ]" />
-                    </span>
                 </div>
             </x-card>
-        @empty
-            <div class="flex flex-col items-start gap-3 border border-dashed border-line bg-surface-raised px-5 py-10 xl:col-span-2">
-                <p class="text-body text-ink-muted">{{ __('No exams this session yet. Add the first one — Periodic Test 1, say.') }}</p>
-                <x-button size="sm" wire:click="compose">{{ __('Add exam') }}</x-button>
+        @endif
+
+        <x-card :lift="false" tone="raised" accent="copper" :class="'min-w-0 lg:col-span-12 '.($showForm ? 'xl:col-span-8' : '')" :title="__('Exam list')">
+            {{-- Which exams to list, with how many. --}}
+            <nav class="mb-5 flex flex-wrap gap-2" aria-label="{{ __('Which exams to list') }}">
+                @foreach ([
+                    ['all', __('All'), $listed],
+                    ['ready', __('Ready'), $summary['ready']],
+                    ['empty', __('Subjects not set'), $needSubjects],
+                ] as [$key, $tab, $count])
+                    <a href="{{ route('exams.index', $key === 'all' ? [] : ['show' => $key]) }}" wire:navigate
+                        @if ($show === $key) aria-current="page" @endif
+                        @class([
+                            't-label border px-3 py-2 transition-colors',
+                            'border-copper bg-copper text-ink-invert' => $show === $key,
+                            'border-line bg-surface-raised text-ink-soft hover:border-copper hover:text-copper-text' => $show !== $key,
+                        ])>{{ $tab }} {{ $count }}</a>
+                @endforeach
+            </nav>
+
+                @if ($show !== 'all')
+                    <p class="flex flex-wrap items-center gap-x-3 gap-y-1 border-l-[3px] border-l-copper bg-surface-alt px-4 py-3 text-sm text-ink-soft" data-filter-note>
+                        <span>
+                            {{ match ($show) {
+                                'ready' => trans_choice('{0}No exam is ready yet.|{1}Showing the 1 exam that is ready.|[2,*]Showing the :count exams that are ready.', $exams->count(), ['count' => $exams->count()]),
+                                default => trans_choice('{0}Every class has its subjects.|{1}Showing the 1 exam with a class that has no subjects — the grey classes.|[2,*]Showing the :count exams with a class that has no subjects — the grey classes.', $exams->count(), ['count' => $exams->count()]),
+                            } }}
+                        </span>
+                        <a href="{{ route('exams.index') }}" wire:navigate class="t-label text-copper-text underline underline-offset-4 hover:text-copper">{{ __('Show all :count', ['count' => $listed]) }}</a>
+                    </p>
+                @endif
+
+            <div class="-mx-6 -mb-6 overflow-x-auto">
+                <table class="w-full border-collapse text-body" data-stack>
+                    <thead>
+                        <tr class="bg-surface-sunk text-left">
+                            <th class="t-overline py-3 pr-3 pl-6 font-medium text-ink-muted">{{ __('Exam name') }}</th>
+                            <th class="t-overline px-3 py-3 font-medium text-ink-muted">{{ __('Classes') }}</th>
+                            <th class="t-overline px-3 py-3 font-medium text-ink-muted">{{ __('Marks set') }}</th>
+                            <th class="t-overline px-3 py-3 font-medium text-ink-muted">{{ __('Subjects set') }}</th>
+                            <th class="t-overline px-3 py-3 font-medium text-ink-muted">{{ __('Status') }}</th>
+                            <th class="t-overline py-3 pr-6 pl-3 text-right font-medium text-ink-muted">{{ __('Action') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse ($exams as $exam)
+                            @php
+                                $rows = $progress[$exam->id];
+                                $total = $rows->count();
+                                $papers = $rows->sum('papers');
+                                $marked = $rows->where('distributed', true)->count();
+                                $ready = $rows->where('papers', '>', 0)->count();
+                                $isReady = $readyExams[$exam->id];
+                                $parts = $takes->get($exam->id, []);
+                            @endphp
+                            <tr wire:key="exam-{{ $exam->id }}" @class([
+                                'u-row border-b border-line-soft last:border-0',
+                                'bg-surface-tint' => $editingId === $exam->id,
+                            ])>
+                                <td class="py-3 pr-3 pl-6 align-top font-medium text-ink" data-cell="identity">{{ $exam->name }}</td>
+                                <td class="t-num px-3 py-3 align-top text-ink" data-label="{{ __('Classes') }}">{{ $total ?: '—' }}</td>
+                                @foreach ([[__('Marks set'), $marked], [__('Subjects set'), $ready]] as [$label, $done])
+                                    <td class="t-num px-3 py-3 align-top whitespace-nowrap" data-label="{{ $label }}">
+                                        @if ($total)
+                                            <span @class(['text-success' => $done === $total, 'text-warning' => $done < $total])>{{ __(':done of :total', ['done' => $done, 'total' => $total]) }}</span>
+                                        @else
+                                            <span class="text-ink-muted">—</span>
+                                        @endif
+                                    </td>
+                                @endforeach
+                                <td class="px-3 py-3 align-top" data-label="{{ __('Status') }}">
+                                    <span @class([
+                                        't-label px-2 py-1 whitespace-nowrap',
+                                        'bg-success-fill text-success' => $isReady,
+                                        'bg-warning-fill text-warning' => ! $isReady,
+                                    ])>{{ $isReady ? __('Ready') : __('Setting up') }}</span>
+                                </td>
+                                <td class="py-3 pr-6 pl-3 align-top" data-label="{{ __('Action') }}">
+                                    <div class="flex justify-end">
+                                        <x-row-actions menu :label="__('Actions')" :actions="[
+                                            ['label' => __('Edit name'), 'click' => 'edit('.$exam->id.')', 'active' => $editingId === $exam->id, 'can' => 'exams.setup:edit'],
+                                            Gate::allows('exams.marks') ? ['label' => __('Exam setup'), 'href' => route('exams.marks', ['exam' => $exam->id])] : null,
+                                            Gate::allows('exams.papers') ? ['label' => __('Exam subjects'), 'href' => route('exams.subjects', ['exam' => $exam->id])] : null,
+                                            $papers > 0 && Gate::allows('exam.marks.enter') ? ['label' => __('Enter marks'), 'href' => route('exams.entry', ['exam' => $exam->id])] : null,
+                                            Gate::allows('exams.results') ? ['label' => __('Results'), 'href' => route('exams.results')] : null,
+                                            ['label' => __('Remove'), 'click' => 'delete('.$exam->id.')', 'danger' => true,
+                                             'confirm' => __('Remove :exam and every subject set for it?', ['exam' => $exam->name]), 'can' => 'exams.setup:delete'],
+                                        ]" />
+                                    </div>
+                                </td>
+                            </tr>
+                            @if ($parts)
+                                {{-- A part made from other tests (PT from PT-1, PT-2, PT-3):
+                                     the tests listed here, not as rows of their own. --}}
+                                <tr wire:key="exam-parts-{{ $exam->id }}" class="border-b border-line-soft last:border-0">
+                                    <td colspan="6" class="px-6 pt-2 pb-5">
+                    @foreach ($takes->get($exam->id, []) as $part)
+                        @if ($part['typed_in_part'])
+                            {{-- Tests typed in this part (PT from PT-1, PT-2, PT-3): one PT,
+                                 as the old ERP - one Enter marks, the tests under it
+                                 (owner, 2026-12-05). --}}
+                            @include('livewire.exams.partials.typed-part', ['exam' => $exam, 'part' => $part])
+                            @continue
+                        @endif
+                        <div class="flex flex-col gap-3 pt-1" wire:key="takes-{{ $exam->id }}-{{ $part['key'] }}">
+                            <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                                <p class="t-overline text-ink-muted">{{ __(':part is made from', ['part' => $part['title']]) }}</p>
+                                <p class="t-num text-sm text-ink-soft">
+                                    {{ __('out of :n', ['n' => $part['marks']]) }} ·
+                                    {{ $part['best_of']
+                                        ? __('best :n of :count, averaged', ['n' => $part['best_of'], 'count' => count($part['from'])])
+                                        : trans_choice('{1}from 1 test|[2,*]all :count averaged', count($part['from']), ['count' => count($part['from'])]) }}
+                                </p>
+                            </div>
+
+                            <ul class="flex flex-col border border-line-soft">
+                                @forelse ($part['exams'] as $test)
+                                    @php
+                                        $testRows = $progress[$test->id];
+                                        $testPapers = $testRows->sum('papers');
+                                        $testReady = $readyExams[$test->id];
+                                    @endphp
+                                    <li wire:key="test-{{ $exam->id }}-{{ $test->id }}" @class([
+                                        'flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5',
+                                        'border-t border-line-soft' => ! $loop->first,
+                                        'bg-surface-tint' => $editingId === $test->id,
+                                    ])>
+                                        @can('exams.setup:edit')
+                                            <button type="button" wire:click="edit({{ $test->id }})" class="min-w-0 text-left font-medium text-ink hover:text-copper-text">{{ $test->name }}</button>
+                                        @else
+                                            <span class="font-medium text-ink">{{ $test->name }}</span>
+                                        @endcan
+                                        <span class="t-num text-sm text-ink-muted">
+                                            {{ $outOf[$test->id] ? __('out of :n', ['n' => $outOf[$test->id]]) : __('no marks split yet') }}
+                                            · {{ trans_choice('{0}no subjects|{1}1 subject|[2,*]:count subjects', $testPapers, ['count' => $testPapers]) }}
+                                        </span>
+                                        <span @class([
+                                            't-label px-2 py-0.5 text-sm',
+                                            'bg-success-fill text-success' => $testReady,
+                                            'bg-warning-fill text-warning' => ! $testReady,
+                                        ])>{{ $testReady ? __('Ready') : __('Setting up') }}</span>
+                                        <span class="ml-auto flex items-center gap-2">
+                                            @if ($testPapers > 0)
+                                                @can('exam.marks.enter')
+                                                    <x-button size="sm" variant="ghost" :href="route('exams.entry', ['exam' => $test->id])" wire:navigate>{{ __('Enter marks') }}</x-button>
+                                                @endcan
+                                            @endif
+                                            <x-row-actions :label="__('More for :exam', ['exam' => $test->name])" :actions="[
+                                                ['label' => __('Edit'), 'click' => 'edit('.$test->id.')', 'active' => $editingId === $test->id, 'can' => 'exams.setup:edit'],
+                                                Gate::allows('exams.marks') ? ['label' => __('Exam setup'), 'href' => route('exams.marks', ['exam' => $test->id])] : null,
+                                                Gate::allows('exams.papers') ? ['label' => __('Exam subjects'), 'href' => route('exams.subjects', ['exam' => $test->id])] : null,
+                                                ['label' => __('Remove'), 'click' => 'delete('.$test->id.')', 'danger' => true,
+                                                 'confirm' => __('Remove :exam? :part stops taking marks from it.', ['exam' => $test->name, 'part' => $part['title']]), 'can' => 'exams.setup:delete'],
+                                            ]" />
+                                        </span>
+                                    </li>
+                                @empty
+                                    <li class="px-3 py-2.5 text-sm text-ink-muted">{{ __('No test yet.') }}</li>
+                                @endforelse
+                            </ul>
+
+                            <div class="flex flex-wrap items-center gap-3">
+                                @can('exams.setup:add')
+                                    <x-button size="sm" variant="ghost" wire:click="composeFor({{ $exam->id }}, @js($part['key']))">+ {{ __('Add a test to :part', ['part' => $part['title']]) }}</x-button>
+                                @endcan
+                                @can('exams.marks')
+                                    <a href="{{ route('exams.marks', ['exam' => $exam->id, 'class' => $part['classes'][0] ?? null]) }}" wire:navigate class="t-label text-sm text-copper-text hover:text-copper">{{ __('Change which tests, or best of') }} ›</a>
+                                @endcan
+                            </div>
+                        </div>
+                    @endforeach
+                                    </td>
+                                </tr>
+                            @endif
+                        @empty
+                            <tr>
+                                <td colspan="6" class="px-6 py-6 text-body text-ink-muted">
+                                    {{ $listed ? __('No exam to show here.') : ($canAdd ? __('No exams this session yet. Add the first one — Periodic Test 1, say.') : __('No exams this session yet.')) }}
+                                </td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
             </div>
-        @endforelse
+        </x-card>
     </div>
 </div>

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Exceptions\LedgerIsAppendOnly;
+use App\Models\Accounts\Ledger;
 use App\Models\Concerns\BelongsToSchool;
 use App\Models\Concerns\BelongsToSession;
 use App\Models\Concerns\HasLookups;
@@ -37,7 +38,12 @@ class FeeReceipt extends Model
     /** @return array<string, array{0: string, 1: string}> */
     public static function lookupAttributes(): array
     {
-        return ['mode_code' => ['payment_mode', 'mode_id']];
+        return [
+            'mode_code' => ['payment_mode', 'mode_id'],
+            // The bank of a cheque or DD - an id into the bank list, never
+            // typed text, so renaming a bank renames it on every receipt.
+            'bank_code' => ['bank', 'bank_id'],
+        ];
     }
 
     protected function casts(): array
@@ -49,11 +55,17 @@ class FeeReceipt extends Model
             'fine_amount' => 'decimal:2',
             'advance_amount' => 'decimal:2',
             'cancelled_at' => 'datetime',
+            'removed_at' => 'datetime',
         ];
     }
 
+    /** Deleted receipts (FeeEntryRemovalService) are on no list; their numbers and postings still count. */
+    public const NOT_REMOVED = 'not_removed';
+
     protected static function booted(): void
     {
+        static::addGlobalScope(self::NOT_REMOVED, fn (Builder $query) => $query->whereNull($query->getModel()->qualifyColumn('removed_at')));
+
         static::deleting(function (FeeReceipt $receipt) {
             throw new LedgerIsAppendOnly(
                 "Receipt {$receipt->receipt_no} cannot be deleted. Cancel it and issue a replacement instead.",
@@ -77,6 +89,23 @@ class FeeReceipt extends Model
     public function mode(): BelongsTo
     {
         return $this->belongsTo(Lookup::class, 'mode_id');
+    }
+
+    /** @return BelongsTo<Lookup, $this> the bank of a cheque or DD; its name is read from here, never stored */
+    public function bank(): BelongsTo
+    {
+        return $this->belongsTo(Lookup::class, 'bank_id');
+    }
+
+    /**
+     * The school's bank account the money was paid into - a bank ledger from
+     * Accounts -> Bank Accounts, by id. Null on cash, and before 2026-10-15.
+     *
+     * @return BelongsTo<Ledger, $this>
+     */
+    public function depositAccount(): BelongsTo
+    {
+        return $this->belongsTo(Ledger::class, 'deposit_ledger_id')->withTrashed();
     }
 
     /** @return BelongsTo<AcademicSession, $this> */

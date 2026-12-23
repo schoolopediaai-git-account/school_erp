@@ -2,13 +2,15 @@
      a leave application is read, not scanned across columns, so it never
      becomes a table (ADR-018). --}}
 <section class="flex flex-col gap-5" aria-label="{{ __('Applications') }}">
-    <div class="u-hover-shadow flex flex-col gap-4 border border-line bg-surface-raised p-3 sm:flex-row sm:items-end sm:gap-5 sm:p-5">
+    <div class="u-hover-shadow flex flex-col gap-4 border border-line bg-surface-raised p-3 sm:flex-row sm:items-end sm:gap-5 sm:p-5" data-guide="leave-filter">
         <x-form.select
             name="show"
             wire:model.live="show"
             :label="__('Showing')"
             :options="[
                 'PENDING' => __('Waiting'),
+                'AWAY_TODAY' => __('Away today'),
+                'THIS_MONTH' => __('Approved, starting this month'),
                 'APPROVED' => __('Approved'),
                 'REJECTED' => __('Refused'),
                 'CANCELLED' => __('Cancelled'),
@@ -83,6 +85,11 @@
                 @if ($request->reason)
                     <span class="min-w-0 basis-full text-sm text-ink-soft sm:basis-auto sm:flex-1">{{ $request->reason }}</span>
                 @endif
+                {{-- The photo or PDF sent with it - opens in a new tab through
+                     a signed, short-lived address. --}}
+                @if ($request->hasAttachment() && ($fileUrls[$request->id] ?? null))
+                    <x-attachment-links :item="$request" :url="$fileUrls[$request->id]" :empty="null" class="basis-full sm:basis-auto" />
+                @endif
             </div>
 
             @if ($request->decided_at)
@@ -98,22 +105,24 @@
 
             {{-- Waiting applications get the decision; a decided one can still
                  be taken back, which is what a cancelled leave is. --}}
+            @can('leave.manage:edit')
             <div class="flex flex-wrap gap-3">
                 @if ($isPending)
-                    <x-button size="sm" wire:click="decide({{ $request->id }})" :active="$decidingId === $request->id">
+                    <x-button size="sm" wire:click="decide({{ $request->id }})" :active="$decidingId === $request->id" data-guide="leave-decide">
                         {{ $decidingId === $request->id ? __('Close') : __('Decide') }}
                     </x-button>
                 @endif
 
                 @if ($isPending || $request->isApproved())
-                    <x-button size="sm" variant="ghost-danger" wire:click="cancel({{ $request->id }})"
+                    <x-button size="sm" variant="ghost-danger" wire:click="cancel({{ $request->id }})" data-guide="leave-take-back"
                         wire:confirm="{{ __('Take this application back?') }}">
                         {{ __('Take back') }}
                     </x-button>
                 @endif
             </div>
+            @endcan
 
-            @if ($decidingId === $request->id)
+            @if ($decidingId === $request->id && Gate::allows('leave.manage:edit'))
                 <div class="flex flex-col gap-4 border-t border-line bg-surface-tint p-3 sm:p-4">
                     <x-form.textarea
                         name="decisionNote"

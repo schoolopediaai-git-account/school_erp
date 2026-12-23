@@ -41,6 +41,8 @@ class StudentResource extends JsonResource
             'gender' => $this->gender,
             'blood_group' => $this->blood_group,
             'category' => $this->category_code,
+            // The board this student studies under, one the school offers.
+            'board' => $this->board_code,
             // The school's own value, and the built-in one it behaves like.
             'status' => $this->status,
             'status_code' => $this->status_code,

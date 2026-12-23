@@ -5,9 +5,18 @@ use App\Models\AcademicSession;
 use App\Models\Role;
 use App\Models\School;
 use App\Models\SchoolClass;
+use App\Models\Section;
+use App\Models\Staff;
 use App\Models\Subject;
+use App\Models\SubjectTeacher;
 use App\Models\User;
+use App\Services\AcademicStructureService;
+use App\Services\GradeScaleService;
+use App\Services\PermissionService;
+use App\Services\StudentSubjectService;
 use App\Support\Context\SchoolContext;
+use App\Support\Lookups\LookupCatalogue;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
 /*
@@ -46,6 +55,7 @@ beforeEach(function () {
     $this->principal = User::factory()->create(['role_id' => $role('principal')]);
     // Manages subjects, but deciding marks or grade is the admin's and the principal's.
     $this->coordinator = User::factory()->create(['role_id' => $role('coordinator')]);
+    app(PermissionService::class)->setMany(Role::find($role('coordinator')), ['subjects.manage:edit'], true);
 });
 
 /** @return array<string, mixed> */
@@ -81,85 +91,56 @@ it('records whether a subject is theory, practical or both, and what it takes to
         ->and($subject->hasTheory())->toBeTrue()
         ->and($subject->hasPractical())->toBeTrue()
         ->and($subject->result_as)->toBe('MARKS')
-        ->and($subject->passMark())->toBe(33)
-        ->and($subject->passLabel())->toBe('33% to pass');
+        ->and($subject->decidesPass())->toBeTrue()
+        ->and($subject->passLabel())->toBe('Pass marks set with each exam');
 });
 
-it('asks for the pass mark only, never what each paper is out of', function () {
+it('asks for no pass percentage - only whether the subject decides a pass', function () {
+    // Pass marks are a number set with each exam's marks distribution.
     $component = Livewire::actingAs($this->user)
         ->test(SubjectMaster::class)
         ->call('startAdding')
-        ->assertSee('Pass marks (%)')
+        ->assertDontSee('Pass marks (%)')
+        ->assertDontSee('Practical pass marks')
+        ->assertSee('Decides pass or fail')
         ->assertDontSee('Theory max')
-        ->assertDontSee('Practical pass')
         ->assertDontSee('Internal max');
 
-    expect($component->get('form'))->toHaveKey('pass_percent')
-        ->not->toHaveKey('theory_max')
-        ->not->toHaveKey('practical_pass');
+    expect($component->get('form'))->not->toHaveKey('pass_percent')
+        ->toHaveKey('decides_pass')
+        ->and($component->get('form.decides_pass'))->toBeTrue();
 });
 
-it('saves a subject with no pass mark at all', function () {
+it('saves a subject that decides no pass, and changes it back', function () {
     Livewire::actingAs($this->user)
         ->test(SubjectMaster::class)
         ->call('startAdding')
-        ->set('form', subjectForm(['pass_percent' => '']))
+        ->set('form', subjectForm(['decides_pass' => false]))
         ->call('save')
         ->assertHasNoErrors();
 
     $subject = Subject::first();
-
-    // Null, not a 0 that would read as "anybody passes".
-    expect($subject->pass_percent)->toBeNull()
+    expect($subject->decidesPass())->toBeFalse()
         ->and($subject->passLabel())->toBe('No pass mark');
-});
-
-it('opens the add form with the pass mark empty and the result as marks', function () {
-    Livewire::actingAs($this->user)
-        ->test(SubjectMaster::class)
-        ->call('startAdding')
-        ->assertSet('form.pass_percent', '')
-        ->assertSet('form.result_code', 'MARKS')
-        ->assertSet('form.source_code', 'BOARD');
-});
-
-it('refuses a pass mark above 100', function () {
-    // A subject nobody can pass is not a validation edge case, it is a school
-    // failing a whole class by typo.
-    Livewire::actingAs($this->user)
-        ->test(SubjectMaster::class)
-        ->call('startAdding')
-        ->set('form', subjectForm(['pass_percent' => 120]))
-        ->call('save')
-        ->assertHasErrors(['form.pass_percent' => 'max']);
-
-    expect(Subject::count())->toBe(0);
-});
-
-it('refuses a pass mark of zero, which is what an empty box is for', function () {
-    Livewire::actingAs($this->user)
-        ->test(SubjectMaster::class)
-        ->call('startAdding')
-        ->set('form', subjectForm(['pass_percent' => 0]))
-        ->call('save')
-        ->assertHasErrors(['form.pass_percent' => 'min']);
-});
-
-it('changes a subject’s pass mark when it is edited', function () {
-    Livewire::actingAs($this->user)->test(SubjectMaster::class)
-        ->call('startAdding')->set('form', subjectForm())->call('save');
-
-    $subject = Subject::first();
 
     Livewire::actingAs($this->user)
         ->test(SubjectMaster::class)
         ->call('edit', $subject->id)
-        ->assertSet('form.pass_percent', 33)
-        ->set('form.pass_percent', 40)
+        ->assertSet('form.decides_pass', false)
+        ->set('form.decides_pass', true)
         ->call('save')
         ->assertHasNoErrors();
 
-    expect($subject->fresh()->pass_percent)->toBe(40);
+    expect($subject->fresh()->decidesPass())->toBeTrue();
+});
+
+it('opens the add form deciding a pass, with the result as marks', function () {
+    Livewire::actingAs($this->user)
+        ->test(SubjectMaster::class)
+        ->call('startAdding')
+        ->assertSet('form.decides_pass', true)
+        ->assertSet('form.result_code', 'MARKS')
+        ->assertSet('form.source_code', 'BOARD');
 });
 
 it('leaves the old marks columns alone for exam setup to import', function () {
@@ -186,50 +167,68 @@ it('leaves the old marks columns alone for exam setup to import', function () {
         ->and($subject->practical_max)->toBe(20);
 });
 
-// ----------------------------------------------- marks, grade, marks -> grade
+// ---------------------------------------------------- Number or Grade, scale
 
-it('grades a subject directly, with no pass mark read', function () {
+it('offers two result types from the list - Number and Grade - and no old ones', function () {
+    Livewire::actingAs($this->user)
+        ->test(SubjectMaster::class)
+        ->call('startAdding')
+        ->assertViewHas('results', fn (array $results) => $results === ['MARKS' => 'Number', 'MARKS_OR_GRADE' => 'Grade'])
+        ->assertSee('Number')
+        ->assertDontSee('Marks → grade')
+        ->set('form', subjectForm(['code' => 'PE', 'name' => 'Physical Education', 'result_code' => 'MARKS_TO_GRADE']))
+        ->call('save')
+        ->assertHasErrors('form.result_code')
+        ->set('form.result_code', 'GRADE')
+        ->call('save')
+        ->assertHasErrors('form.result_code');
+
+    expect(Subject::count())->toBe(0);
+});
+
+it('grades a Grade subject with no pass mark asked', function () {
     Livewire::actingAs($this->user)
         ->test(SubjectMaster::class)
         ->call('startAdding')
         ->set('form', subjectForm([
             'code' => 'ART', 'name' => 'Art Education',
-            'kind_code' => 'CO_SCHOLASTIC', 'exam_type_code' => 'PRACTICAL', 'result_code' => 'GRADE',
+            'kind_code' => 'CO_SCHOLASTIC', 'exam_type_code' => 'PRACTICAL', 'result_code' => 'MARKS_OR_GRADE',
         ]))
+        ->assertSet('form.result_code', 'MARKS_OR_GRADE')
+        ->assertDontSee('Theory pass marks')
+        ->assertSee('Marks typed turn into this scale’s grades; letters are picked from it')
         ->call('save')
         ->assertHasNoErrors();
 
     $art = Subject::where('code', 'ART')->first();
 
-    expect($art->isGraded())->toBeTrue()
-        ->and($art->entersMarks())->toBeFalse()
-        ->and($art->showsGrade())->toBeTrue()
-        ->and($art->passMark())->toBeNull()
-        ->and($art->passLabel())->toBe('Graded');
+    expect($art->marksOrGrade())->toBeTrue()
+        ->and($art->resultLabel())->toBe('Grade');
 });
 
-it('enters marks and shows a grade for a marks-to-grade subject, keeping its pass mark', function () {
-    Livewire::actingAs($this->user)
-        ->test(SubjectMaster::class)
-        ->call('startAdding')
-        ->set('form', subjectForm(['code' => 'PE', 'name' => 'Physical Education', 'result_code' => 'MARKS_TO_GRADE']))
-        ->call('save')
-        ->assertHasNoErrors();
+it('shows an old Grade-only or Marks → grade subject as Grade', function () {
+    $structure = app(AcademicStructureService::class);
+    $old = $structure->saveSubject(['code' => 'PE', 'name' => 'Physical Education', 'result_as' => 'MARKS_TO_GRADE']);
+    $graded = $structure->saveSubject(['code' => 'ART', 'name' => 'Art', 'result_as' => 'GRADE']);
 
-    $pe = Subject::where('code', 'PE')->first();
+    $page = Livewire::actingAs($this->principal)->test(SubjectMaster::class);
 
-    expect($pe->entersMarks())->toBeTrue()
-        ->and($pe->showsGrade())->toBeTrue()
-        ->and($pe->resultLabel())->toBe('Marks → grade')
-        ->and($pe->passMark())->toBe(33);
+    foreach ([$old, $graded] as $subject) {
+        $page->call('edit', $subject->id)->assertSet('form.result_code', 'MARKS_OR_GRADE');
+    }
+
+    // Saved as it stands, it becomes Grade.
+    $page->call('edit', $old->id)->call('save')->assertHasNoErrors();
+
+    expect($old->fresh()->result_as)->toBe('MARKS_OR_GRADE');
 });
 
-it('starts a new co-scholastic subject as a grade, and a scholastic one as marks', function () {
+it('starts a new co-scholastic subject as Grade, and a scholastic one as Number', function () {
     Livewire::actingAs($this->user)
         ->test(SubjectMaster::class)
         ->call('startAdding')
         ->set('form.kind_code', 'CO_SCHOLASTIC')
-        ->assertSet('form.result_code', 'GRADE')
+        ->assertSet('form.result_code', 'MARKS_OR_GRADE')
         ->set('form.kind_code', 'SCHOLASTIC')
         ->assertSet('form.result_code', 'MARKS');
 });
@@ -242,13 +241,13 @@ it('lets the principal set a subject’s result straight from the list', functio
 
     Livewire::actingAs($this->principal)
         ->test(SubjectMaster::class)
-        ->call('setResult', $subject->id, 'MARKS_TO_GRADE')
+        ->call('setResult', $subject->id, 'MARKS_OR_GRADE')
         ->assertDispatched('toast', variant: 'success');
 
-    expect($subject->fresh()->result_as)->toBe('MARKS_TO_GRADE');
+    expect($subject->fresh()->result_as)->toBe('MARKS_OR_GRADE');
 });
 
-it('keeps the pass mark when a subject is graded and then marked again', function () {
+it('keeps the pass mark when a subject is graded and then a number again', function () {
     Livewire::actingAs($this->user)->test(SubjectMaster::class)
         ->call('startAdding')->set('form', subjectForm())->call('save');
 
@@ -256,24 +255,66 @@ it('keeps the pass mark when a subject is graded and then marked again', functio
 
     $list = Livewire::actingAs($this->principal)->test(SubjectMaster::class);
 
-    $list->call('setResult', $subject->id, 'GRADE');
-    expect($subject->fresh()->passMark())->toBeNull();
+    $list->call('setResult', $subject->id, 'MARKS_OR_GRADE');
+    expect($subject->fresh()->result_as)->toBe('MARKS_OR_GRADE');
 
     // Nobody has to remember it was 33.
     $list->call('setResult', $subject->id, 'MARKS');
     expect($subject->fresh()->passMark())->toBe(33);
 });
 
-it('refuses a result that does not exist', function () {
+it('refuses a result that does not exist, or is no longer offered', function () {
     Livewire::actingAs($this->user)->test(SubjectMaster::class)
         ->call('startAdding')->set('form', subjectForm())->call('save');
 
-    Livewire::actingAs($this->principal)
-        ->test(SubjectMaster::class)
-        ->call('setResult', Subject::first()->id, 'PERCENTILE')
-        ->assertDispatched('toast', variant: 'error');
+    foreach (['PERCENTILE', 'GRADE', 'MARKS_TO_GRADE'] as $result) {
+        Livewire::actingAs($this->principal)
+            ->test(SubjectMaster::class)
+            ->call('setResult', Subject::first()->id, $result)
+            ->assertDispatched('toast', variant: 'error');
+    }
 
     expect(Subject::first()->result_as)->toBe('MARKS');
+});
+
+it('saves the subject’s grade scale, and None takes it off', function () {
+    $grades = app(GradeScaleService::class);
+    $three = $grades->createFromTemplate('three-grades-62-32');
+    $off = $grades->createFromTemplate('cbse-coscholastic-3');
+    $grades->rename($off, $off->name, false);
+
+    $page = Livewire::actingAs($this->user)
+        ->test(SubjectMaster::class)
+        ->call('startAdding')
+        ->assertViewHas('scaleOptions', fn (array $options) => $options === [(string) $three->id => 'A – C (3 grades, 62 % / 32 %)'])
+        ->assertSee('Optional: the grade printed beside the marks. Empty: the total scale')
+        ->set('form', subjectForm(['result_code' => 'MARKS_OR_GRADE', 'grade_scale_id' => (string) $three->id]))
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertSee('Scale: A – C (3 grades, 62 % / 32 %)');
+
+    $subject = Subject::sole();
+    expect($subject->grade_scale_id)->toBe($three->id);
+
+    $page->call('edit', $subject->id)
+        ->assertSet('form.grade_scale_id', (string) $three->id)
+        ->set('form.grade_scale_id', '')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($subject->fresh()->grade_scale_id)->toBeNull();
+
+    // A subject on a scale switched off since still shows it, marked.
+    $grades->setSubjectScale($subject, $off->id);
+    $page->call('edit', $subject->id)
+        ->assertViewHas('scaleOptions', fn (array $options) => str_contains($options[(string) $off->id] ?? '', '(inactive)'));
+
+    // A scale that is not there is refused on its box.
+    $page->set('form.grade_scale_id', '99999')
+        ->call('save')
+        ->assertHasErrors('form.grade_scale_id');
+
+    expect($subject->fresh()->grade_scale_id)->toBe($off->id);
 });
 
 it('will not let somebody who only manages subjects decide marks or grade', function () {
@@ -285,7 +326,7 @@ it('will not let somebody who only manages subjects decide marks or grade', func
     // Not from the list...
     Livewire::actingAs($this->coordinator)
         ->test(SubjectMaster::class)
-        ->call('setResult', $subject->id, 'GRADE')
+        ->call('setResult', $subject->id, 'MARKS_OR_GRADE')
         ->assertForbidden();
 
     // ...and not by sending it with an edit either: the rest saves, the result stays.
@@ -293,12 +334,14 @@ it('will not let somebody who only manages subjects decide marks or grade', func
         ->test(SubjectMaster::class)
         ->call('edit', $subject->id)
         ->set('form.name', 'General Science')
-        ->set('form.result_code', 'GRADE')
+        ->set('form.result_code', 'MARKS_OR_GRADE')
+        ->set('form.grade_scale_id', (string) app(GradeScaleService::class)->createFromTemplate('percentage-five')->id)
         ->call('save')
         ->assertHasNoErrors();
 
     expect($subject->fresh()->name)->toBe('General Science')
-        ->and($subject->fresh()->result_as)->toBe('MARKS');
+        ->and($subject->fresh()->result_as)->toBe('MARKS')
+        ->and($subject->fresh()->grade_scale_id)->toBeNull();
 });
 
 // ---------------------------------------------------------- where it shows
@@ -392,7 +435,7 @@ it('puts a subject on a class and takes it off again', function () {
         ->test(SubjectMaster::class)
         ->call('select', $subject->id)
         ->call('toggleClass', $this->classX->id)
-        ->assertSee('Taught here')
+        ->assertSee('1 of '.SchoolClass::count().' classes')
         ->assertDontSee('Set own marks');
 
     expect($this->classX->subjects()->count())->toBe(1);
@@ -433,4 +476,256 @@ it('deletes a subject nobody teaches', function () {
     expect(Subject::find($subject->id))->toBeNull()
         // Soft deleted: a past marksheet may still need to resolve it.
         ->and(Subject::withTrashed()->find($subject->id))->not->toBeNull();
+});
+
+it('asks for the pass marks "Examined as" calls for, as numbers', function () {
+    $lists = app(LookupCatalogue::class);
+    $code = fn (string $type) => $lists->firstMappedTo('subject_exam_type', $type);
+
+    $form = Livewire::actingAs($this->user)
+        ->test(SubjectMaster::class)
+        ->call('startAdding')
+        // Theory only: the theory's box, named as such.
+        ->set('form.exam_type_code', $code('THEORY'))
+        ->assertSee('Theory pass marks')
+        ->assertDontSee('Practical pass marks')
+        // Both: a box for each part.
+        ->set('form.exam_type_code', $code('BOTH'))
+        ->assertSee('Theory pass marks')
+        ->assertSee('Practical pass marks')
+        // Practical only: the practical's box alone.
+        ->set('form.exam_type_code', $code('PRACTICAL'))
+        ->assertSee('Practical pass marks')
+        ->assertDontSee('Theory pass marks')
+        ->assertSeeHtml('name="form.practical_pass_marks"')
+        ->assertDontSeeHtml('name="form.theory_pass_marks"')
+        // Not ticked to decide a pass: no boxes at all.
+        ->set('form.decides_pass', false)
+        ->assertDontSeeHtml('name="form.practical_pass_marks"');
+
+    // Saved as numbers.
+    $form->set('form', subjectForm(['exam_type_code' => $code('BOTH'), 'decides_pass' => true, 'theory_pass_marks' => '23', 'practical_pass_marks' => '10']))
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $subject = Subject::first();
+    expect($subject->theoryPassMarks())->toBe(23)
+        ->and($subject->practicalPassMark())->toBe(10)
+        ->and($subject->passesPartsSeparately())->toBeTrue()
+        ->and($subject->subjectPassMarks())->toBe(33)
+        ->and($subject->passLabel())->toBe('Theory 23 · Practical 10 to pass');
+});
+
+it('finds a subject by its name, short name or code', function () {
+    $structure = app(AcademicStructureService::class);
+    $structure->saveSubject(['code' => 'ENG', 'name' => 'English']);
+    $structure->saveSubject(['code' => 'SOC_SCI', 'name' => 'Social Studies', 'short_name' => 'SSt']);
+    $structure->saveSubject(['code' => 'MATH', 'name' => 'Mathematics']);
+
+    Livewire::actingAs($this->user)
+        ->test(SubjectMaster::class)
+        ->set('search', 'eng')
+        ->assertSee('English')->assertDontSee('Mathematics')
+        // By code, any case.
+        ->set('search', 'soc_sci')
+        ->assertSee('Social Studies')->assertDontSee('English')
+        // By short name.
+        ->set('search', 'sst')
+        ->assertSee('Social Studies')
+        ->set('search', 'zzz')
+        ->assertSee('No match')
+        ->set('search', '')
+        ->assertSee('English')->assertSee('Mathematics');
+});
+
+it('opens a subject’s classes from its class count, and puts it on every class or none', function () {
+    $second = SchoolClass::create(['school_id' => $this->classX->school_id, 'code' => 'Y', 'name' => 'Class Y', 'sequence' => 99]);
+    Livewire::actingAs($this->user)->test(SubjectMaster::class)
+        ->call('startAdding')->set('form', subjectForm())->call('save');
+    $subject = Subject::first();
+
+    $screen = Livewire::actingAs($this->user)
+        ->test(SubjectMaster::class)
+        // The count is a button that opens the drawer.
+        ->assertSeeHtml('wire:click="select('.$subject->id.')"')
+        ->call('select', $subject->id)
+        ->assertSee('Classes that run')
+        ->call('allClassesFor', true);
+
+    expect($subject->schoolClasses()->count())->toBe(SchoolClass::count());
+
+    $screen->call('allClassesFor', false);
+    expect($subject->schoolClasses()->count())->toBe(0);
+
+    $screen->call('closeClasses')->assertSet('subjectId', null);
+    expect($second->exists)->toBeTrue();
+});
+
+it('shows who teaches each subject this session, with their class-sections', function () {
+    $science = Subject::create(['school_id' => $this->school->id, 'code' => 'SCI', 'name' => 'Science', 'category' => 'SCHOLASTIC']);
+    Subject::create(['school_id' => $this->school->id, 'code' => 'ART', 'name' => 'Art', 'category' => 'SCHOLASTIC']);
+    $section = Section::create(['school_id' => $this->school->id, 'name' => 'A']);
+    $teacher = Staff::factory()->create(['first_name' => 'Ravi', 'last_name' => 'Kumar']);
+
+    SubjectTeacher::create([
+        'school_id' => $this->school->id, 'academic_session_id' => app(SchoolContext::class)->sessionId(),
+        'school_class_id' => $this->classVI->id, 'section_id' => $section->id,
+        'subject_id' => $science->id, 'staff_id' => $teacher->id,
+    ]);
+
+    Livewire::actingAs($this->user)->test(SubjectMaster::class)
+        ->assertSee('Teachers')
+        ->assertSee('Not assigned')
+        // Only the count is in the table; the popup names them.
+        ->assertDontSee('Ravi Kumar')
+        ->call('showTeachers', $science->id)
+        ->assertSee('Teachers of Science')
+        ->assertSee('Ravi Kumar')
+        ->assertSee('Class VI A')
+        ->call('closeTeachers')
+        ->assertDontSee('Ravi Kumar')
+        // A teacher's name finds the subjects they teach.
+        ->set('search', 'ravi')
+        ->assertSee('Science')->assertDontSee('Art')
+        ->set('search', 'art')
+        ->assertSee('Art')->assertDontSee('Ravi Kumar');
+});
+
+it('takes a dot or a hyphen in a subject code, and refuses any other symbol (owner 2026-11-12)', function () {
+    $test = Livewire::actingAs($this->user)->test(SubjectMaster::class)->call('startAdding')
+        ->set('form.name', 'Work Experience');
+
+    foreach (['W/E', 'W E', 'W&E', 'W#E'] as $bad) {
+        $test->set('form.code', $bad)->call('save')
+            ->assertHasErrors(['form.code' => 'regex'])
+            ->assertSee('A subject code is letters, digits, _ . and - only');
+    }
+
+    $test->set('form.code', 'W.E.')->call('save')->assertHasNoErrors();
+    expect(Subject::where('code', 'W.E.')->exists())->toBeTrue();
+
+    Livewire::actingAs($this->user)->test(SubjectMaster::class)->call('startAdding')
+        ->set('form.name', 'Information Technology')
+        ->set('form.code', 'IT-TH')
+        ->call('save')
+        ->assertHasNoErrors();
+    expect(Subject::where('code', 'IT-TH')->exists())->toBeTrue();
+});
+
+it('keeps who may enter a subject’s marks, ticked in the Teachers popup', function () {
+    $science = Subject::create(['school_id' => $this->school->id, 'code' => 'SCI', 'name' => 'Science', 'category' => 'SCHOLASTIC']);
+    $section = Section::create(['school_id' => $this->school->id, 'name' => 'A']);
+    $ravi = Staff::factory()->create(['first_name' => 'Ravi', 'last_name' => 'Kumar']);
+    $stranger = Staff::factory()->create();
+    SubjectTeacher::create([
+        'school_id' => $this->school->id, 'academic_session_id' => app(SchoolContext::class)->sessionId(),
+        'school_class_id' => $this->classVI->id, 'section_id' => $section->id,
+        'subject_id' => $science->id, 'staff_id' => $ravi->id,
+    ]);
+    $ticked = fn () => $science->markStaff()->pluck('staff.id')->all();
+
+    $screen = Livewire::actingAs($this->user)->test(SubjectMaster::class)
+        ->call('showTeachers', $science->id)
+        ->assertSet('markStaff', [])
+        // Only a teacher of the subject can be ticked.
+        ->set('markStaff', [(string) $ravi->id, (string) $stranger->id])
+        ->call('saveMarkStaff')
+        ->assertSet('teachersId', null);
+    expect($ticked())->toBe([$ravi->id]);
+
+    // Cancel keeps nothing.
+    $screen->call('showTeachers', $science->id)
+        ->assertSet('markStaff', [(string) $ravi->id])
+        ->set('markStaff', [])->call('closeTeachers');
+    expect($ticked())->toBe([$ravi->id]);
+
+    $screen->call('showTeachers', $science->id)->set('markStaff', [])->call('saveMarkStaff');
+    expect($ticked())->toBe([]);
+
+    // View only: the ticks show, saving is refused.
+    $viewer = User::factory()->create(['role_id' => Role::firstOrCreate(['code' => 'mark_viewer'], ['name' => 'Viewer', 'scope' => 'staff'])->id]);
+    app(PermissionService::class)->setMany($viewer->role, ['subjects.manage'], true);
+    Livewire::actingAs($viewer)->test(SubjectMaster::class)
+        ->call('showTeachers', $science->id)
+        ->assertSee('Ravi Kumar')->assertDontSee('save-mark-staff', false)
+        ->set('markStaff', [(string) $ravi->id])->call('saveMarkStaff');
+    expect($ticked())->toBe([]);
+});
+
+it('makes a subject normal or optional, and asks before its classes change', function () {
+    $structure = app(AcademicStructureService::class);
+    $optionalIn = fn (Subject $s, SchoolClass $c) => (bool) DB::table('class_subject')
+        ->where('subject_id', $s->id)->where('school_class_id', $c->id)->value('is_optional');
+
+    $form = Livewire::actingAs($this->user)->test(SubjectMaster::class)->call('startAdding')
+        ->assertSee('Normal subject')->assertSee('Optional subject')->assertSet('form.is_elective', '0')
+        ->set('form.name', 'Sanskrit')->set('form.code', 'SANS')->set('form.is_elective', '1')
+        ->call('save')->assertHasNoErrors();
+    $sanskrit = Subject::where('code', 'SANS')->firstOrFail();
+    expect($sanskrit->is_elective)->toBeTrue();
+
+    // A class it is put on gets it as a choice.
+    $structure->assignSubject($this->classVI, $sanskrit);
+    expect($optionalIn($sanskrit, $this->classVI))->toBeTrue();
+
+    // To normal: asked first; Cancel changes nothing.
+    $form->call('edit', $sanskrit->id)->assertSet('form.is_elective', '1')
+        ->set('form.is_elective', '0')->call('save')
+        ->assertSee('Make Sanskrit a normal subject?')
+        ->call('cancelSave');
+    expect($sanskrit->refresh()->is_elective)->toBeTrue()->and($optionalIn($sanskrit, $this->classVI))->toBeTrue();
+
+    $form->call('save')->call('confirmSave')->assertHasNoErrors()->assertSet('showForm', false);
+    expect($sanskrit->refresh()->is_elective)->toBeFalse()->and($optionalIn($sanskrit, $this->classVI))->toBeFalse();
+
+    // And back; putting it on a class again does not undo what the class has.
+    $form->call('edit', $sanskrit->id)->set('form.is_elective', '1')->call('save')
+        ->assertSee('Make Sanskrit optional?')->call('confirmSave');
+    expect($optionalIn($sanskrit, $this->classVI))->toBeTrue();
+
+    app(StudentSubjectService::class)->setOptional($this->classVI, $sanskrit, false);
+    $structure->assignSubject($this->classVI, $sanskrit);
+    expect($optionalIn($sanskrit, $this->classVI))->toBeFalse();
+
+    // A yes nobody was asked for does nothing.
+    $form->call('edit', $sanskrit->id)->set('form.name', 'Changed')->call('confirmSave');
+    expect($sanskrit->refresh()->name)->toBe('Sanskrit');
+});
+
+it('filters the list by how a subject is examined, and normal or optional', function () {
+    $make = fn (string $code, string $name, string $type, bool $optional) => Subject::create([
+        'school_id' => $this->school->id, 'code' => $code, 'name' => $name, 'category' => 'SCHOLASTIC', 'type' => $type, 'is_elective' => $optional,
+    ]);
+    $make('T1', 'Theoria', 'THEORY', false);
+    $make('P1', 'Practica', 'PRACTICAL', true);
+    $make('B1', 'Bothia', 'BOTH', true);
+    $names = fn ($screen) => $screen->viewData('subjects')->pluck('name')->all();
+
+    $screen = Livewire::actingAs($this->user)->test(SubjectMaster::class);
+    expect($names($screen->set('examined', 'PRACTICAL')))->toBe(['Practica'])
+        ->and($names($screen->set('examined', 'BOTH')))->toBe(['Bothia'])
+        ->and($names($screen->set('subjectType', 'normal')))->toBe([]);
+    $screen->assertSee('No subject fits these filters.')->call('clearFilters');
+    expect($names($screen))->toHaveCount(3)
+        ->and($names($screen->set('subjectType', 'optional')))->toBe(['Bothia', 'Practica'])
+        ->and($names($screen->set('subjectType', 'nonsense')))->toHaveCount(3);
+});
+
+it('filters the list by result, Number or Grade, an old type as the one it shows as', function () {
+    $make = fn (string $code, string $name, string $as) => Subject::create([
+        'school_id' => $this->school->id, 'code' => $code, 'name' => $name, 'category' => 'SCHOLASTIC', 'type' => 'THEORY', 'result_as' => $as,
+    ]);
+    $make('N1', 'Numeria', 'MARKS');
+    $make('G1', 'Gradia', 'MARKS_OR_GRADE');
+    $make('G2', 'Oldgrade', 'GRADE');
+    $names = fn ($screen) => $screen->viewData('subjects')->pluck('name')->sort()->values()->all();
+    $codes = app(\App\Support\Exams\ResultTypes::class);
+    $number = $codes->codeFor(null, 'MARKS');
+    $grade = $codes->codeFor(null, 'MARKS_OR_GRADE');
+
+    $screen = Livewire::actingAs($this->user)->test(SubjectMaster::class);
+    expect($names($screen->set('resultFilter', $number)))->toBe(['Numeria'])
+        ->and($names($screen->set('resultFilter', $grade)))->toBe(['Gradia', 'Oldgrade'])
+        ->and($names($screen->set('resultFilter', 'nonsense')))->toHaveCount(3);
+    $screen->set('resultFilter', $number)->call('clearFilters')->assertSet('resultFilter', '');
 });

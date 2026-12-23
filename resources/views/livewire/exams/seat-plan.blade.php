@@ -2,6 +2,8 @@
     $classColours = ['bg-amber-fill', 'bg-surface-tint', 'bg-success-fill', 'bg-surface-sunk', 'bg-warning-fill', 'bg-error-fill'];
     // One tint a class, so a mixed hall shows at a glance that no two sit together.
     $tintOf = fn (int $classId) => $classColours[$classId % count($classColours)];
+    // Without Edit the rooms and seats are shown, never changed.
+    $canEdit = Gate::allows('exams.seating:edit');
 @endphp
 
 <div class="flex flex-col gap-5 sm:gap-8">
@@ -62,78 +64,82 @@
                         @if ($rooms->isEmpty())
                             <p class="border-l-[3px] border-l-warning bg-warning-fill px-4 py-3 text-sm text-warning">{{ __('No rooms yet. Add the halls and classrooms on Timetable → Rooms first.') }}</p>
                         @else
-                            <div class="overflow-x-auto md:-mx-6">
-                                <table class="w-full border-collapse text-body md:min-w-[40rem]" data-stack data-pin="1">
-                                    <thead>
-                                        <tr class="bg-surface-sunk text-left">
-                                            <th class="t-overline px-6 py-2 font-medium text-ink-muted">{{ __('Room') }}</th>
-                                            <th class="t-overline px-3 py-2 font-medium text-ink-muted">{{ __('Rows') }}</th>
-                                            <th class="t-overline px-3 py-2 font-medium text-ink-muted">{{ __('Columns') }}</th>
-                                            <th class="t-overline px-3 py-2 font-medium text-ink-muted">{{ __('Seats') }}</th>
-                                            <th class="t-overline px-6 py-2 font-medium text-ink-muted">{{ __('Invigilator') }}</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        @foreach ($roomsForm as $roomId => $form)
-                                            @php $room = $rooms->get($roomId); @endphp
-                                            @continue(! $room)
-                                            <tr wire:key="room-{{ $roomId }}" @class(['border-b border-line-soft', 'bg-surface-tint' => $form['on']]) @unless ($form['on']) data-collapsed @endunless>
-                                                <td class="px-6 py-2" data-cell="identity">
-                                                    <label class="flex cursor-pointer items-center gap-3">
-                                                        <input type="checkbox" wire:model.live="roomsForm.{{ $roomId }}.on" class="h-4 w-4 accent-copper" />
-                                                        <span>
-                                                            <span class="block font-medium text-ink">{{ $room->name }}</span>
-                                                            <span class="block text-sm text-ink-muted">{{ $room->kindLabel() }}@if ($room->capacity) · {{ trans_choice('{1}1 seat|[2,*]:count seats', $room->capacity, ['count' => $room->capacity]) }}@endif</span>
-                                                        </span>
-                                                    </label>
-                                                    @error("rooms.$roomId") <p class="mt-1 text-sm text-error">{{ $message }}</p> @enderror
-                                                </td>
-                                                <td class="px-3 py-2" data-label="{{ __('Rows') }}"><input type="number" min="1" max="30" wire:model.live.debounce.400ms="roomsForm.{{ $roomId }}.rows" @disabled(! $form['on']) class="u-input t-num h-10 w-20" aria-label="{{ __('Rows in :room', ['room' => $room->name]) }}" /></td>
-                                                <td class="px-3 py-2" data-label="{{ __('Columns') }}"><input type="number" min="1" max="30" wire:model.live.debounce.400ms="roomsForm.{{ $roomId }}.columns" @disabled(! $form['on']) class="u-input t-num h-10 w-20" aria-label="{{ __('Columns in :room', ['room' => $room->name]) }}" /></td>
-                                                <td class="t-num px-3 py-2 text-ink-soft" data-label="{{ __('Seats') }}">{{ $form['on'] ? (int) $form['rows'] * (int) $form['columns'] : '—' }}</td>
-                                                <td class="px-6 py-2" data-label="{{ __('Invigilator') }}">
-                                                    <div class="md:min-w-[12rem]">
-                                                        <x-form.select
-                                                            name="roomsForm.{{ $roomId }}.invigilator_id"
-                                                            :label="__('Invigilator for :room', ['room' => $room->name])"
-                                                            hide-label
-                                                            :options="$staff"
-                                                            keyed
-                                                            :placeholder="__('Not named')"
-                                                            :disabled="! $form['on']"
-                                                            wire:model="roomsForm.{{ $roomId }}.invigilator_id"
-                                                        />
-                                                    </div>
-                                                </td>
+                            <fieldset @disabled(! $canEdit) class="contents">
+                                <div class="overflow-x-auto md:-mx-6">
+                                    <table class="w-full border-collapse text-body md:min-w-[40rem]" data-stack data-pin="1">
+                                        <thead>
+                                            <tr class="bg-surface-sunk text-left">
+                                                <th class="t-overline px-6 py-2 font-medium text-ink-muted">{{ __('Room') }}</th>
+                                                <th class="t-overline px-3 py-2 font-medium text-ink-muted">{{ __('Rows') }}</th>
+                                                <th class="t-overline px-3 py-2 font-medium text-ink-muted">{{ __('Columns') }}</th>
+                                                <th class="t-overline px-3 py-2 font-medium text-ink-muted">{{ __('Seats') }}</th>
+                                                <th class="t-overline px-6 py-2 font-medium text-ink-muted">{{ __('Invigilator') }}</th>
                                             </tr>
-                                        @endforeach
-                                    </tbody>
-                                </table>
-                            </div>
+                                        </thead>
+                                        <tbody>
+                                            @foreach ($roomsForm as $roomId => $form)
+                                                @php $room = $rooms->get($roomId); @endphp
+                                                @continue(! $room)
+                                                <tr wire:key="room-{{ $roomId }}" @class(['border-b border-line-soft', 'bg-surface-tint' => $form['on']]) @unless ($form['on']) data-collapsed @endunless>
+                                                    <td class="px-6 py-2" data-cell="identity">
+                                                        <label class="flex cursor-pointer items-center gap-3">
+                                                            <input type="checkbox" wire:model.live="roomsForm.{{ $roomId }}.on" class="h-4 w-4 accent-copper" />
+                                                            <span>
+                                                                <span class="block font-medium text-ink">{{ $room->name }}</span>
+                                                                <span class="block text-sm text-ink-muted">{{ $room->kindLabel() }}@if ($room->capacity) · {{ trans_choice('{1}1 seat|[2,*]:count seats', $room->capacity, ['count' => $room->capacity]) }}@endif</span>
+                                                            </span>
+                                                        </label>
+                                                        @error("rooms.$roomId") <p class="mt-1 text-sm text-error">{{ $message }}</p> @enderror
+                                                    </td>
+                                                    <td class="px-3 py-2" data-label="{{ __('Rows') }}"><input type="number" min="1" max="30" wire:model.live.debounce.400ms="roomsForm.{{ $roomId }}.rows" @disabled(! $form['on']) class="u-input t-num h-10 w-20" aria-label="{{ __('Rows in :room', ['room' => $room->name]) }}" /></td>
+                                                    <td class="px-3 py-2" data-label="{{ __('Columns') }}"><input type="number" min="1" max="30" wire:model.live.debounce.400ms="roomsForm.{{ $roomId }}.columns" @disabled(! $form['on']) class="u-input t-num h-10 w-20" aria-label="{{ __('Columns in :room', ['room' => $room->name]) }}" /></td>
+                                                    <td class="t-num px-3 py-2 text-ink-soft" data-label="{{ __('Seats') }}">{{ $form['on'] ? (int) $form['rows'] * (int) $form['columns'] : '—' }}</td>
+                                                    <td class="px-6 py-2" data-label="{{ __('Invigilator') }}">
+                                                        <div class="md:min-w-[12rem]">
+                                                            <x-form.select
+                                                                name="roomsForm.{{ $roomId }}.invigilator_id"
+                                                                :label="__('Invigilator for :room', ['room' => $room->name])"
+                                                                hide-label
+                                                                :options="$staff"
+                                                                keyed
+                                                                :placeholder="__('Not named')"
+                                                                :disabled="! $canEdit || ! $form['on']"
+                                                                wire:model="roomsForm.{{ $roomId }}.invigilator_id"
+                                                            />
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            @endforeach
+                                        </tbody>
+                                    </table>
+                                </div>
 
-                            <div class="flex flex-col gap-4 border-t border-line-soft pt-5 lg:flex-row lg:items-end lg:justify-between">
-                                <x-form.radio-group name="mode" :label="__('How to seat them')" wire:model="mode" :options="[
-                                    'MIX' => __('Mixed — no two of a class side by side or one behind the other'),
-                                    'CLASS' => __('Class by class, in roll order'),
-                                ]" />
-                                <div class="flex flex-col items-start gap-2 lg:items-end">
-                                    <p @class(['text-body', 'text-success' => $chosenSeats >= $needed, 'text-error' => $chosenSeats < $needed])>
-                                        {{ __(':seats seats for :needed students', ['seats' => $chosenSeats, 'needed' => $needed]) }}
-                                    </p>
-                                    @error('rooms') <p class="text-sm text-error">{{ $message }}</p> @enderror
-                                    <div class="flex flex-wrap gap-3">
-                                        <x-button variant="ghost" wire:click="saveRooms" wire:loading.attr="disabled">{{ __('Save rooms') }}</x-button>
-                                        @if ($layout && $layout['seated'])
-                                            <x-button wire:click="generate" wire:loading.attr="disabled" wire:target="generate"
-                                                wire:confirm="{{ __('Seat everybody again? Seats already given, and any swaps, are replaced.') }}">
-                                                {{ __('Seat again') }}
-                                            </x-button>
-                                        @else
-                                            <x-button wire:click="generate" wire:loading.attr="disabled" wire:target="generate">{{ __('Seat everybody') }}</x-button>
+                                <div class="flex flex-col gap-4 border-t border-line-soft pt-5 lg:flex-row lg:items-end lg:justify-between">
+                                    <x-form.radio-group name="mode" :label="__('How to seat them')" wire:model="mode" :options="[
+                                        'MIX' => __('Mixed — no two of a class side by side or one behind the other'),
+                                        'CLASS' => __('Class by class, in roll order'),
+                                    ]" />
+                                    <div class="flex flex-col items-start gap-2 lg:items-end">
+                                        <p @class(['text-body', 'text-success' => $chosenSeats >= $needed, 'text-error' => $chosenSeats < $needed])>
+                                            {{ __(':seats seats for :needed students', ['seats' => $chosenSeats, 'needed' => $needed]) }}
+                                        </p>
+                                        @error('rooms') <p class="text-sm text-error">{{ $message }}</p> @enderror
+                                        @if ($canEdit)
+                                        <div class="flex flex-wrap gap-3">
+                                            <x-button variant="ghost" wire:click="saveRooms" wire:loading.attr="disabled">{{ __('Save rooms') }}</x-button>
+                                            @if ($layout && $layout['seated'])
+                                                <x-button wire:click="generate" wire:loading.attr="disabled" wire:target="generate"
+                                                    wire:confirm="{{ __('Seat everybody again? Seats already given, and any swaps, are replaced.') }}">
+                                                    {{ __('Seat again') }}
+                                                </x-button>
+                                            @else
+                                                <x-button wire:click="generate" wire:loading.attr="disabled" wire:target="generate">{{ __('Seat everybody') }}</x-button>
+                                            @endif
+                                        </div>
                                         @endif
                                     </div>
                                 </div>
-                            </div>
+                            </fieldset>
                         @endif
                     </div>
                 </x-card>
@@ -142,14 +148,14 @@
             {{-- ================================================== seats --}}
             @if ($view === 'seats')
                 @if (! $layout || $layout['rooms']->isEmpty() || ! $layout['seated'])
-                    <p class="border-l-[3px] border-l-line-strong bg-surface-sunk px-5 py-4 text-body text-ink-soft">{{ __('Nobody is seated yet. Pick the rooms and seat everybody first.') }}</p>
+                    <p class="border-l-[3px] border-l-line-strong bg-surface-sunk px-5 py-4 text-body text-ink-soft">{{ $canEdit ? __('Nobody is seated yet. Pick the rooms and seat everybody first.') : __('Nobody is seated yet.') }}</p>
                 @else
                     <div data-print-hide class="flex flex-wrap items-center justify-between gap-3">
                         <p class="text-sm text-ink-muted">
                             @if ($picked)
                                 <span class="font-medium text-copper-text">{{ __('Now click the seat to swap with.') }}</span>
                                 <button type="button" wire:click="cancelPick" class="t-label ml-2 text-ink-muted hover:text-ink">{{ __('Cancel') }}</button>
-                            @else
+                            @elseif ($canEdit)
                                 {{ __('Click a seat, then another, to swap them — or an empty seat to move the student there.') }}
                             @endif
                         </p>
@@ -180,22 +186,23 @@
                                     @foreach ($entry['grid'] as $r => $cols)
                                         @foreach ($cols as $c => $seat)
                                             @php $isPicked = $picked === [$pr->id, $r, $c]; @endphp
-                                            <button type="button" wire:key="seat-{{ $pr->id }}-{{ $r }}-{{ $c }}"
-                                                wire:click="pick({{ $pr->id }}, {{ $r }}, {{ $c }})"
-                                                aria-pressed="{{ $isPicked ? 'true' : 'false' }}"
+                                            {{-- A seat is a button only for someone who may swap it. --}}
+                                            <{{ $canEdit ? 'button' : 'div' }} @if ($canEdit) type="button" wire:click="pick({{ $pr->id }}, {{ $r }}, {{ $c }})" aria-pressed="{{ $isPicked ? 'true' : 'false' }}" @else role="group" @endif
+                                                wire:key="seat-{{ $pr->id }}-{{ $r }}-{{ $c }}"
                                                 aria-label="{{ __('Seat :seat', ['seat' => \App\Models\ExamSeatPlanRoom::label($r, $c)]) }}{{ $seat ? ' — '.$seat->student->fullName() : ' — '.__('empty') }}"
                                                 @class([
                                                     'flex min-h-16 flex-col items-start border px-2 py-1.5 text-left transition-colors',
                                                     'border-copper ring-2 ring-copper' => $isPicked,
-                                                    'border-line hover:border-copper' => ! $isPicked,
+                                                    'border-line' => ! $isPicked,
+                                                    'hover:border-copper' => $canEdit && ! $isPicked,
                                                     $seat ? $tintOf($seat->school_class_id) : 'border-dashed bg-surface-raised',
                                                 ])>
                                                 <span class="t-num text-sm text-ink-muted">{{ \App\Models\ExamSeatPlanRoom::label($r, $c) }}</span>
                                                 @if ($seat)
                                                     <span class="w-full truncate text-sm font-medium text-ink">{{ $seat->student->fullName() }}</span>
-                                                    <span class="w-full truncate text-sm text-ink-soft">{{ $seat->schoolClass->code }}{{ $seat->section ? ' '.$seat->section->name : '' }} · {{ $seat->paper?->subject?->label() }}</span>
+                                                    <span class="w-full truncate text-sm text-ink-soft">{{ $seat->schoolClass->code }}{{ $seat->section ? ' '.$seat->section->name : '' }} · {{ $seat->paper?->subject?->label() }} <x-subject-tag :subject="$seat->paper?->subject" /></span>
                                                 @endif
-                                            </button>
+                                            </{{ $canEdit ? 'button' : 'div' }}>
                                         @endforeach
                                     @endforeach
                                 </div>

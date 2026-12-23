@@ -43,7 +43,7 @@ dashboard, sorted by when it happens rather than when you wrote it.
 - **Pin it to the top** for the one thing everybody must see. Pin everything
   and nothing stands out.
 
-**Put it up** publishes it and tells everybody it is for. **Save as a draft**
+**Save and publish** saves it, publishes it and tells everybody it is for. **Save as a draft**
 keeps it to yourself — a draft is on nobody's dashboard.
 
 ## 2. Who it is for

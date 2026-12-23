@@ -15,6 +15,18 @@ class Holiday extends Model
 {
     use BelongsToSchool, BelongsToSession, SoftDeletesKeepingKeys;
 
+    /**
+     * Who the day is a holiday for (payroll design §5.3). A staff holiday is
+     * never a salary cut. Rows from before the column are `both`.
+     */
+    public const APPLIES_STUDENTS = 'students';
+
+    public const APPLIES_STAFF = 'staff';
+
+    public const APPLIES_BOTH = 'both';
+
+    public const APPLIES_TO = [self::APPLIES_STUDENTS, self::APPLIES_STAFF, self::APPLIES_BOTH];
+
     /** Its unique code or name carries `alive`, so a removed row frees it. */
     protected bool $keepsKeysAlive = true;
 

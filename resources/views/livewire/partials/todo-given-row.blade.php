@@ -11,7 +11,7 @@
 
 <li wire:key="given-{{ $todo->id }}" class="group flex items-start gap-4 border-t border-line-soft px-6 py-4 transition-colors duration-200 first:border-t-0 hover:bg-surface-alt">
     <span class="mt-0.5 grid h-9 w-9 shrink-0 place-items-center bg-surface-dark text-sm font-medium text-on-dark" aria-hidden="true">
-        {{ collect(explode(' ', $tasks->nameOf($todo->user)))->filter()->take(2)->map(fn ($p) => mb_strtoupper(mb_substr($p, 0, 1)))->implode('') }}
+        {{ collect(explode(' ', $tasks->holderOf($todo)))->filter()->take(2)->map(fn ($p) => mb_strtoupper(mb_substr($p, 0, 1)))->implode('') }}
     </span>
 
     <div class="flex min-w-0 flex-1 flex-col gap-1">
@@ -22,8 +22,12 @@
         ])>{{ $todo->title }}</p>
 
         <p class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-muted">
-            <span class="font-medium text-ink-soft">{{ $tasks->nameOf($todo->user) }}</span>
+            <span class="font-medium text-ink-soft">{{ $tasks->holderOf($todo) }}</span>
             <span class="t-overline px-2 py-0.5 {{ $tone }}">{{ \App\Models\Todo::statusLabel($todo->status) }}</span>
+
+            @unless ($todo->user_id)
+                <span class="t-overline bg-surface-sunk px-2 py-0.5 text-ink-muted" title="{{ __('It waits on their list until they are given a login.') }}">{{ __('No login yet') }}</span>
+            @endunless
 
             @if ($todo->isDone())
                 <span>{{ __('Done :when', ['when' => $todo->completed_at->isToday() ? $todo->completed_at->format('H:i') : $todo->completed_at->translatedFormat('j M, H:i')]) }}</span>
@@ -54,10 +58,12 @@
         @endif
     </div>
 
+    @can('todo.use:delete')
     <button
         type="button"
         wire:click="$set('confirmingWithdraw', {{ $todo->id }})"
         class="t-label shrink-0 px-2 py-1 text-sm text-ink-muted transition-colors duration-200 hover:text-error lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100"
-        aria-label="{{ __('Take back “:title” from :name', ['title' => $todo->title, 'name' => $tasks->nameOf($todo->user)]) }}"
+        aria-label="{{ __('Take back “:title” from :name', ['title' => $todo->title, 'name' => $tasks->holderOf($todo)]) }}"
     >{{ $todo->isDone() ? __('Remove') : __('Take back') }}</button>
+    @endcan
 </li>

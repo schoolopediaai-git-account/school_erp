@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -16,7 +17,15 @@ class FeeReceiptLine extends Model
 {
     public $timestamps = false;
 
+    /** A fee deleted off its receipt (FeeEntryRemovalService). */
+    public const NOT_REMOVED = 'not_removed';
+
     protected $guarded = [];
+
+    protected static function booted(): void
+    {
+        static::addGlobalScope(self::NOT_REMOVED, fn (Builder $query) => $query->whereNull($query->getModel()->qualifyColumn('removed_at')));
+    }
 
     protected function casts(): array
     {
@@ -30,7 +39,7 @@ class FeeReceiptLine extends Model
     /** @return BelongsTo<FeeReceipt, $this> */
     public function receipt(): BelongsTo
     {
-        return $this->belongsTo(FeeReceipt::class, 'fee_receipt_id');
+        return $this->belongsTo(FeeReceipt::class, 'fee_receipt_id')->withoutGlobalScope(FeeReceipt::NOT_REMOVED);
     }
 
     /** @return BelongsTo<FeeDemand, $this> may be null once a demand is gone */

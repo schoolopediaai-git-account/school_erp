@@ -58,36 +58,35 @@ kind, and the timetable finds one free. A classroom with a section in it says
 
 ## 3. Periods and teachers — Academics → Timetable setup
 
-Pick a class (a list on the left; a picker on a phone). Each class shows
-whether it is **Ready**, **missing teachers**, **over the week** or **not
-planned**.
+Pick a class from the list on the left (a picker on a phone). Each class says
+**✓ Done**, **Not started**, **Too many periods**, or what it still needs
+(*2 teachers needed*, *Class teacher needed*). Above the list, **All** shows
+every class and **To do** only the classes not done yet. The class you have
+open always stays in the list — marked *(open)* when the filter would hide it.
 
-- **Section** — beside the class name, choose *All sections* (they sit side by
-  side) or one section on its own, which is easier to read when a class runs
-  three or four.
-- **Teachers and rooms** come first, right under the class: for each section,
-  the **class teacher** (takes the first period), the **home room**, and the
-  **teacher for each subject**. The list shows who teaches the subject, with
-  their periods this week out of their limit (*Anita Rao · 28/32*). Every teacher box is searchable — click it
-  and type a few letters of the name. Somebody
-  new for a subject? Tick **Show every teacher**. On a phone, pick the section
-  with the A / B / C buttons.
-- **The week it fits** — the class's bell holds, say, 45 periods; the subjects
-  below must add up to that. Fewer shows as free periods; more is flagged in
-  red.
-- **Periods per week** — **− / +** for each subject. **0** keeps the subject on
-  the report card but out of the timetable. The rules under each subject (on a
-  phone, tap *Change*):
-  - **Doubles** — how many of its periods come as two back to back (a
-    practical).
-  - **Most a day** — Maths with 8 periods in a 6-day week needs 2 on some days.
-  - **Room** — its own classroom, or a lab, the library, the playground.
-  - **Best time** — any time, morning, or after lunch.
-Each subject in **Periods per week** also names its teachers (*A Anita Rao ·
-B Farah Khan*) with a **Change** link back up to the table.
+- **This class has 45 periods a week. Given out: 40. Free: 5.** — the subjects
+  must add up to the week. Free periods are fine; too many shows in red.
+- **Quick start** — **Fill periods for me** shares the week's periods evenly
+  between the subjects in one click (it asks first, as it replaces what is
+  set). Or pick **Same as class…** and press **Copy**. Then change only what is
+  different with **− / +**.
+- **Section** — for a class with sections, the A / B / C buttons pick whose
+  teachers you are setting. A number on a button is how many teachers it still
+  needs.
+- **Class teacher** — pick from the list. They take the first period each day.
+  If they are already class teacher of another section, the screen asks first.
+  **Classroom (optional)** is the room the section sits in.
+- **Each subject** — **Periods a week** with **− / +**, and the **Teacher** from
+  the list. Under the name: their periods in the week out of their most
+  (*28 of 32 periods*). **0** periods keeps a subject on the report card but
+  out of the timetable.
+- **More options** shows four more columns: **Room** (a lab or the ground),
+  **Time of day** (any time, morning, after lunch), **Double periods** (two in
+  a row, for a practical) and **Most in one day**.
 
-Every change saves as you make it; a message confirms it. A teacher can be
-class teacher of only one section.
+Every change saves by itself; a message confirms it. Choosing teachers needs
+Edit on Class teachers; without it the names are shown, not changed. The full
+Class teachers page is still there for marks-only subjects.
 
 ## 4. Teacher load — Staff → Teacher load
 
@@ -98,7 +97,9 @@ take a subject.
 
 **Tap a teacher** to set:
 
-- **Limits** — periods a day, a week, and in a row.
+- **Limits** — periods a day, a week, and in a row. A teacher with no limits
+  of their own gets the school's, set on System → School details → *Teacher
+  limits for the timetable* (7 a day, 32 a week, 4 in a row until changed).
 - **Never free** — tap the periods they cannot teach (office work, another
   campus); tap a day's name to block the whole day.
 - **Can teach** — the subjects offered for them first on Timetable setup.

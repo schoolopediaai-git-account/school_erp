@@ -1,3 +1,5 @@
+import { word } from './words';
+
 /*
  | Searchable select
  |
@@ -21,11 +23,23 @@
 export default function searchableSelect(config = {}) {
     return {
         open: false,
+        panelStyle: '',
         query: '',
         active: -1,
         value: '',
         options: [],
-        placeholder: config.placeholder || 'Select',
+        placeholder: config.placeholder || word('Select'),
+        // The school list behind it, when it has one: a value added through
+        // "+ Add to …" (QuickLookup) joins it here, and is chosen in the
+        // dropdown that asked for it.
+        lookup: config.lookup || null,
+        lookupKey: config.lookupKey || 'code',
+        origin: config.origin || null,
+        // A value just added and chosen here, held until Livewire has redrawn
+        // the list with it: the redraw replaces the <option> added in the
+        // browser, and the choice would go with it - the component's data
+        // already holds the value, so nothing would ever put it back.
+        pending: null,
         // A search box over three choices is noise. Long lists get one.
         searchThreshold: config.searchThreshold ?? 8,
 
@@ -57,13 +71,41 @@ export default function searchableSelect(config = {}) {
                 }
             }
 
+            // After Livewire has redrawn the list, put a just-added value back
+            // (see `pending`) - once everything the redraw set off has run.
+            // Only the redraw of the component this dropdown sits in counts:
+            // the popup's own redraw comes first and would spend it too early.
+            const settle = () => setTimeout(() => {
+                if (select && this.pending !== null && Array.from(select.options).some((o) => o.value === this.pending)) {
+                    select.value = this.pending
+                    this.pending = null
+                }
+
+                sync()
+            })
+
             sync()
             this.$nextTick(sync)
             document.addEventListener('livewire:initialized', sync)
             document.addEventListener('livewire:navigated', sync)
-            window.Livewire?.hook?.('morphed', sync)
+            window.Livewire?.hook?.('morphed', ({ el } = {}) => {
+                sync()
+
+                if (select && el?.contains?.(select)) settle()
+            })
 
             select?.addEventListener('change', sync)
+
+            // The list is fixed to the screen, so it follows its button when
+            // the page or the table under it scrolls - but not when the list
+            // scrolls itself.
+            const follow = (event) => {
+                if (this.open && ! this.$refs.panel?.contains(event.target)) this.place()
+            }
+
+            window.addEventListener('scroll', follow, true)
+            window.addEventListener('resize', follow)
+
 
             // The list itself can change under us: picking a class sends back
             // that class's sections, and Livewire morphs new <option>s into the
@@ -76,6 +118,31 @@ export default function searchableSelect(config = {}) {
                 })
 
                 observer.observe(select, { childList: true, subtree: true, characterData: true, attributes: true })
+            }
+        },
+
+        /**
+         * A value added to this dropdown's school list (QuickLookup): every
+         * dropdown of the list gains it; the one that asked selects it.
+         * Bound with x-on:lookup-added.window, so Alpine removes it with the
+         * component.
+         */
+        lookupAdded(added = {}) {
+            const select = this.$refs.native
+
+            if (! this.lookup || ! select || added.type !== this.lookup) return
+
+            // An id-keyed select takes the new row's id; the rest its code.
+            const value = this.lookupKey === 'id' ? String(added.id) : added.code
+
+            if (! Array.from(select.options).some((option) => option.value === value)) {
+                select.add(new Option(added.label, value))
+                this.options = [...this.options, { value, label: added.label }]
+            }
+
+            if (added.origin === this.origin) {
+                this.select({ value, label: added.label })
+                this.pending = value
             }
         },
 
@@ -118,9 +185,42 @@ export default function searchableSelect(config = {}) {
             this.active = Math.max(0, this.filtered.findIndex((o) => o.value === this.value))
 
             this.$nextTick(() => {
+                this.place()
                 if (this.showSearch) this.$refs.search?.focus()
                 this.scrollToActive()
             })
+        },
+
+        /**
+         * Puts the list under its button (above it when there is no room
+         * below), as wide as the button and kept on screen. Fixed, because the
+         * overflow-x-auto wrapper round every table clips anything absolute.
+         * A drawer's transform moves "fixed" to the drawer's corner, so the
+         * list is measured where it landed and nudged by the difference.
+         */
+        place() {
+            const panel = this.$refs.panel
+            const trigger = this.$refs.trigger
+            if (! panel || ! trigger) return
+
+            const gap = 4
+            const edge = 8
+            const rect = trigger.getBoundingClientRect()
+
+            this.panelStyle = `top: 0px; left: 0px; width: ${rect.width}px;`
+            panel.style.cssText += this.panelStyle
+
+            const origin = panel.getBoundingClientRect()
+            const width = panel.offsetWidth
+            const height = panel.offsetHeight
+
+            const left = Math.max(edge, Math.min(rect.left, window.innerWidth - width - edge))
+            const below = rect.bottom + gap
+            const top = below + height > window.innerHeight - edge && rect.top - gap - height > edge
+                ? rect.top - gap - height
+                : below
+
+            this.panelStyle = `top: ${top - origin.top}px; left: ${left - origin.left}px; width: ${rect.width}px;`
         },
 
         close() {
@@ -130,6 +230,7 @@ export default function searchableSelect(config = {}) {
         },
 
         select(option) {
+            this.pending = null
             this.value = option.value
             this.commit()
             this.close()

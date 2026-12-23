@@ -66,6 +66,7 @@ These values are the reference's own, taken from `design/reference/css/tokens.cs
 **Layout comes from the reference too** — this is the half that usually gets missed:
 
 - Content runs **full width** inside the gutter on every app screen (see Container above); prose and forms carry their own max width.
+- Every screen is laid out on a **12-column grid** (owner, 2026-12-04): `grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-x-(--gutter)`, each block takes `lg:col-span-*` adding up to 12 in a row (form 4 + list 8, filters 3 or 4 each, full-width table 12). Below `lg` blocks stack in one column. No fixed-width column tracks such as `lg:grid-cols-[22rem_1fr]`.
 - A **header band** at the top: school name/logo left, actions right, thin border below. Same shape on every page.
 - **Section rhythm:** heading → thin rule → content. The spacing scale is the reference's, not per-screen improvisation.
 - **Card grids** are even and separated by borders, not shadows.

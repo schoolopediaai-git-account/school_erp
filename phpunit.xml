@@ -18,6 +18,8 @@
         </include>
     </source>
     <php>
+        <!-- The whole suite in one run builds many PDFs; 512M ran out (2026-10-22). -->
+        <ini name="memory_limit" value="1536M"/>
         <env name="APP_ENV" value="testing"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
@@ -34,5 +36,11 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <!-- Tests never call the real Claude API or Cloudflare, whatever the
+             machine's environment holds: the admission tests bind a fake
+             reader and fake the HTTP call. -->
+        <env name="ANTHROPIC_API_KEY" value="" force="true"/>
+        <env name="TURNSTILE_SITE_KEY" value="" force="true"/>
+        <env name="TURNSTILE_SECRET_KEY" value="" force="true"/>
     </php>
 </phpunit>

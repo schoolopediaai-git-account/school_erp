@@ -74,7 +74,7 @@ class UploadHandler
             return $this->storeAsIs($file, $directory, $disk, $mime, 'pdf', $originalBytes, $originalName);
         }
 
-        throw new RuntimeException("Unsupported file type [{$mime}]. Upload an image or a PDF.");
+        throw new RuntimeException(__('Unsupported file type [:type]. Upload an image or a PDF.', ['type' => $mime]));
     }
 
     private function storeImage(
@@ -114,7 +114,7 @@ class UploadHandler
         }
 
         if ($encoded === null) {
-            throw new RuntimeException('Could not encode the image.');
+            throw new RuntimeException(__('Could not encode the image.'));
         }
 
         $path = $this->path($directory, 'webp');

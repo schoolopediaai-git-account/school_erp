@@ -40,7 +40,7 @@ it('holds up on a phone', function () {
         timetableNoSidewaysScroll($browser);
         $browser->resize(390, 2400)->pause(600)->screenshot('tt-bell-phone')->resize(390, 844);
 
-        $browser->visit('/timetable/setup')->waitForText('Periods per week', 10);
+        $browser->visit('/timetable/setup')->waitForText('This class has', 10);
         timetableNoSidewaysScroll($browser);
         $browser->resize(390, 3600)->pause(800)->screenshot('tt-setup-phone')->resize(390, 844);
 
@@ -66,7 +66,7 @@ it('lays out on a desktop', function () {
         $browser->resize(1440, 1000)->script("document.querySelector('button[aria-label=\"Starts time\"]').click();");
         $browser->pause(500)->screenshot('tt-bell-clock-desktop');
 
-        $browser->visit('/timetable/setup?class='.SchoolClass::where('code', 'IX')->value('id'))->waitForText('Teachers and rooms', 10)
+        $browser->visit('/timetable/setup?class='.SchoolClass::where('code', 'IX')->value('id'))->waitForText('This class has', 10)
             ->resize(1440, 2600)->pause(900)->screenshot('tt-setup-desktop');
 
         $browser->resize(1440, 1000)->visit('/timetable/teachers')->waitForText('TEACHERS', 10)

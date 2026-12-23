@@ -1,12 +1,16 @@
 {{-- The bell, beside the account. `click.outside` is on the wrapper, not the
      panel: on the panel it would also fire for the trigger and close the menu
-     in the same click that opened it. --}}
+     in the same click that opened it.
+
+     No wire:poll: bellWatch (resources/js/notification-popups.js) asks
+     `check` every 30 seconds while the tab is in view, and pops up what is
+     new. --}}
 <div
     class="relative"
-    x-data="{ bell: false }"
+    x-data="bellWatch({ user: {{ (int) auth()->id() }} })"
     @click.outside="bell = false"
     @keydown.escape.window="bell = false"
-    wire:poll.60s
+    @bell-popups.window="arrived($event.detail.items)"
 >
     <button
         type="button"
@@ -103,6 +107,23 @@
             @endforelse
         </ol>
 
+        {{-- Desktop alerts: the browser asks only after this click, never on
+             page load. Hidden once answered or where the browser has none. --}}
+        <div x-cloak x-show="alerts === 'default' || alerts === 'denied'" class="border-t border-line px-4 py-3">
+            <button
+                type="button"
+                x-show="alerts === 'default'"
+                @click="enableAlerts()"
+                class="t-label flex w-full items-center gap-2 text-left text-copper transition-colors hover:text-copper-deep"
+            >
+                <x-nav-icon name="bell" class="h-4 w-4" />
+                {{ __('Turn on desktop alerts') }}
+            </button>
+            <p x-show="alerts === 'denied'" class="text-sm text-ink-muted">
+                {{ __('Desktop alerts are blocked for this site. Allow notifications in the browser settings to turn them on.') }}
+            </p>
+        </div>
+
         <a
             href="{{ route('notifications.index') }}"
             wire:navigate
@@ -115,4 +136,63 @@
             </svg>
         </a>
     </div>
+
+    {{-- New notifications pop up here, bottom right (full width at a phone,
+         inside the 16px gutter). Teleported to the body: below lg the bell
+         itself sits in a hidden bar, and the popups must still show. Up to
+         three, newest on top; each goes after 10 seconds unless the pointer
+         or focus is on it. The word "New" carries the meaning; the accent
+         only reinforces it. --}}
+    <template x-teleport="body">
+        <div
+            class="pointer-events-none fixed inset-x-0 bottom-0 z-[59] flex flex-col items-stretch gap-2 px-4 pb-4 sm:items-end sm:px-6 sm:pb-6"
+            aria-live="polite"
+            aria-relevant="additions"
+        >
+            <template x-for="popup in popups" :key="popup.id">
+                <div
+                    x-transition:enter="transition ease-out duration-150"
+                    x-transition:enter-start="opacity-0 translate-y-2"
+                    x-transition:enter-end="opacity-100 translate-y-0"
+                    class="pointer-events-auto w-full border border-line border-l-[3px] bg-surface sm:w-[24rem]"
+                    :class="{
+                        'border-l-amber': popup.accent === 'amber',
+                        'border-l-success': popup.accent === 'success',
+                        'border-l-error': popup.accent === 'error',
+                        'border-l-stone': popup.accent === 'stone',
+                    }"
+                    style="box-shadow: var(--shadow-navbar);"
+                    role="status"
+                    data-bell-popup
+                    @mouseenter="hold(popup.id)"
+                    @mouseleave="resume(popup.id)"
+                    @focusin="hold(popup.id)"
+                    @focusout="resume(popup.id)"
+                >
+                    <div class="flex items-start gap-3 px-4 pt-3">
+                        <span
+                            class="mt-0.5 grid h-8 w-8 shrink-0 place-items-center bg-surface-sunk"
+                            :class="{
+                                'text-amber': popup.accent === 'amber',
+                                'text-success': popup.accent === 'success',
+                                'text-error': popup.accent === 'error',
+                                'text-stone': popup.accent === 'stone',
+                            }"
+                            x-html="popup.icon"
+                            aria-hidden="true"
+                        ></span>
+                        <div class="min-w-0 flex-1">
+                            <p class="t-overline text-ink-muted" x-text="popup.overline || @js(__('New notification'))"></p>
+                            <p class="mt-0.5 text-body leading-5 font-medium text-ink" x-text="popup.title"></p>
+                            <p x-show="popup.body" class="mt-0.5 line-clamp-3 text-sm leading-5 text-ink-muted" x-text="popup.body"></p>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-end gap-2 px-4 pt-2 pb-3">
+                        <x-button variant="ghost" size="sm" @click="close(popup.id)">{{ __('Cancel') }}</x-button>
+                        <x-button size="sm" @click="open(popup.id)">{{ __('Open') }}</x-button>
+                    </div>
+                </div>
+            </template>
+        </div>
+    </template>
 </div>

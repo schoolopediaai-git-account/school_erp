@@ -20,6 +20,7 @@ use App\Models\Student;
 use App\Models\StudentAttendance;
 use App\Models\User;
 use App\Services\AttendanceService;
+use App\Support\Attendance\AttendanceStatus;
 use App\Support\Context\SchoolContext;
 use App\Support\Lookups\LookupCatalogue;
 use Illuminate\Support\Carbon;
@@ -51,6 +52,9 @@ beforeEach(function () {
     $this->class = SchoolClass::create(['school_id' => $this->school->id, 'code' => 'VI', 'name' => 'Class VI', 'sequence' => 60]);
     $this->sectionA = Section::create(['school_id' => $this->school->id, 'name' => 'A']);
     $this->sectionB = Section::create(['school_id' => $this->school->id, 'name' => 'B']);
+    foreach ([$this->sectionA, $this->sectionB] as $section) {
+        $this->class->sections()->attach($section->id, ['school_id' => $this->school->id, 'is_active' => true]);
+    }
 
     app(SchoolContext::class)->forget();
     app(LookupCatalogue::class)->forget();
@@ -125,6 +129,35 @@ it('updates a day on a second save instead of counting it twice', function () {
         ->and(StudentAttendance::where('student_id', $this->aarav->id)->value('status'))->toBe('L');
 });
 
+it('saves preparation leave for a student and counts it as a day attended', function () {
+    $counts = $this->attendance->saveSection($this->class, $this->sectionA, today(), [
+        $this->aarav->id => ['status' => 'PL'],
+    ]);
+
+    expect($counts)->toMatchArray(['P' => 2, 'PL' => 1])
+        ->and(StudentAttendance::where('student_id', $this->aarav->id)->value('status'))->toBe('PL')
+        ->and(AttendanceStatus::weight('PL'))->toBe(1.0)
+        // Staff have no preparation leave.
+        ->and(AttendanceStatus::forStaff())->not->toContain('PL');
+});
+
+it('marks RTE students with a badge beside the name on the marking screen', function () {
+    $this->aarav->update(['is_rte' => true]);
+    $this->bela->update(['concession_type_id' => app(LookupCatalogue::class)->id('concession_type', 'RTE')]);
+
+    $html = Livewire::actingAs($this->user)
+        ->test(StudentAttendanceScreen::class)
+        ->call('open', $this->class->id, $this->sectionA->id)
+        ->html();
+    $html = preg_replace('/<!--\[if (?:END)?BLOCK\]><!\[endif\]-->/', '', $html); // Livewire's @if markers
+
+    // Ticked RTE and RTE as the concession both get it; Chirag does not.
+    expect($html)->toMatch('/Aarav [^<]*<\/span>\s*<span data-rte/')
+        ->and($html)->toMatch('/Bela [^<]*<\/span>\s*<span data-rte/')
+        ->and($html)->not->toMatch('/Chirag [^<]*<\/span>\s*<span data-rte/')
+        ->and(substr_count($html, 'data-rte'))->toBe(2);
+});
+
 it('ignores a student who is not on the section\'s roll', function () {
     $this->attendance->saveSection($this->class, $this->sectionA, today(), [$this->other->id => ['status' => 'A']]);
 
@@ -159,8 +192,9 @@ it('opens a register from the class and section pickers', function () {
         ->assertDontSee('Aarav');
 });
 
-it('picks the only section for you', function () {
+it('leaves even the only section for you to pick', function () {
     $solo = SchoolClass::create(['school_id' => $this->school->id, 'code' => 'VII', 'name' => 'Class VII', 'sequence' => 70]);
+    $solo->sections()->attach($this->sectionA->id, ['school_id' => $this->school->id, 'is_active' => true]);
     $student = Student::factory()->create(['school_id' => $this->school->id, 'first_name' => 'Esha']);
     Enrollment::create([
         'school_id' => $this->school->id, 'academic_session_id' => $this->session->id, 'student_id' => $student->id,
@@ -170,7 +204,9 @@ it('picks the only section for you', function () {
     Livewire::actingAs($this->user)
         ->test(StudentAttendanceScreen::class)
         ->set('classId', $solo->id)
-        ->assertSet('sectionId', $this->sectionA->id)
+        ->assertSet('sectionId', null)
+        ->assertSee('Now choose the section to mark.')
+        ->set('sectionId', $this->sectionA->id)
         ->assertSee('Esha');
 });
 
@@ -287,7 +323,7 @@ it('counts a month over the days actually marked, half day as half', function ()
         ->and(collect($register['days'])->firstWhere(fn ($d) => $d['date']->toDateString() === '2026-09-06')['closed'])->toBe('Sunday');
 });
 
-it('draws the register and exports it as CSV', function () {
+it('draws the register and exports it to Excel', function () {
     $this->attendance->saveSection($this->class, $this->sectionA, today(), [$this->bela->id => ['status' => 'A']]);
 
     Livewire::actingAs($this->user)
@@ -296,7 +332,7 @@ it('draws the register and exports it as CSV', function () {
         ->assertSee('Bela')
         ->assertSee('Low')
         ->call('export')
-        ->assertFileDownloaded('attendance-class-vi-a-2026-09.csv');
+        ->assertFileDownloaded('attendance-class-vi-a-2026-09.xlsx');
 });
 
 it('reads the month as people, lowest first, or as a calendar of who was away', function () {
@@ -342,7 +378,7 @@ it('reads the staff month on its own screen', function () {
         ->assertSee('On duty')
         ->assertDontSee('Aarav')
         ->call('export')
-        ->assertFileDownloaded('attendance-staff-2026-09.csv');
+        ->assertFileDownloaded('attendance-staff-2026-09.xlsx');
 });
 
 it('sums the session month by month, April to March, for one section', function () {
@@ -391,7 +427,7 @@ it('shows every section by the year, and opens one to its students', function ()
         ->assertSee('Bela')
         ->assertDontSee('Dhruv')
         ->call('export')
-        ->assertFileDownloaded('attendance-year-class-vi-a-2026-27.csv');
+        ->assertFileDownloaded('attendance-year-class-vi-a-2026-27.xlsx');
 
     // The section carries over to its month report.
     $screen->call('show', 'month')->assertSet('for', $key)
@@ -542,7 +578,7 @@ it('lists the students below the line, lowest first', function () {
         ->assertDontSee('Aarav')
         ->assertSee('33.3%')
         ->call('export')
-        ->assertFileDownloaded('attendance-below-75-2026-09-01-to-2026-09-09.csv');
+        ->assertFileDownloaded('attendance-below-75-2026-09-01-to-2026-09-09.xlsx');
 });
 
 it('summarises every section over a range', function () {
@@ -595,4 +631,51 @@ it('hides a menu entry once its ability is defined and refused', function () {
         ->assertDontSee(route('reports.attendance.staff'))
         ->assertSee(route('reports.attendance.students'))
         ->assertSee(route('attendance.staff'));
+});
+
+it('opens on the session’s last day once the picked session is over, and keeps days inside it', function () {
+    // Session rule (owner, 2026-12-06).
+    $old = AcademicSession::create([
+        'school_id' => $this->school->id, 'name' => '2025-26', 'starts_on' => '2025-04-01', 'ends_on' => '2026-03-31',
+    ]);
+    $this->user->forceFill(['academic_session_id' => $old->id])->save();
+    app(SchoolContext::class)->forget();
+
+    Livewire::actingAs($this->user)->test(StudentAttendanceScreen::class)
+        ->assertSet('date', '2026-03-31')
+        ->call('shiftDay', 1)->assertSet('date', '2026-03-31')
+        ->call('shiftDay', -1)->assertSet('date', '2026-03-30')
+        ->call('goToday')->assertSet('date', '2026-03-31');
+
+    // A bookmark from this year lands on the old year's nearest day.
+    Livewire::actingAs($this->user)
+        ->withQueryParams(['date' => '2026-09-01'])
+        ->test(StudentAttendanceScreen::class)
+        ->assertSet('date', '2026-03-31');
+
+    Livewire::actingAs($this->user)
+        ->withQueryParams(['date' => '2025-01-15'])
+        ->test(StudentAttendanceScreen::class)
+        ->assertSet('date', '2025-04-01');
+});
+
+it('stays on today when the picked session has not started yet', function () {
+    // Owner, 2026-12-06: a coming session opens on today, never on a future day.
+    $next = AcademicSession::create([
+        'school_id' => $this->school->id, 'name' => '2030-31', 'starts_on' => '2030-04-01', 'ends_on' => '2031-03-31',
+    ]);
+    $this->user->forceFill(['academic_session_id' => $next->id])->save();
+    app(SchoolContext::class)->forget();
+
+    $today = today()->toDateString();
+
+    Livewire::actingAs($this->user)->test(StudentAttendanceScreen::class)
+        ->assertSet('date', $today)
+        ->call('shiftDay', 1)->assertSet('date', $today)
+        ->call('goToday')->assertSet('date', $today);
+
+    Livewire::actingAs($this->user)
+        ->withQueryParams(['date' => '2030-06-01'])
+        ->test(StudentAttendanceScreen::class)
+        ->assertSet('date', $today);
 });

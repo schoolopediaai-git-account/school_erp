@@ -1,8 +1,26 @@
+{{-- Marking is the page's Edit (Settings -> Permissions). With View alone
+     the registers open read-only: no status buttons, no bulk buttons, no
+     save bar, and the words never ask anyone to mark. --}}
+@php $canMark = Gate::allows('attendance.mark:edit'); @endphp
 <div class="flex flex-col gap-5 sm:gap-8">
     <x-page-header
         :title="__('Student attendance')"
-        :subtitle="__('Everybody starts present — tap only who is not. Every change saves itself.')"
-    />
+        :subtitle="$canMark
+            ? __('Everybody starts present — tap only who is not. Every change saves itself.')
+            : __('Who was present, class by class and day by day.')"
+    >
+        <x-slot:actions>
+            <x-button @click="$dispatch('guide-start')" variant="ghost" dusk="show-me-how">{{ __('Show me how') }}</x-button>
+            {{-- Bringing in attendance kept in Excel writes the register: the page's Edit. --}}
+            @if ($canMark)
+                <x-button variant="ghost" :href="route('attendance.import')" wire:navigate data-print-hide dusk="import-attendance">{{ __('Import from Excel') }}</x-button>
+            @endif
+        </x-slot:actions>
+    </x-page-header>
+
+    {{-- One walk-through for picking a section, another for the register
+         itself: each shows once, the second on the first section opened. --}}
+    <x-guide :id="$guideId" :steps="$guide" />
 
     {{-- Three choices, in the order a teacher thinks them: which class,
          which section, which day. The list to mark appears under them.
@@ -28,7 +46,7 @@
         @endif
 
         <div :class="open ? 'flex' : 'hidden sm:flex'" class="flex-col gap-4 sm:gap-5">
-        <div class="grid grid-cols-2 gap-3 sm:gap-5 lg:max-w-2xl">
+        <div class="grid grid-cols-2 gap-3 sm:gap-5 lg:max-w-2xl" data-guide="pick">
             <x-form.select
                 name="classId"
                 :label="__('Class')"
@@ -49,7 +67,9 @@
             </div>
         </div>
 
-        @include('livewire.attendance.partials.day-bar')
+        <div data-guide="day">
+            @include('livewire.attendance.partials.day-bar')
+        </div>
         </div>
     </section>
 
@@ -63,13 +83,13 @@
         @endphp
 
         @if ($classId)
-            <p class="border-l-[3px] border-l-copper bg-surface-tint px-5 py-3 text-body text-ink-soft">{{ __('Now choose the section to mark.') }}</p>
+            <p class="border-l-[3px] border-l-copper bg-surface-tint px-5 py-3 text-body text-ink-soft">{{ $canMark ? __('Now choose the section to mark.') : __('Now choose the section.') }}</p>
         @endif
 
         {{-- A white card with a coloured top rule, like every section of the
              page. Amber: the chooser above is copper. Where the day stands
              is its first line; the list below is the detail. --}}
-        <x-card :title="__('Or pick from the day’s list')" tone="raised" accent="amber">
+        <x-card :title="__('Or pick from the day’s list')" tone="raised" accent="amber" data-guide="day-list">
             <p class="-mt-2 mb-5 text-sm text-ink-muted">
                 <span class="t-num font-medium text-ink">{{ $doneSections }} / {{ $totalSections }}</span> {{ __('sections marked') }}
                 @if ($percentAll !== null) · <span class="t-num font-medium text-ink">{{ number_format($percentAll, 1) }}%</span> {{ __('attendance') }} @endif
@@ -78,7 +98,11 @@
         @if ($sheet->isEmpty())
             <div class="flex flex-col items-start gap-3 border-l-[3px] border-l-line-strong bg-surface-sunk px-6 py-8">
                 <p class="t-overline text-ink-muted">{{ __('Nobody to mark') }}</p>
-                <p class="max-w-prose text-body leading-6 text-ink-soft">{{ __('No student is enrolled in a class this session. Admit students and put them in a section, and their sections appear here.') }}</p>
+                <p class="text-body leading-6 text-ink-soft">
+                    {{ Gate::allows('students.view:add')
+                        ? __('No student is enrolled in a class this session. Admit students and put them in a section, and their sections appear here.')
+                        : __('No student is enrolled in a class this session.') }}
+                </p>
             </div>
         @else
             {{-- Phone: one line per section - which, how many, done or not -
@@ -98,7 +122,7 @@
                             </span>
                             @if ($done)
                                 <span class="t-overline shrink-0 bg-success-fill px-2 py-1 text-success">{{ __('Done') }}@if ($row['counts']['A']) · {{ $row['counts']['A'] }} A @endif</span>
-                            @elseif ($refusal)
+                            @elseif ($refusal || ! $canMark)
                                 <span class="t-overline shrink-0 text-ink-muted">{{ __('View') }} ›</span>
                             @else
                                 <span class="t-overline shrink-0 bg-warning-fill px-2 py-1 text-warning">{{ $row['marked'] > 0 ? __(':n of :t', ['n' => $row['marked'], 't' => $row['total']]) : __('Mark') }} ›</span>
@@ -142,7 +166,7 @@
                                         <span class="t-overline bg-warning-fill px-2 py-1 text-warning">{{ __('Pending') }}</span>
                                     @endif
                                 </td>
-                                <td class="t-num px-4 py-3 text-ink" data-label="{{ __('Present') }}">{{ $row['marked'] ? $row['counts']['P'] + $row['counts']['L'] : '—' }}</td>
+                                <td class="t-num px-4 py-3 text-ink" data-label="{{ __('Present') }}">{{ $row['marked'] ? $row['counts']['P'] + $row['counts']['L'] + $row['counts']['PL'] : '—' }}</td>
                                 <td class="t-num px-4 py-3" data-label="{{ __('Absent') }}">
                                     <span @class(['text-error font-medium' => $row['counts']['A'] > 0, 'text-ink-muted' => $row['counts']['A'] === 0])>{{ $row['marked'] ? $row['counts']['A'] : '—' }}</span>
                                 </td>
@@ -160,8 +184,8 @@
                                 </td>
                                 <td class="px-6 py-3" data-cell="actions" x-on:click.stop>
                                     <div class="flex justify-end">
-                                        <x-button :variant="$done ? 'ghost' : 'primary'" size="sm" wire:click="open({{ $args }})">
-                                            {{ $done ? __('Edit') : ($refusal ? __('View') : __('Mark')) }}
+                                        <x-button :variant="$done || ! $canMark ? 'ghost' : 'primary'" size="sm" wire:click="open({{ $args }})">
+                                            {{ ! $canMark || ($refusal && ! $done) ? __('View') : ($done ? __('Edit') : __('Mark')) }}
                                         </x-button>
                                     </div>
                                 </td>
@@ -175,13 +199,17 @@
     @else
         {{-- ------------------------------------------- the marking grid --}}
         @php
-            $initialMarks = $roster->mapWithKeys(fn ($r) => [$r['enrollment']->student_id => $r['mark']?->status ?? 'P'])->all();
-            $initialNotes = $roster->mapWithKeys(fn ($r) => [$r['enrollment']->student_id => ['remark' => $r['mark']?->remark ?? '']])->all();
+            // A child whose parent's leave note is approved for the day starts
+            // on Leave, not Present - the same default the save uses
+            // (AttendanceService::studentDefault).
+            $initialMarks = $roster->mapWithKeys(fn ($r) => [$r['enrollment']->student_id => $r['mark']?->status ?? ($r['leave'] ? \App\Support\Attendance\AttendanceStatus::LEAVE : 'P')])->all();
+            $initialNotes = $roster->mapWithKeys(fn ($r) => [$r['enrollment']->student_id => ['remark' => $r['mark']?->remark ?? ($r['leave'] ? __('Leave note from parent') : '')]])->all();
             $alreadyMarked = $roster->filter(fn ($r) => $r['mark'] !== null)->count();
-            $readOnly = (bool) $refusal;
+            $readOnly = (bool) $refusal || ! $canMark;
         @endphp
 
         <section
+            data-guide="mark"
             wire:key="grid-{{ $date }}-{{ $class->id }}-{{ $section?->id ?? 0 }}"
             x-data="attendanceGrid({ marks: @js((object) $initialMarks), notes: @js((object) $initialNotes), codes: @js($codes), autosave: @js(! $readOnly), marked: @js($alreadyMarked > 0) })"
             data-leave-warning="{{ __('This section has changes that are not saved. Leave anyway?') }}"
@@ -193,31 +221,39 @@
             <x-card :lift="false" tone="raised" accent="copper">
             <div class="flex flex-col gap-6">
             <div class="flex items-start gap-3">
-                <x-button variant="ghost" size="sm" wire:click="close" aria-label="{{ __('Back to all sections') }}">‹ <span class="hidden sm:inline">{{ __('All sections') }}</span></x-button>
+                <x-button variant="ghost" size="sm" wire:click="close" aria-label="{{ __('Back to all sections') }}" data-guide="back">‹ <span class="hidden sm:inline">{{ __('All sections') }}</span></x-button>
                 <div class="min-w-0">
                     <h2 class="t-title text-lg leading-6 sm:text-xl sm:leading-7">{{ $class->name }}{{ $section ? ' · '.__('Section :s', ['s' => $section->name]) : '' }}</h2>
                     <p class="text-sm text-ink-muted">
                         {{ trans_choice('{1}1 student|[2,*]:count students', $roster->count(), ['count' => $roster->count()]) }}
-                        · {{ $alreadyMarked ? __('marked earlier, you are editing') : __('everybody starts present') }}
+                        · {{ ! $canMark
+                            ? ($alreadyMarked ? __('marked') : __('not marked yet'))
+                            : ($alreadyMarked ? __('marked earlier, you are editing') : __('everybody starts present')) }}
                     </p>
                 </div>
             </div>
 
             @if ($roster->isEmpty())
                 <p class="border-l-[3px] border-l-line-strong bg-surface-sunk px-5 py-4 text-body text-ink-soft">{{ __('Nobody is enrolled in this section this session.') }}</p>
+            @elseif (! $canMark && ! $alreadyMarked)
+                {{-- Read-only and unmarked: a list of forty "P"s would be a
+                     register nobody took. Say so instead. --}}
+                <p class="border-l-[3px] border-l-line-strong bg-surface-sunk px-5 py-4 text-body text-ink-soft">{{ __('Nobody has marked this section for this day yet.') }}</p>
             @else
-                @include('livewire.attendance.partials.grid-toolbar')
+                <div data-guide="bulk">
+                    @include('livewire.attendance.partials.grid-toolbar')
+                </div>
 
                 {{-- How to use it, said once, in the words a teacher uses. --}}
                 @unless ($readOnly)
                     <p class="text-sm text-ink-muted sm:text-sm">
                         <span class="sm:hidden">{{ __('Tap a status under each name · a reason box opens for anyone not present') }}</span>
-                        <span class="hidden sm:inline">{{ __('Click a name to switch present and absent. Keyboard: P A L H V, and ↑ ↓ to move.') }}</span>
+                        <span class="hidden sm:inline">{{ __('Click a name to switch present and absent. Keyboard: P A L H V R, and ↑ ↓ to move.') }}</span>
                     </p>
                 @endunless
 
                 {{-- The roster runs to the card's edges. --}}
-                <ol class="-mx-6 flex flex-col border-t border-t-line">
+                <ol class="-mx-6 flex flex-col border-t border-t-line" data-guide="register">
 
                     @foreach ($roster as $row)
                         @php
@@ -251,8 +287,8 @@
                                     <span class="t-num w-6 shrink-0 text-sm text-ink-muted">{{ $row['enrollment']->roll_no ?? '·' }}</span>
                                     <x-student-photo :student="$student" size="sm" class="hidden sm:block" />
                                     <span class="min-w-0">
-                                        <span class="block truncate text-body font-medium" :class="marks[{{ $id }}] === 'A' ? 'text-error' : 'text-ink'">{{ $student->fullName() }}</span>
-                                        <span class="t-num block truncate text-sm text-ink-muted">{{ $student->admission_no }}</span>
+                                        <span class="flex min-w-0 items-center"><span class="truncate text-body font-medium" :class="marks[{{ $id }}] === 'A' ? 'text-error' : 'text-ink'">{{ $student->fullName() }}</span><x-rte-badge :student="$student" class="ml-1 shrink-0" /></span>
+                                        <span class="t-num block truncate text-sm text-ink-muted">{{ $student->admission_no }}@if ($row['leave']) · <span class="font-sans">{{ __('Leave note approved') }}</span>@endif</span>
                                     </span>
                                 </button>
 
@@ -276,7 +312,7 @@
                     @endforeach
                 </ol>
 
-                <p class="-mt-6 border-t border-line pt-4 text-sm text-ink-muted" x-show="query !== '' || onlyOff" x-cloak>
+                <p class="-mt-6 border-t border-line pt-4 text-sm text-ink-muted" x-show="filtered" x-cloak>
                     {{ __('Filtered — the rows hidden are still saved with the rest.') }}
                 </p>
             @endif

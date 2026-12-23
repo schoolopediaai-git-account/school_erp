@@ -51,14 +51,18 @@ class GradeScaleService
             ->get();
     }
 
-    /** Start a scale from a template: its bands, and where it is usually used. */
+    /**
+     * Start a scale from a template: its grades. How they are given follows
+     * the bands (saveBands). A template's `part` / `classes` only feed the old
+     * matching, for a subject with no scale of its own.
+     */
     public function createFromTemplate(string $key, ?int $userId = null): GradeScale
     {
         $template = GradeScaleTemplates::find($key)
             ?? throw DomainRefusal::forField('template', __('Pick a scale to start from.'));
 
         return DB::transaction(function () use ($template, $key, $userId) {
-            $scale = $this->create($template['name'], $template['kind'], $key);
+            $scale = $this->create($template['name'], GradeScale::BOTH, $key);
             $version = $scale->versions()->first();
 
             $this->saveBands($version, array_map(fn (array $band) => [
@@ -69,8 +73,8 @@ class GradeScaleService
                 'fail' => $band['fail'] ?? false,
             ], $template['bands']), null, $userId);
 
-            $part = $template['part'] ? $this->catalogue->find('subject_kind', $template['part']) : null;
-            $classes = $template['classes']
+            $part = ($template['part'] ?? null) ? $this->catalogue->find('subject_kind', $template['part']) : null;
+            $classes = ($template['classes'] ?? [])
                 ? SchoolClass::query()->whereIn('code', $template['classes'])->pluck('id')->all()
                 : [];
 
@@ -81,17 +85,15 @@ class GradeScaleService
     }
 
     /** A new, empty scale - bands are added before it is used. */
-    public function create(string $name, string $kind, ?string $pattern = null): GradeScale
+    public function create(string $name, string $kind = GradeScale::BOTH, ?string $pattern = null): GradeScale
     {
         $name = trim($name);
 
         if ($name === '') {
-            throw DomainRefusal::forField('name', __('Give the scale a name, like “Scholastic”.'));
+            throw DomainRefusal::forField('name', __('Give the scale a name, like “A – E”.'));
         }
 
-        if (! in_array($kind, [GradeScale::MARKS, GradeScale::DIRECT], true)) {
-            throw DomainRefusal::forField('kind', __('Choose whether marks are turned into a grade or the grade is given directly.'));
-        }
+        $this->assertKind($kind);
 
         if (GradeScale::query()->where('name', $name)->exists()) {
             throw DomainRefusal::forField('name', __('There is already a scale called :name.', ['name' => $name]));
@@ -114,12 +116,33 @@ class GradeScaleService
         });
     }
 
+    /**
+     * How its grades are given. Any change is allowed: a version already
+     * graded on keeps its grades, and a version made after the change
+     * follows the new kind (a scale that now turns marks into grades needs
+     * the percentages on its next saved or new version).
+     */
+    public function setKind(GradeScale $scale, string $kind): GradeScale
+    {
+        $this->assertKind($kind);
+        $scale->update(['kind' => $kind]);
+
+        return $scale;
+    }
+
+    private function assertKind(string $kind): void
+    {
+        if (! in_array($kind, GradeScale::KINDS, true)) {
+            throw DomainRefusal::forField('kind', __('Choose how the grades are given: from marks, directly, or either.'));
+        }
+    }
+
     public function rename(GradeScale $scale, string $name, bool $active = true): GradeScale
     {
         $name = trim($name);
 
         if ($name === '') {
-            throw DomainRefusal::forField('name', __('Give the scale a name, like “Scholastic”.'));
+            throw DomainRefusal::forField('name', __('Give the scale a name, like “A – E”.'));
         }
 
         if (GradeScale::query()->where('name', $name)->whereKeyNot($scale->id)->exists()) {
@@ -136,15 +159,18 @@ class GradeScaleService
      *
      * @param  list<array{grade?: mixed, min?: mixed, point?: mixed, remark?: mixed, fail?: mixed}>  $rows
      */
-    public function saveBands(GradeScaleVersion $version, array $rows, ?string $reference = null, ?int $userId = null): GradeScaleVersion
+    public function saveBands(GradeScaleVersion $version, array $rows, ?string $reference = null, ?int $userId = null, bool $draft = false): GradeScaleVersion
     {
         if ($version->isLocked()) {
             throw DomainRefusal::forField('bands', __('Grades have been given on this version, so it cannot change. Start a new version from a date instead.'));
         }
 
-        $bands = $this->cleanBands($version->scale, $rows);
+        $bands = $this->cleanBands($version->scale, $rows, $draft);
 
         return DB::transaction(function () use ($version, $bands, $reference, $userId) {
+            // How its grades are given follows the bands: with percentages,
+            // marks turn into them and they may be picked; without, picked only.
+            $version->scale->update(['kind' => $bands[0]['min_percent'] !== null ? GradeScale::BOTH : GradeScale::DIRECT]);
             $version->bands()->delete();
 
             foreach ($bands as $order => $band) {
@@ -158,6 +184,99 @@ class GradeScaleService
 
             return $version->fresh('bands');
         });
+    }
+
+    /**
+     * Add one grade to a version, or change the one at `$index` (in the
+     * version's order, highest first) - the Grades page's form, one grade at a
+     * time as on the old ERP. The whole list is checked as saveBands does,
+     * except that while it is being built it may have one grade, and a list
+     * with percentages may not reach 0 % yet (isComplete() says so).
+     *
+     * @param  array{grade?: mixed, min?: mixed, point?: mixed, remark?: mixed, fail?: mixed}  $row
+     */
+    public function saveGrade(GradeScaleVersion $version, ?int $index, array $row, ?int $userId = null): GradeScaleVersion
+    {
+        if (trim((string) ($row['grade'] ?? '')) === '') {
+            throw DomainRefusal::forField('grade', __('Type the grade, like A1.'));
+        }
+
+        $rows = $this->rowsOf($version);
+
+        if ($index !== null && ! array_key_exists($index, $rows)) {
+            throw DomainRefusal::forField('grade', __('That grade is no longer on the list. Open it again.'));
+        }
+
+        $rows[$index ?? count($rows)] = $row;
+
+        return $this->saveBands($version, array_values($rows), null, $userId, true);
+    }
+
+    /** Take the grade at `$index` off a version. */
+    public function removeGrade(GradeScaleVersion $version, int $index, ?int $userId = null): GradeScaleVersion
+    {
+        $rows = $this->rowsOf($version);
+
+        if (! array_key_exists($index, $rows)) {
+            throw new DomainRefusal(__('That grade is no longer on the list.'));
+        }
+
+        unset($rows[$index]);
+
+        if ($rows === []) {
+            if ($version->isLocked()) {
+                throw new DomainRefusal(__('Grades have been given on this version, so it cannot change. Start a new version from a date instead.'));
+            }
+
+            $version->bands()->delete();
+
+            return $version->fresh('bands');
+        }
+
+        return $this->saveBands($version, array_values($rows), null, $userId, true);
+    }
+
+    /** A new list with its first grade, or nothing when the grade is refused. */
+    public function startScale(string $name, array $row, ?int $userId = null): GradeScale
+    {
+        return DB::transaction(function () use ($name, $row, $userId) {
+            $scale = $this->create($name);
+            $this->saveGrade($scale->versions()->firstOrFail(), null, $row, $userId);
+
+            return $scale->fresh(['versions.bands']);
+        });
+    }
+
+    /**
+     * Whether a version grades every mark: it has grades, and with
+     * percentages its lowest grade starts at 0.
+     */
+    public function isComplete(GradeScaleVersion $version): bool
+    {
+        $bands = $version->relationLoaded('bands') ? $version->bands : $version->bands()->get();
+
+        if ($bands->isEmpty()) {
+            return false;
+        }
+
+        return $bands->first()->min_percent === null
+            || $bands->contains(fn (GradeBand $band) => (float) $band->min_percent === 0.0);
+    }
+
+    /**
+     * A version's bands as form rows, highest first.
+     *
+     * @return list<array{grade: string, min: ?string, point: ?string, remark: ?string, fail: bool}>
+     */
+    private function rowsOf(GradeScaleVersion $version): array
+    {
+        return $version->bands()->get()->map(fn (GradeBand $band) => [
+            'grade' => $band->grade,
+            'min' => $band->min_percent === null ? null : (string) $band->min_percent,
+            'point' => $band->grade_point === null ? null : (string) $band->grade_point,
+            'remark' => $band->remark,
+            'fail' => (bool) $band->is_fail,
+        ])->values()->all();
     }
 
     /**
@@ -249,22 +368,126 @@ class GradeScaleService
             throw new DomainRefusal(__('Grades have been given on :name, so it stays. Switch it off instead.', ['name' => $scale->name]));
         }
 
+        if ($scale->for_total) {
+            throw new DomainRefusal(__(':name grades the total. Use another scale for the total first.', ['name' => $scale->name]));
+        }
+
+        $used = $this->subjectsUsing($scale)->count();
+
+        if ($used > 0) {
+            throw new DomainRefusal(trans_choice('{1}1 subject uses :name. Give it another scale on Settings → Subjects first.|[2,*]:count subjects use :name. Give them another scale on Settings → Subjects first.', $used, ['count' => $used, 'name' => $scale->name]));
+        }
+
         $scale->delete();
+    }
+
+    /**
+     * The one scale that grades a total or percentage: a Number subject's
+     * grade (without a scale of its own with percentages), an exam's total,
+     * the overall result. It needs the percentages.
+     */
+    public function setForTotal(GradeScale $scale): GradeScale
+    {
+        $current = $scale->currentVersion();
+
+        if (! $scale->convertsMarks() || ! $current || ! $this->isComplete($current)) {
+            throw DomainRefusal::forField('for_total', __('A total is graded on percentages: every grade of :name needs the % it starts from, and the lowest must start at 0.', ['name' => $scale->name]));
+        }
+
+        DB::transaction(function () use ($scale) {
+            GradeScale::query()->whereKeyNot($scale->id)->where('for_total', true)->update(['for_total' => false]);
+            $scale->update(['for_total' => true]);
+        });
+
+        return $scale->fresh();
+    }
+
+    /** The subject's own scale, or none (Settings -> Subjects). */
+    public function setSubjectScale(Subject $subject, ?int $scaleId): Subject
+    {
+        if ($scaleId !== null && ! GradeScale::query()->whereKey($scaleId)->exists()) {
+            throw DomainRefusal::forField('grade_scale_id', __('Pick a grade scale from the list.'));
+        }
+
+        $subject->update(['grade_scale_id' => $scaleId]);
+
+        return $subject->fresh();
+    }
+
+    /** @return Collection<int, Subject> the subjects graded on it, by name */
+    public function subjectsUsing(GradeScale $scale): Collection
+    {
+        return Subject::query()->where('grade_scale_id', $scale->id)->orderBy('name')->get();
+    }
+
+    /** @return array<int, int> scale id => how many subjects are graded on it */
+    public function subjectCounts(): array
+    {
+        return Subject::query()
+            ->whereNotNull('grade_scale_id')
+            ->get(['id', 'grade_scale_id'])
+            ->countBy('grade_scale_id')
+            ->mapWithKeys(fn (int $count, int|string $id) => [(int) $id => $count])
+            ->all();
+    }
+
+    /** The active scale used for the total, or null. */
+    public function totalScale(): ?GradeScale
+    {
+        return $this->activeScales()->first(fn (GradeScale $scale) => $scale->for_total && $scale->convertsMarks());
+    }
+
+    /**
+     * The version that grades a total or percentage of a class in an exam:
+     * the total scale, else (none set) the old matching for a subject added
+     * to the total.
+     */
+    public function totalVersionFor(?Subject $counted, SchoolClass|int $class, Exam $exam): ?GradeScaleVersion
+    {
+        $on = $exam->starts_on ?? now();
+
+        return $this->totalScale()?->versionOn($on)
+            ?? ($counted ? $this->legacyScaleFor($counted, $class, true)?->versionOn($on) : null);
     }
 
     // ============================================================= reading
 
     /**
-     * The scale that grades a subject in a class: the most particular active
-     * scale whose uses match, a marks scale for a subject shown as a grade
-     * from marks - or whenever `$marks` asks for one (the result engine
-     * grading a percentage). Null when the school has set none up.
+     * The scale that grades a subject: its own (Settings -> Subjects). When
+     * marks are to be read as a grade (`$marks`, or a subject shown as a
+     * grade from marks) the scale needs percentages: a Number subject then
+     * falls back to the total scale. A subject with no scale of its own
+     * keeps the old part + class matching (simple-grades-plan.md §2).
      */
     public function scaleFor(Subject $subject, SchoolClass|int $class, ?bool $marks = null): ?GradeScale
     {
+        $needsMarks = $marks ?? $subject->convertsToGrade();
+        $own = $subject->grade_scale_id
+            ? $this->activeScales()->first(fn (GradeScale $scale) => $scale->id === (int) $subject->grade_scale_id)
+            : null;
+
+        if ($own && (! $needsMarks || $own->convertsMarks())) {
+            return $own;
+        }
+
+        $number = ! $subject->isGraded() && ! $subject->marksOrGrade();
+
+        if ($needsMarks && $number && ($total = $this->totalScale())) {
+            return $total;
+        }
+
+        return $own || $subject->grade_scale_id ? null : $this->legacyScaleFor($subject, $class, $marks);
+    }
+
+    /**
+     * The old matching: the most particular active scale whose uses (report
+     * card part, class) match. Only for a subject with no scale of its own.
+     */
+    private function legacyScaleFor(Subject $subject, SchoolClass|int $class, ?bool $marks = null): ?GradeScale
+    {
         $classId = $class instanceof SchoolClass ? $class->id : $class;
         $partId = $this->catalogue->find('subject_kind', $subject->category);
-        $needsMarks = $marks ?? $subject->result_as === 'MARKS_TO_GRADE';
+        $needsMarks = $marks ?? $subject->convertsToGrade();
 
         $best = null;
         $bestScore = -1;
@@ -281,7 +504,8 @@ class GradeScaleService
                 }
 
                 // Part and class beat class alone, which beats part alone;
-                // a direct scale wins a tie for a subject graded directly.
+                // a scale whose grades are picked wins a tie for a subject
+                // graded directly.
                 $score = ($use->school_class_id ? 4 : 0) + ($use->report_card_part_id ? 2 : 0)
                     + (! $needsMarks && ! $scale->convertsMarks() ? 1 : 0);
 
@@ -297,7 +521,24 @@ class GradeScaleService
     /** The version of a subject's scale that grades an exam, or null. */
     public function versionFor(Subject $subject, SchoolClass|int $class, Exam $exam, ?bool $marks = null): ?GradeScaleVersion
     {
-        return $this->scaleFor($subject, $class, $marks)?->versionOn($exam->starts_on);
+        return $this->scaleFor($subject, $class, $marks)?->versionOn($exam->starts_on ?? now());
+    }
+
+    /**
+     * The version a subject's marks are read as a grade on. A marks-or-grade
+     * subject reads its marks on the scale its grades are picked from, and
+     * only when that scale says where each grade starts - else its marks
+     * stay marks (owner, 2026-12-05, as the old ERP: 31/50 is an A).
+     */
+    public function marksVersionFor(Subject $subject, SchoolClass|int $class, Exam $exam): ?GradeScaleVersion
+    {
+        if (! $subject->marksOrGrade()) {
+            return $this->versionFor($subject, $class, $exam, true);
+        }
+
+        $version = $this->versionFor($subject, $class, $exam, false);
+
+        return $version?->convertsMarks() ? $version : null;
     }
 
     /** A version somebody has been graded on is never edited again. */
@@ -323,11 +564,12 @@ class GradeScaleService
      * @param  list<array<string, mixed>>  $rows
      * @return list<array{grade: string, min_percent: ?float, grade_point: ?float, remark: ?string, is_fail: bool}>
      */
-    private function cleanBands(GradeScale $scale, array $rows): array
+    private function cleanBands(GradeScale $scale, array $rows, bool $draft = false): array
     {
         $bands = [];
         $seen = [];
-        $marks = $scale->convertsMarks();
+        // Every grade with the percentage it starts from, or none of them.
+        $marks = collect($rows)->contains(fn ($row) => trim((string) ($row['min'] ?? '')) !== '');
 
         foreach (array_values($rows) as $i => $row) {
             $grade = trim((string) ($row['grade'] ?? ''));
@@ -350,11 +592,7 @@ class GradeScaleService
             $seen[mb_strtoupper($grade)] = true;
 
             if ($marks && ($min === '' || ! is_numeric($min) || (float) $min < 0 || (float) $min > 100)) {
-                throw DomainRefusal::forField("bands.{$i}.min", __(':grade needs the percentage it starts from, 0 to 100.', ['grade' => $grade]));
-            }
-
-            if (! $marks && $min !== '') {
-                throw DomainRefusal::forField("bands.{$i}.min", __('A scale graded directly has no percentages.'));
+                throw DomainRefusal::forField("bands.{$i}.min", __(':grade needs the percentage it starts from, 0 to 100 - or leave every percentage empty.', ['grade' => $grade]));
             }
 
             if ($point !== '' && (! is_numeric($point) || (float) $point < 0 || (float) $point > 99)) {
@@ -370,7 +608,7 @@ class GradeScaleService
             ];
         }
 
-        if (count($bands) < 2) {
+        if (count($bands) < ($draft ? 1 : 2)) {
             throw DomainRefusal::forField('bands', __('A scale needs at least two grades.'));
         }
 
@@ -381,7 +619,7 @@ class GradeScaleService
                 throw DomainRefusal::forField('bands', __('Two grades start at the same percentage.'));
             }
 
-            if (! in_array(0.0, $mins, true)) {
+            if (! $draft && ! in_array(0.0, $mins, true)) {
                 throw DomainRefusal::forField('bands', __('The lowest grade has to start at 0%, or some marks would have no grade.'));
             }
 

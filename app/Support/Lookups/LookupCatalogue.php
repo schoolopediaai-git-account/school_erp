@@ -32,10 +32,15 @@ class LookupCatalogue
      */
     public function options(string $type): array
     {
-        return $this->rows()
-            ->filter(fn (Lookup $row) => $row->type === $type && $row->is_active)
-            ->mapWithKeys(fn (Lookup $row) => [$row->code => $row->name])
-            ->all();
+        $options = [];
+
+        foreach ($this->ofType($type) as $row) {
+            if ($row->is_active) {
+                $options[$row->code] = $row->name;
+            }
+        }
+
+        return $options;
     }
 
     /**
@@ -46,11 +51,15 @@ class LookupCatalogue
      */
     public function codes(string $type, bool $activeOnly = false): array
     {
-        return $this->rows()
-            ->filter(fn (Lookup $row) => $row->type === $type && (! $activeOnly || $row->is_active))
-            ->pluck('code')
-            ->values()
-            ->all();
+        $codes = [];
+
+        foreach ($this->ofType($type) as $row) {
+            if (! $activeOnly || $row->is_active) {
+                $codes[] = $row->code;
+            }
+        }
+
+        return $codes;
     }
 
     /** The id a column stores for this code. */
@@ -60,7 +69,7 @@ class LookupCatalogue
             return null;
         }
 
-        $row = $this->rows()->first(fn (Lookup $r) => $r->type === $type && $r->code === $code);
+        $row = $this->byCode($type, $code);
 
         if ($row === null) {
             // Loudly. A missing code that resolves to NULL is how a student
@@ -74,35 +83,31 @@ class LookupCatalogue
     /** @return list<int> ids of every value of a type, retired ones included */
     public function idsOf(string $type): array
     {
-        return $this->rows()->where('type', $type)->pluck('id')->values()->all();
+        return array_map(fn (Lookup $row) => $row->id, $this->ofType($type));
     }
 
     /** The id for a code, or null when the list has no such code - for filters. */
     public function find(string $type, ?string $code): ?int
     {
-        return $code === null || $code === ''
-            ? null
-            : $this->rows()->first(fn (Lookup $r) => $r->type === $type && $r->code === $code)?->id;
+        return $code === null || $code === '' ? null : $this->byCode($type, $code)?->id;
     }
 
     /** The code a column's id stands for. */
     public function code(?int $id): ?string
     {
-        return $id === null ? null : $this->rows()->firstWhere('id', $id)?->code;
+        return $id === null ? null : $this->index()['id'][$id]?->code ?? null;
     }
 
     /** What a person should read instead of the code. */
     public function label(?int $id): ?string
     {
-        return $id === null ? null : $this->rows()->firstWhere('id', $id)?->name;
+        return $id === null ? null : $this->index()['id'][$id]?->name ?? null;
     }
 
     /** The label for a code, for screens that only ever held the code. */
     public function labelFor(string $type, ?string $code): ?string
     {
-        return $code === null || $code === ''
-            ? null
-            : $this->rows()->first(fn (Lookup $r) => $r->type === $type && $r->code === $code)?->name;
+        return $code === null || $code === '' ? null : $this->byCode($type, $code)?->name;
     }
 
     /**
@@ -111,9 +116,7 @@ class LookupCatalogue
      */
     public function mapsTo(string $type, ?string $code): ?string
     {
-        return $code === null || $code === ''
-            ? null
-            : $this->rows()->first(fn (Lookup $r) => $r->type === $type && $r->code === $code)?->maps_to;
+        return $code === null || $code === '' ? null : $this->byCode($type, $code)?->maps_to;
     }
 
     /**
@@ -123,9 +126,9 @@ class LookupCatalogue
      */
     public function firstMappedTo(string $type, string $behaviour): ?string
     {
-        $rows = $this->rows()->filter(fn (Lookup $r) => $r->type === $type && $r->maps_to === $behaviour);
+        $rows = collect($this->mappedTo($type, $behaviour));
 
-        return $rows->firstWhere('code', $behaviour)?->code
+        return $rows->first(fn (Lookup $r) => $r->code === $behaviour)?->code
             ?? $rows->first(fn (Lookup $r) => $r->is_active)?->code
             ?? $rows->first()?->code;
     }
@@ -138,11 +141,7 @@ class LookupCatalogue
      */
     public function idsMappedTo(string $type, string $behaviour): array
     {
-        return $this->rows()
-            ->filter(fn (Lookup $r) => $r->type === $type && $r->maps_to === $behaviour)
-            ->pluck('id')
-            ->values()
-            ->all();
+        return array_map(fn (Lookup $row) => $row->id, $this->mappedTo($type, $behaviour));
     }
 
     /**
@@ -152,22 +151,22 @@ class LookupCatalogue
      */
     public function codesMappedTo(string $type, string $behaviour): array
     {
-        return $this->rows()
-            ->filter(fn (Lookup $r) => $r->type === $type && $r->maps_to === $behaviour)
-            ->pluck('code')
-            ->values()
-            ->all();
+        return array_map(fn (Lookup $row) => $row->code, $this->mappedTo($type, $behaviour));
     }
 
     /** @return list<string> every type in the catalogue */
     public function types(): array
     {
-        return $this->rows()->pluck('type')->unique()->sort()->values()->all();
+        $types = array_keys($this->index()['type']);
+        sort($types);
+
+        return $types;
     }
 
     public function forget(): void
     {
         $this->rows = null;
+        $this->index = null;
     }
 
     /** @return Collection<int, Lookup> */
@@ -176,5 +175,53 @@ class LookupCatalogue
         return $this->rows ??= Lookup::query()
             ->visibleTo($this->context->schoolId())
             ->get();
+    }
+
+    /**
+     * The rows looked up by id, and by type and code, built once per request.
+     *
+     * A page of fifty students asks for a label a few hundred times; searching
+     * the ~300 rows one by one for each was two milliseconds a label and made
+     * lists visibly slow. Where two rows share a type and code (a school's own
+     * beside the national one) the first in load order wins, as it did when
+     * the rows were searched in order.
+     *
+     * @var array{id: array<int, Lookup>, code: array<string, array<string, Lookup>>, type: array<string, list<Lookup>>}|null
+     */
+    private ?array $index = null;
+
+    /** @return array{id: array<int, Lookup>, code: array<string, array<string, Lookup>>, type: array<string, list<Lookup>>} */
+    private function index(): array
+    {
+        if ($this->index !== null) {
+            return $this->index;
+        }
+
+        $index = ['id' => [], 'code' => [], 'type' => []];
+
+        foreach ($this->rows() as $row) {
+            $index['id'][$row->id] ??= $row;
+            $index['code'][$row->type][$row->code] ??= $row;
+            $index['type'][$row->type][] = $row;
+        }
+
+        return $this->index = $index;
+    }
+
+    private function byCode(string $type, string $code): ?Lookup
+    {
+        return $this->index()['code'][$type][$code] ?? null;
+    }
+
+    /** @return list<Lookup> one type's rows, in load order */
+    private function ofType(string $type): array
+    {
+        return $this->index()['type'][$type] ?? [];
+    }
+
+    /** @return list<Lookup> */
+    private function mappedTo(string $type, string $behaviour): array
+    {
+        return array_values(array_filter($this->ofType($type), fn (Lookup $row) => $row->maps_to === $behaviour));
     }
 }

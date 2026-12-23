@@ -42,6 +42,9 @@ class Exam extends Model
         return [
             'starts_on' => 'date',
             'ends_on' => 'date',
+            // The days Exam attendance counts (blank: the session's start / today).
+            'attendance_from' => 'date',
+            'attendance_to' => 'date',
             'published_at' => 'datetime',
             'marks_closed_at' => 'datetime',
         ];
@@ -118,7 +121,9 @@ class Exam extends Model
 
     public function scopeOrdered(Builder $query): Builder
     {
-        return $query->orderBy('starts_on')->orderBy('name');
+        // An exam with nothing dated yet has no days: after the dated ones,
+        // in the order they were added.
+        return $query->orderByRaw('starts_on is null')->orderBy('starts_on')->orderBy('id');
     }
 
     /**
@@ -150,9 +155,16 @@ class Exam extends Model
         return $this->lookupLabel('term_code');
     }
 
-    /** "16 Sep – 28 Sep 2026", or one day. */
+    /**
+     * "16 Sep – 28 Sep 2026", or one day - its date sheet's first and last
+     * days (ExamService::syncDates), or a word while nothing is dated.
+     */
     public function dateLabel(): string
     {
+        if ($this->starts_on === null || $this->ends_on === null) {
+            return __('Dates not set yet');
+        }
+
         if ($this->starts_on->isSameDay($this->ends_on)) {
             return $this->starts_on->translatedFormat('j M Y');
         }

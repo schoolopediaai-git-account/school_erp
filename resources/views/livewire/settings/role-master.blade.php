@@ -4,16 +4,16 @@
         :subtitle="__('Who someone is in the school. A role decides what a person can open once they sign in — staff, students and parents all hold one.')"
     >
         <x-slot:actions>
-            @unless ($showForm)
+            @if (! $showForm && Gate::allows('settings.roles:add'))
                 <x-button wire:click="startAdding">{{ __('Add role') }}</x-button>
-            @endunless
+            @endif
         </x-slot:actions>
     </x-page-header>
 
     @if ($mine)
         <div class="border-l-[3px] border-l-copper bg-surface-sunk px-6 py-5">
             <p class="t-overline text-copper-text">{{ __('You') }}</p>
-            <p class="mt-2 max-w-3xl text-body leading-6 text-ink-soft">
+            <p class="mt-2 text-body leading-6 text-ink-soft">
                 {{ __('You are signed in as :name — :description.', ['name' => $mine->name, 'description' => $mine->description]) }}
                 @if ($mine->isSuperAdmin())
                     {{ __('That is the account that hands out every other role, so it cannot be removed.') }}
@@ -74,11 +74,11 @@
                                 <td class="px-6 py-4 align-top" data-cell="actions">
                                     <div class="flex items-center justify-end">
                                         <x-row-actions :actions="[
-                                            ['label' => __('Edit'), 'click' => 'edit('.$role->id.')', 'active' => $editing === $role->id],
+                                            ['label' => __('Edit'), 'click' => 'edit('.$role->id.')', 'active' => $editing === $role->id, 'can' => 'settings.roles:edit'],
                                             auth()->user()->can('settings.permissions')
                                                 ? ['label' => __('Permissions'), 'href' => route('settings.permissions', ['role' => $role->id])]
                                                 : null,
-                                            $role->is_system ? null : ['label' => __('Delete'), 'click' => '$set(\'confirmingDelete\', '.$role->id.')', 'danger' => true],
+                                            $role->is_system ? null : ['label' => __('Delete'), 'click' => '$set(\'confirmingDelete\', '.$role->id.')', 'danger' => true, 'can' => 'settings.roles:delete'],
                                         ]" />
                                     </div>
                                 </td>
@@ -110,7 +110,7 @@
                 <x-card :lift="false" :title="$editing ? __('Edit role') : __('Add role')" tone="raised" accent="amber">
                     <p class="-mt-2 mb-6 border-b border-line-soft pb-4 text-sm leading-6 text-ink-muted">
                         @if ($editingRole?->is_system)
-                            {{ __('This role ships with the application. You can rename it and change its description; the code and who it applies to are fixed, because the code branches on them.') }}
+                            {{ __('A built-in role. You can change its name and description, but not its code or who it is for.') }}
                         @else
                             {{ __('A role you add behaves like a plain staff account until a policy is written for it — it will not invent permissions of its own.') }}
                         @endif
@@ -157,7 +157,7 @@
                 <div class="border-l-[3px] border-l-copper bg-surface-sunk px-6 py-5">
                     <p class="t-overline text-copper-text">{{ __('Why roles are not a settings list') }}</p>
                     <p class="mt-2 text-body leading-6 text-ink-soft">
-                        {{ __('The application itself branches on a role — what the navigation shows, what a policy allows, whose dashboard somebody lands on. A role invented here is a real role, but it starts with no special powers until a policy names it.') }}
+                        {{ __('A new role starts with no special powers of its own.') }}
                     </p>
                 </div>
             @endif
