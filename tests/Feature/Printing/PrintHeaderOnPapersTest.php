@@ -98,6 +98,16 @@ it('prints the school’s print header on both copies of a fee receipt, still on
     $pdf->output();
     expect($pdf->getDomPDF()->getCanvas()->get_page_count())->toBe(1);
 
+    // So do they with a concession and an advance held as well, and with the
+    // school's name and address in place of the image.
+    $receipt->advance_amount = 1000;
+    $more = ['concession' => ['total' => 500, 'parts' => ['Sibling concession 500.00']]] + $data;
+    foreach ([$more, ['letterheadImage' => null] + $more] as $full) {
+        $pdf = Pdf::loadView('pdf.fee-receipt', $full)->setPaper('a4');
+        $pdf->output();
+        expect($pdf->getDomPDF()->getCanvas()->get_page_count())->toBe(1);
+    }
+
     // The real route sends the image too.
     $response = $this->get(route('fees.receipt', $receipt))->assertOk()->assertHeader('content-type', 'application/pdf');
     expect((string) $response->getContent())->toContain('/Subtype /Image');

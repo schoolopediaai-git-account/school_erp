@@ -217,7 +217,7 @@ class FeeSetup extends Component
             ...(Gate::allows('fees.setup:add') || $canUnassign ? [[
                 'target' => '[data-guide="overview-bulk"]',
                 'title' => __('Many students at once'),
-                'body' => __('Tick the students, or tick everybody on this page. Pick a fee group, then press Assign or Unassign. You are asked first, and a student who has paid keeps their fees.'),
+                'body' => __('Select the students, or press Select all for everybody on every page. Pick a fee group, then press Assign or Unassign. You are asked first, and a student who has paid keeps their fees.'),
             ]] : []),
             [
                 'target' => '[data-guide="overview-export"]',

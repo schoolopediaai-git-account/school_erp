@@ -88,8 +88,13 @@ class AttendanceController extends Controller
                 // the one word for it the app paints the square with.
                 'marked' => $on['marked'] ?? 0,
                 'state' => self::state($on['marked'] ?? 0, $roll, $day),
+                // How many carry each mark, by code. Always an object, so an
+                // unmarked day is `{}` and never `[]`.
+                'counts' => (object) ($on['counts'] ?? []),
             ];
         }, $days);
+
+        $statuses = $staff ? AttendanceStatus::forStaff() : AttendanceStatus::forStudents();
 
         return response()->json([
             'data' => [
@@ -103,6 +108,12 @@ class AttendanceController extends Controller
                 // The days still to take: open, happened, and nothing or not
                 // everything marked. Counted here so no client sums it.
                 'pending' => count(array_filter($rows, fn (array $row) => in_array($row['state'], ['none', 'part'], true))),
+                // The marks this register offers, in the web's order, and how
+                // many of each the whole month has.
+                'statuses' => $statuses,
+                'status_labels' => self::labels($statuses),
+                'totals' => collect($statuses)
+                    ->mapWithKeys(fn (string $code) => [$code => $marked->sum(fn (array $row) => $row['counts'][$code] ?? 0)]),
                 'days' => $rows,
                 'holidays' => $attendance->pickerHolidays($audience),
             ],

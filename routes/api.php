@@ -354,6 +354,7 @@ Route::middleware(['auth:sanctum', 'throttle:api', ApplyViewAs::class])->group(f
     // Applying is something everybody may do for themselves; deciding is not.
     Route::middleware('ability:leave.apply')->group(function () {
         Route::get('/leave/types', [LeaveController::class, 'types']);
+        Route::post('/leave/types', [LeaveController::class, 'addType']);
         Route::get('/leave/balances', [LeaveController::class, 'balances']);
         Route::get('/leave/requests', [LeaveController::class, 'index']);
         Route::post('/leave/requests', [LeaveController::class, 'apply']);

@@ -135,22 +135,20 @@
         @else
             {{-- Ticks for Send notice (Defaulters) and Print demand slip (both lists), each with its own permission. --}}
             @if ($canNotify || $canSlip)
-                @php $pageIds = $rows->getCollection()->pluck('id')->map(fn ($id) => (string) $id)->values()->all(); @endphp
-                <div class="mb-4 flex flex-wrap items-center gap-3" wire:key="tick-bar-{{ md5(implode(',', $pageIds)) }}"
+                {{-- Select all takes every page of the list (owner, 2026-12-28), so a student's dues are never split between slips. --}}
+                <div class="mb-4 flex flex-wrap items-center gap-3" wire:key="tick-bar-{{ $rows->total() }}"
                     x-data="{
-                        ids: @js($pageIds),
-                        all() { return this.ids.every(id => $wire.picked.map(String).includes(id)) },
-                        toggle() {
-                            const rest = $wire.picked.map(String).filter(id => ! this.ids.includes(id));
-                            $wire.picked = this.all() ? rest : [...rest, ...this.ids];
-                        },
+                        total: {{ $rows->total() }},
+                        all() { return $wire.picked.length >= this.total },
+                        toggle() { this.all() ? $wire.picked = [] : $wire.tickAll() },
                     }">
                     <label class="flex items-center gap-2 text-body text-ink">
-                        <input type="checkbox" class="h-4 w-4 accent-copper" x-bind:checked="all()" x-on:change="toggle()" dusk="tick-page" />
-                        <span>{{ __('Tick all on this page') }}</span>
+                        <input type="checkbox" class="h-4 w-4 accent-copper" x-bind:checked="all()" x-on:change="toggle()" wire:loading.attr="disabled" wire:target="tickAll" dusk="tick-all" />
+                        <span wire:loading.remove wire:target="tickAll">{{ __('Select all') }}</span>
+                        <span wire:loading wire:target="tickAll">{{ __('Please wait…') }}</span>
                     </label>
-                    <span class="t-num text-sm text-ink-muted" x-text="$wire.picked.length + ' ' + @js(__('ticked'))"></span>
-                    <x-button type="button" variant="ghost" size="sm" x-show="$wire.picked.length > 0" x-on:click="$wire.picked = []" dusk="tick-none">{{ __('Untick all') }}</x-button>
+                    <span class="t-num text-sm text-ink-muted" x-text="$wire.picked.length + ' ' + @js(__('selected'))"></span>
+                    <x-button type="button" variant="ghost" size="sm" x-show="$wire.picked.length > 0" x-on:click="$wire.picked = []" dusk="tick-none">{{ __('Unselect all') }}</x-button>
                     @if ($canSlip)
                         {{-- A new tab, opened on the click itself so the browser allows it, then sent to the print view. --}}
                         <x-button type="button" size="sm" x-bind:disabled="$wire.picked.length === 0" wire:loading.attr="disabled" wire:target="slipUrl" dusk="slip-print"
@@ -192,7 +190,7 @@
                                     <div class="flex items-start gap-3 text-left">
                                         @if ($canNotify || $canSlip)
                                             <input type="checkbox" value="{{ $row['id'] }}" wire:model="picked" class="mt-1 h-4 w-4 shrink-0 accent-copper"
-                                            aria-label="{{ __('Tick :name, :fee', ['name' => $row['name'], 'fee' => $row['head'].' '.$row['instalment']]) }}" dusk="tick-{{ $row['id'] }}" />
+                                            aria-label="{{ __('Select :name, :fee', ['name' => $row['name'], 'fee' => $row['head'].' '.$row['instalment']]) }}" dusk="tick-{{ $row['id'] }}" />
                                         @endif
                                         <div class="min-w-0">
                                             <a href="{{ route('fees.student', $row['student_id']) }}" wire:navigate class="font-medium text-ink underline-offset-4 hover:underline">{{ $row['name'] }}</a>

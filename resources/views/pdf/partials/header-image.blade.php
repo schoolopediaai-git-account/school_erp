@@ -7,6 +7,8 @@
     $max    the tallest it may be, in mm - a receipt keeps it small so two
             copies still fit on one sheet
     $alt    the school's name, for the PDF's text layer
+    $src    what the <img> says instead of the picture itself, when the paper
+            keeps it once (PrintablePdf::withImages())
 
     $fit    true for a receipt or slip: full width when the image stays
             under $max, else exactly $max tall
@@ -25,5 +27,5 @@
         : 'width: 60%; height: auto;';
 @endphp
 <div class="print-header-image" style="text-align: center; margin: 0 0 {{ $gap ?? '2mm' }};">
-    <img src="{{ $image }}" alt="{{ $alt ?? '' }}" style="display: block; margin: 0 auto; {{ $headerStyle }}">
+    <img src="{{ $src ?? $image }}" alt="{{ $alt ?? '' }}" style="display: block; margin: 0 auto; {{ $headerStyle }}">
 </div>

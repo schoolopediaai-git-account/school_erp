@@ -84,10 +84,10 @@
 
                 @if ($picked !== [])
                     <div class="flex flex-col gap-3 border-l-[3px] border-l-copper bg-surface-tint px-4 py-3 sm:flex-row sm:items-center sm:justify-between" role="status">
-                        <p class="text-body text-ink">{{ trans_choice('{1}1 book ticked|[2,*]:count books ticked', count($picked), ['count' => count($picked)]) }}</p>
+                        <p class="text-body text-ink">{{ trans_choice('{1}1 book selected|[2,*]:count books selected', count($picked), ['count' => count($picked)]) }}</p>
                         <div class="flex flex-wrap gap-3">
                             <x-button size="sm" wire:click="openStickers('books')" dusk="print-picked">{{ __('Print stickers for these') }}</x-button>
-                            <x-button size="sm" variant="ghost" wire:click="clearPicked">{{ __('Untick all') }}</x-button>
+                            <x-button size="sm" variant="ghost" wire:click="clearPicked">{{ __('Unselect all') }}</x-button>
                         </div>
                     </div>
                 @endif

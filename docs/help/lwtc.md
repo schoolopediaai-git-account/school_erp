@@ -55,7 +55,7 @@ Incomes, in the fee income group) on the other.
 
 1. Go to **Students**.
 2. For one student: open the row's **Actions** and press **Mark as LWTC**.
-   For many students: tick them and press **Mark ticked as LWTC** above the list.
+   For many students: select them and press **Mark selected as LWTC** above the list.
 3. Check the date and add a note if you like, then press **Mark as LWTC**.
 4. The student leaves the Students list and shows on **Student fees → LWTC
    students**.

@@ -210,7 +210,7 @@
                                             <p class="t-overline text-ink-muted">{{ $view === 'defaulters' ? __('What is late') : __('What is outstanding') }}</p>
                                             @if ($canSlip && $lines->contains('paid', false))
                                                 <div class="flex flex-wrap items-center gap-3">
-                                                    <span class="t-num text-sm text-ink-muted" x-text="picked.length + ' ' + @js(__('ticked'))"></span>
+                                                    <span class="t-num text-sm text-ink-muted" x-text="picked.length + ' ' + @js(__('selected'))"></span>
                                                     <x-button type="button" size="sm" x-bind:disabled="picked.length === 0" dusk="slip-picked-{{ $row['student_id'] }}"
                                                         x-on:click="window.open(slip + '?ids=' + picked.join(','), '_blank')">{{ __('Print demand slip') }}</x-button>
                                                 </div>

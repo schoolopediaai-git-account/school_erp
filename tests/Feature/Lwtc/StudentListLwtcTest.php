@@ -105,11 +105,11 @@ it('marks one student LWTC from the row menu', function () {
 it('marks the ticked students LWTC in one go', function () {
     Livewire::actingAs($this->clerk)->test(StudentList::class)
         // The clerk cannot erase, but still ticks rows for LWTC.
-        ->assertSee('Tick every student on this page')
+        ->assertSee('Select every student on this page')
         ->set('selected', [$this->tushar->id, $this->kabir->id])
-        ->assertSee('2 students ticked')
-        ->assertSee('Mark ticked as LWTC')
-        ->assertDontSee('Erase ticked forever')
+        ->assertSee('2 students selected')
+        ->assertSee('Mark selected as LWTC')
+        ->assertDontSee('Erase selected forever')
         ->call('askLwtc')
         ->assertSet('markingLwtc', 'selected')
         ->assertSee('Mark 2 students as LWTC?')
@@ -160,7 +160,7 @@ it('neither shows nor runs Mark as LWTC for somebody without students.lwtc', fun
         ->assertSee('Tushar')
         ->assertDontSee('Mark as LWTC')
         ->assertDontSee('askLwtc(', false)
-        ->assertDontSee('Tick every student on this page')
+        ->assertDontSee('Select every student on this page')
         ->call('askLwtc', $this->tushar->id)
         ->assertSet('markingLwtc', null)
         // Even with the box forced open from the browser.
@@ -224,7 +224,7 @@ it('leaves out the ones already LWTC when ticked again', function () {
         ->set('selected', [$this->tushar->id])
         ->call('askLwtc')
         ->assertSee('Nobody to mark LWTC')
-        ->assertSee('1 ticked student is LWTC already, or left with a TC, and stays as it is.')
+        ->assertSee('1 selected student is LWTC already, or left with a TC, and stays as it is.')
         ->call('markLwtc')
         ->assertDispatched('toast', variant: 'error');
 });

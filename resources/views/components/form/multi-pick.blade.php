@@ -6,7 +6,7 @@
     'placeholder' => null,
     // The label still exists for a screen reader when the row already says it.
     'hideLabel' => false,
-    // "Tick all" over the list: a first setup adds every class at once.
+    // "Select all" over the list: a first setup adds every class at once.
     'allLabel' => null,
     // A filter: each tick asks the screen again (debounced), rather than waiting for a button.
     'live' => false,
@@ -25,7 +25,7 @@
     $model = $attributes->wire('model')->value();
     $fieldId = str($name)->replace('.', '-')->toString();
     $placeholder ??= __('Choose');
-    $allLabel ??= __('Tick all');
+    $allLabel ??= __('Select all');
 @endphp
 
 <div

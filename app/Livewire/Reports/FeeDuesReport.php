@@ -9,11 +9,12 @@ use App\Services\FeeDemandSlipService;
 use App\Services\FeeDuesReportService;
 use App\Support\Academics\ClassSectionOptions;
 use App\Support\Lists\PageSizes;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Renderless;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -37,6 +38,9 @@ class FeeDuesReport extends Component
 
     /** @var list<int|string> Bill line ids ticked; strings, as the checkboxes send them. */
     public array $picked = [];
+
+    /** @var array<string, array{lines: Collection, defaulters: Collection, listed: Collection}> what rows() read, by its filters */
+    private array $read = [];
 
     /**
      * The cards that narrow the list; beside them "head:ID" and "class:ID", a
@@ -133,6 +137,16 @@ class FeeDuesReport extends Component
         $this->js("document.getElementById('dues-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' })");
     }
 
+    /**
+     * Every row of the list as filtered, on all its pages (owner,
+     * 2026-12-28): a student whose dues run over two pages gets them all on
+     * one slip.
+     */
+    public function tickAll(): void
+    {
+        $this->picked = $this->rows()['listed']->pluck('id')->map(fn ($id) => (string) $id)->all();
+    }
+
     public function clearFilters(): void
     {
         $this->reset(['from', 'to', 'search', 'class', 'section', 'company', 'card', 'picked']);
@@ -153,24 +167,24 @@ class FeeDuesReport extends Component
      * reason shown, when there is nothing to print; the button closes the tab.
      */
     #[Can(self::SLIP)]
+    #[Renderless]
     public function slipUrl(FeeDemandSlipService $service): ?string
     {
         $slips = $service->slips($this->pickedIds());
 
         if ($slips->isEmpty()) {
-            $this->toastError(__('Tick at least one due first.'));
+            $this->toastError(__('Select at least one due first.'));
 
             return null;
         }
 
         if ($slips->count() > FeeDemandSlipService::MAX_STUDENTS) {
-            $this->toastError(__('You ticked :count students. Print for at most :max at a time.', ['count' => $slips->count(), 'max' => FeeDemandSlipService::MAX_STUDENTS]));
+            $this->toastError(__('You selected :count students. Print for at most :max at a time.', ['count' => $slips->count(), 'max' => FeeDemandSlipService::MAX_STUDENTS]));
 
             return null;
         }
 
-        return Pdf::loadView('pdf.fees.demand-slips', ['slips' => $slips])->setPaper('a4', 'landscape')
-            ->printLater('fee-demand-slips-'.today()->format('Y-m-d').'.pdf');
+        return $service->pdf($slips)->printLater('fee-demand-slips-'.today()->format('Y-m-d').'.pdf');
     }
 
     /** @return list<int> */
@@ -185,6 +199,31 @@ class FeeDuesReport extends Component
         $this->to = $this->validDate($this->to);
         $this->perPage = PageSizes::valid($this->perPage);
         $this->card = app(FeeDuesReportService::class)->validCard($this->card, $this->lateOnly());
+    }
+
+    /**
+     * The filtered lines, their defaulters, and what the picked card leaves on
+     * the list; read once a request while the filters stay the same.
+     *
+     * @return array{lines: Collection, defaulters: Collection, listed: Collection}
+     */
+    private function rows(): array
+    {
+        $key = serialize([$this->filters(), $this->card]);
+
+        if (! isset($this->read[$key])) {
+            $reports = app(FeeDuesReportService::class);
+            $lines = $reports->lines($this->filters(), $this->lateOnly());
+            $defaulters = $reports->defaulters($lines);
+
+            $this->read = [$key => [
+                'lines' => $lines,
+                'defaulters' => $defaulters,
+                'listed' => $reports->listed($lines, $defaulters, $this->card),
+            ]];
+        }
+
+        return $this->read[$key];
     }
 
     /** @return array<string, mixed> */
@@ -229,9 +268,7 @@ class FeeDuesReport extends Component
     #[Layout('components.layouts.app')]
     public function render(FeeDuesReportService $reports)
     {
-        $lines = $reports->lines($this->filters(), $this->lateOnly());
-        $defaulters = $reports->defaulters($lines);
-        $listed = $reports->listed($lines, $defaulters, $this->card);
+        ['lines' => $lines, 'defaulters' => $defaulters, 'listed' => $listed] = $this->rows();
 
         $last = max(1, (int) ceil($listed->count() / $this->perPage));
         $page = min(max(1, (int) $this->getPage()), $last);

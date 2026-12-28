@@ -5,6 +5,7 @@ namespace App\Support\Printing;
 use App\Models\PrintSetting;
 use App\Support\Content\Words;
 use Barryvdh\DomPDF\PDF;
+use Dompdf\Dompdf;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
@@ -61,6 +62,12 @@ class PrintablePdf extends PDF
 
     private string $html = '';
 
+    /** HTML dompdf has not read yet: only a PDF needs it to, and on a long report that takes minutes. */
+    private ?string $unread = null;
+
+    /** @var array<string, string> pictures the HTML names by imageToken(), as data URIs (withImages()) */
+    private array $images = [];
+
     /** @var string|float[] */
     private string|array $paper = 'a4';
 
@@ -69,8 +76,68 @@ class PrintablePdf extends PDF
     public function loadHTML(string $string, ?string $encoding = null): self
     {
         $this->html = $string;
+        $this->unread = $string;
+        $this->rendered = false;
 
-        return parent::loadHTML($string, $encoding);
+        return $this;
+    }
+
+    /**
+     * Pictures a long report repeats on every page (its header), each kept
+     * once: the HTML has imageToken() as the src.
+     *
+     * @param  iterable<string|null>  $images  data URIs
+     */
+    public function withImages(iterable $images): self
+    {
+        foreach ($images as $image) {
+            if (filled($image)) {
+                $this->images[self::imageToken($image)] = $image;
+            }
+        }
+
+        return $this;
+    }
+
+    /** What an <img src> says for a picture given to withImages(). */
+    public static function imageToken(string $image): string
+    {
+        return 'pv-image:'.md5($image);
+    }
+
+    public function getDomPDF(): Dompdf
+    {
+        $this->read();
+
+        return parent::getDomPDF();
+    }
+
+    public function render(): void
+    {
+        $this->read();
+        parent::render();
+    }
+
+    public function __call($method, $parameters)
+    {
+        $this->read();
+
+        return parent::__call($method, $parameters);
+    }
+
+    /** Hand dompdf the HTML it has not read yet. */
+    private function read(): void
+    {
+        if ($this->unread !== null) {
+            $this->draw($this->unread);
+        }
+    }
+
+    /** Give dompdf this HTML to draw, its shared pictures put in. */
+    private function draw(string $html): void
+    {
+        $this->unread = null;
+        parent::loadHTML($this->images === [] ? $html : strtr($html, $this->images));
     }
 
     /** @param  string|float[]  $paper */
@@ -98,7 +165,7 @@ class PrintablePdf extends PDF
     /** The finishing touches on this paper and the report's own margins, for a PDF streamed straight away. */
     public function finish(): self
     {
-        parent::loadHTML($this->finished($this->html, null));
+        $this->draw($this->finished($this->html, null));
 
         return $this;
     }
@@ -151,7 +218,7 @@ class PrintablePdf extends PDF
             // Marks drawn for the screen only (a card's guides) never reach the paper.
             $style = self::SCREEN_ONLY.($margin !== '' ? '@page { margin: '.self::MARGINS[$margin][1].'mm; }' : '')
                 .self::linesCss($lines);
-            parent::loadHTML($this->finished(
+            $this->draw($this->finished(
                 PrintLook::apply(self::inject($this->html, '<style>'.$style.'</style>'), $look, $this->dompdf->getOptions()),
                 $margin !== '' ? (float) self::MARGINS[$margin][1] : null,
             ));
@@ -160,7 +227,7 @@ class PrintablePdf extends PDF
         }
 
         return response(self::inject(
-            self::inlineFiles($this->html),
+            self::inlineFiles($this->html, $this->images),
             view('pdf.print-view.head', $this->viewData($paper, $orientation, $margin))->render(),
             view('pdf.print-view.bar', $this->viewData($paper, $orientation, $margin) + [
                 'title' => preg_replace('/\.pdf$/i', '', $fileName),
@@ -187,7 +254,9 @@ class PrintablePdf extends PDF
         $token = Str::random(40);
         Cache::put(self::cacheKey($token), [
             'user' => auth()->id(),
-            'html' => $this->html,
+            // Packed: the database cache cannot take a long report as it is (max_allowed_packet).
+            'packed' => base64_encode((string) gzcompress($this->html)),
+            'images' => array_values($this->images),
             'paper' => $this->paper,
             'orientation' => $this->orientation,
             'file' => $fileName,
@@ -206,7 +275,9 @@ class PrintablePdf extends PDF
 
         /** @var self $pdf */
         $pdf = app('dompdf.wrapper');
-        $pdf->loadHTML($kept['html']);
+        // 'html': one kept before reports were packed.
+        $pdf->loadHTML(isset($kept['packed']) ? (string) gzuncompress((string) base64_decode($kept['packed'])) : $kept['html']);
+        $pdf->withImages($kept['images'] ?? []);
         $pdf->setPaper($kept['paper'], $kept['orientation']);
         $pdf->keptName = $kept['file'];
 
@@ -223,11 +294,20 @@ class PrintablePdf extends PDF
      * a photo - dompdf reads them from disk) cannot be loaded by a browser.
      * Each is put into the page once, as a data URI, and set on its <img>s
      * when the page opens. Pictures only: any other file stays as it was.
+     * The pictures of withImages() are set the same way.
+     *
+     * @param  array<string, string>  $shared
      */
-    private static function inlineFiles(string $html): string
+    private static function inlineFiles(string $html, array $shared = []): string
     {
         $images = [];
-        $html = (string) preg_replace_callback('/\ssrc="([^"]+)"/i', function (array $m) use (&$images) {
+        $html = (string) preg_replace_callback('/\ssrc="([^"]+)"/i', function (array $m) use (&$images, $shared) {
+            if (isset($shared[$m[1]])) {
+                $key = 'i'.substr(md5($m[1]), 0, 12);
+                $images[$key] = $shared[$m[1]];
+
+                return ' src="" data-pv-src="'.$key.'"';
+            }
             $path = html_entity_decode($m[1], ENT_QUOTES);
             if (preg_match('#^(data:|https?:|//)#i', $path) === 1 || ! @is_file($path)) {
                 return $m[0];

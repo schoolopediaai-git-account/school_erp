@@ -509,15 +509,18 @@ it('ticks students and assigns a fee group to all of them after a confirm', func
         ->and(FeeAssignment::where('student_id', $this->esha->id)->where('fee_group_id', $this->junior->id)->active()->count())->toBe(2);
 });
 
-it('ticks the whole page in one go, and clears the ticks', function () {
-    $ids = [$this->asha->id, $this->bina->id, $this->chetan->id, $this->dev->id, $this->esha->id];
-
+it('ticks every student the filters leave in one go, and clears the ticks', function () {
     Livewire::test(FeeOverview::class)
-        ->call('pickPage', true, $ids)
+        ->assertSee('Select all')
+        ->call('pickAll', true)
         ->assertCount('picked', 5)
-        ->call('pickPage', false, [$this->esha->id])
-        ->assertCount('picked', 4)
-        ->call('clearPicked')
+        ->call('pickAll', false)
+        ->assertSet('picked', [])
+        // Only the filtered list, and the ticks go with the filter.
+        ->set('search', 'Esha')
+        ->call('pickAll', true)
+        ->assertSet('picked', [(string) $this->esha->id])
+        ->call('clearFilters')
         ->assertSet('picked', []);
 });
 

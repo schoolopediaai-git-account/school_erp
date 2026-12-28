@@ -107,7 +107,7 @@ it('ticks the whole list, every page of it', function () {
 
     Livewire::actingAs($this->admin)->test(StudentList::class, ['perPage' => 2])
         ->call('togglePage', $ids->take(2)->all())
-        ->assertSee('Tick all 3 students')
+        ->assertSee('Select all 3 students')
         ->call('selectAllMatching')
         ->assertCount('selected', 3)
         ->call('askErase')
@@ -123,14 +123,14 @@ it('is the admin’s alone: the principal is offered no erasing and cannot erase
     $admin = User::factory()->create(['role_id' => Role::where('code', 'admin')->value('id')]);
 
     Livewire::actingAs($admin)->test(StudentList::class)
-        ->assertSee('Tick every student on this page');
+        ->assertSee('Select every student on this page');
 
     // The principal still ticks rows - to mark them LWTC (students.lwtc) -
     // but nothing on the list erases.
     Livewire::actingAs($principal)->test(StudentList::class)
         ->assertDontSee('Erase forever')
         ->set('selected', [$tushar->id])
-        ->assertDontSee('Erase ticked forever')
+        ->assertDontSee('Erase selected forever')
         ->call('askErase', $tushar->id)
         ->assertSet('erasing', null)
         ->set('erasing', $tushar->id)

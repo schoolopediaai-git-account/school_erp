@@ -163,7 +163,7 @@ class ParentLogins extends Component
         }
 
         if ($this->chosenCount() === 0) {
-            $this->toastError(__('Tick at least one parent first.'));
+            $this->toastError(__('Select at least one parent first.'));
 
             return;
         }
@@ -354,12 +354,12 @@ class ParentLogins extends Component
             [
                 'target' => '[data-guide="tick"]',
                 'title' => __('Change many at once'),
-                'body' => __('Tick the parents you want. Buttons then show up to Turn login on, Turn login off, Make logins or Reset password for all of them. Each one asks you first.'),
+                'body' => __('Select the parents you want. Buttons then show up to Turn login on, Turn login off, Make logins or Reset password for all of them. Each one asks you first.'),
             ],
             [
                 'target' => '[data-guide="bulk-bar"]',
                 'title' => __('What each button does'),
-                'body' => __('Turn login on lets them sign in again. Turn login off signs them out at once. Make logins gives a login to those who have none. Reset password sets the password to :password. Untick all clears the ticks.', ['password' => DefaultPassword::value()]),
+                'body' => __('Turn login on lets them sign in again. Turn login off signs them out at once. Make logins gives a login to those who have none. Reset password sets the password to :password. Unselect all clears what you selected.', ['password' => DefaultPassword::value()]),
             ],
             [
                 'target' => '[data-guide="result"]',
@@ -374,7 +374,7 @@ class ParentLogins extends Component
             [
                 'target' => '[data-guide="export"]',
                 'title' => __('Get the list in Excel'),
-                'body' => __('Export to Excel saves everyone in this list, ticked or not, with how they sign in.'),
+                'body' => __('Export to Excel saves everyone in this list, selected or not, with how they sign in.'),
             ],
             [
                 'target' => '[data-guide="back"]',
@@ -398,7 +398,7 @@ class ParentLogins extends Component
             ],
             [
                 'title' => __('Do it, or cancel'),
-                'body' => __('Press the coloured button to do it for everyone ticked. Cancel closes the box and changes nothing.'),
+                'body' => __('Press the coloured button to do it for everyone selected. Cancel closes the box and changes nothing.'),
             ],
             [
                 'title' => __('After it is done'),

@@ -661,7 +661,7 @@
                         <p class="t-overline text-ink-muted">{{ trans_choice('{1}1 student with a pending claim|[2,*]:count students with a pending claim', count($proposal['students']), ['count' => count($proposal['students'])]) }}</p>
                         <div class="flex gap-2">
                             <x-button x-on:click="tick('suggested')" variant="ghost" size="sm">{{ __('Tick as suggested') }}</x-button>
-                            <x-button x-on:click="tick('none')" variant="ghost" size="sm">{{ __('Untick all') }}</x-button>
+                            <x-button x-on:click="tick('none')" variant="ghost" size="sm">{{ __('Unselect all') }}</x-button>
                         </div>
                     </div>
 

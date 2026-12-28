@@ -243,7 +243,7 @@
                             <div class="flex flex-wrap gap-2">
                                 <x-button size="sm" wire:click="applyBulk" wire:loading.attr="disabled">{{ __('Apply to the ticked') }}</x-button>
                                 <x-button size="sm" variant="ghost" wire:click="resetSelected">{{ __('Back to the result’s decision') }}</x-button>
-                                <x-button size="sm" variant="ghost" wire:click="selectAll(false)">{{ __('Untick all') }}</x-button>
+                                <x-button size="sm" variant="ghost" wire:click="selectAll(false)">{{ __('Unselect all') }}</x-button>
                             </div>
                         </div>
                     @endif

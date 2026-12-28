@@ -1496,6 +1496,17 @@ The month also carries (2026-10-21):
 
 e.g. `"today": "2026-09-09", "pending": 6` in `data`.
 
+And the marks themselves (2026-12-24):
+
+- `statuses` and `status_labels` — the codes this register offers, in the
+  web's order, with their words. Staff has `OD` where students have `PL`.
+- `totals` — how many of each code the whole month has, zeros included.
+- `counts` on each day — how many carry each code that day, only the codes
+  that were used; `{}` when nothing is marked.
+
+e.g. `"totals": { "P": 720, "A": 41, "L": 6, "H": 2, "LV": 11, "PL": 0 }` in
+`data`, and `"counts": { "P": 36, "A": 3, "LV": 1 }` on a day.
+
 Then `GET /attendance/registers?date=…` gives the classes to choose from,
 each with the sections it actually runs (`section_id: null` means the class
 is not split, so there is nothing to pick), `total`, `marked`, `percent` and
@@ -2864,6 +2875,7 @@ whole-class week, so pick a section (the app opens the first).
 | | |
 |---|---|
 | `GET /leave/types` | what the school gives. `days_per_year: null` means **no limit**. Beside `data`: `half_days` — the form's half-day choices, in order — and `attachment` — whether you may send a file, and the limit per kind |
+| `POST /leave/types` | `{ "name": "Marriage leave" }` — add a kind that is not on the list, while applying (2026-12-24). See below |
 | `GET /leave/balances` | given / taken / left, kind by kind. `left: null` where unlimited |
 | `GET /leave/requests?status=PENDING` | `ALL`, `PENDING`, `APPROVED`, `REJECTED`, `CANCELLED` |
 | `POST /leave/requests` | apply — multipart when a file goes with it (`attachment`, optional, needs `leave.attach`) |
@@ -2934,6 +2946,15 @@ GET /leave/types
   }
 }
 ```
+
+**Adding a kind.** Offer it only when `GET /leave/types` says
+`"can_add_type": true` (an older server sends nothing). `POST /leave/types`
+takes the **name only** (60 letters at most) and answers `201` with the new
+kind in `data`, the same shape as in the list; choose it on the form. The kind
+is **unpaid, with no yearly limit** (`is_paid: false`, `days_per_year: null`)
+until the office changes it on the Leave page — `is_paid` or anything else you
+send is ignored. A name already on the list, in any letter case, answers `200`
+with that kind. One the school has stopped giving → `422` on `name`.
 
 Show the `half_days` choices only for a kind with `half_day_allowed`. Send the
 chosen `code` as `half_day`; `code: null` is the whole day — send no `half_day`.

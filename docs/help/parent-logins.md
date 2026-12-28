@@ -71,7 +71,7 @@ was last used. Nobody's own password is ever on it.
 ## Change many logins at once
 
 1. Tick the parents. The box in the heading ticks every parent on this page.
-   After that, **Tick all … parents** ticks every parent the filters show, on
+   After that, **Select all … parents** ticks every parent the filters show, on
    every page.
 2. Press one of the buttons in the bar:
    - **Turn login on** - they can sign in again with their old password.

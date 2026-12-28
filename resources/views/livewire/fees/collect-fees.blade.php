@@ -587,7 +587,7 @@
                                                     {{ $money(collect($sheet['lines'])->filter(fn ($l) => in_array((int) $l['demand']->id, $ticked, true))->sum('balance')) }}
                                                 </td>
                                                 <td class="px-3 py-3">
-                                                    <button type="button" wire:click="selectAll(false)" class="t-label text-sm text-copper-text underline decoration-1 underline-offset-4">{{ __('Untick all') }}</button>
+                                                    <button type="button" wire:click="selectAll(false)" class="t-label text-sm text-copper-text underline decoration-1 underline-offset-4">{{ __('Unselect all') }}</button>
                                                 </td>
                                             </tr>
                                         </tfoot>

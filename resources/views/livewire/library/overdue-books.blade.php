@@ -117,14 +117,14 @@
                 <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <p class="text-sm text-ink-muted">
                         @if (count($selected) > 0)
-                            {{ trans_choice('{1}1 book ticked|[2,*]:count books ticked', count($selected), ['count' => count($selected)]) }}
+                            {{ trans_choice('{1}1 book selected|[2,*]:count books selected', count($selected), ['count' => count($selected)]) }}
                         @else
-                            {{ __('Tick the books whose parents you want to remind, or remind the parents of everyone on this list.') }}
+                            {{ __('Select the books whose parents you want to remind, or remind the parents of everyone on this list.') }}
                         @endif
                     </p>
                     <div class="flex flex-wrap gap-3">
                         @if (count($selected) > 0)
-                            <x-button size="sm" wire:click="askRemind('selected')">{{ __('Remind parents of ticked books') }}</x-button>
+                            <x-button size="sm" wire:click="askRemind('selected')">{{ __('Remind parents of selected books') }}</x-button>
                         @endif
                         <x-button size="sm" variant="ghost" wire:click="askRemind('all')">
                             {{ trans_choice('{1}Remind the parent (1 book)|[2,*]Remind parents of all :count', $issues->total(), ['count' => $issues->total()]) }}
@@ -134,16 +134,15 @@
             @endif
 
             <div @class(['overflow-x-auto md:-mx-6', 'md:-mb-6' => ! $issues->hasPages()])>
-                @php $pageIds = collect($rows)->pluck('id')->all(); @endphp
                 <table class="w-full min-w-[48rem] border-collapse text-body" data-stack data-pin="{{ $canRemind ? 2 : 1 }}" @if ($canRemind) style="--pin-offset: 3rem" @endif>
                     <thead>
                         <tr class="bg-surface-sunk text-left">
                             @if ($canRemind)
                                 <th class="w-12 py-3 pl-6">
                                     <input type="checkbox" class="h-4 w-4 accent-copper"
-                                        aria-label="{{ __('Tick every book on this page') }}"
-                                        @checked($pageIds !== [] && array_diff($pageIds, array_map('intval', $selected)) === [])
-                                        wire:click="togglePage([{{ implode(',', $pageIds) }}])">
+                                        aria-label="{{ __('Select all') }}" title="{{ __('Select all') }}"
+                                        @checked(count($selected) >= $issues->total())
+                                        wire:click="toggleAll" wire:loading.attr="disabled" wire:target="toggleAll" dusk="tick-all">
                                 </th>
                             @endif
                             <th class="t-overline px-4 py-3 font-medium whitespace-nowrap text-ink-muted">{{ $phoneHidden ? __('Student or staff') : __('Student or staff · phone') }}</th>
@@ -160,9 +159,9 @@
                         @foreach ($rows as $row)
                             <tr wire:key="late-{{ $row['id'] }}" @class(['u-row border-b border-line-soft last:border-0', 'bg-surface-tint' => in_array($row['id'], array_map('intval', $selected), true)])>
                                 @if ($canRemind)
-                                    <td class="w-12 py-3 pl-6" data-label="{{ __('Tick') }}">
+                                    <td class="w-12 py-3 pl-6" data-label="{{ __('Select') }}">
                                         <input type="checkbox" class="h-4 w-4 accent-copper" value="{{ $row['id'] }}" wire:model.live="selected"
-                                            aria-label="{{ __('Tick :book with :name', ['book' => $row['book'], 'name' => $row['name']]) }}">
+                                            aria-label="{{ __('Select :book with :name', ['book' => $row['book'], 'name' => $row['name']]) }}">
                                     </td>
                                 @endif
                                 <td class="px-4 py-3" data-cell="identity">

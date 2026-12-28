@@ -123,18 +123,18 @@
             @if ($canRemove && $ticked !== [])
                 <div class="mb-4 flex flex-col gap-3 border-l-[3px] border-l-copper bg-surface-tint px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
                     <p class="text-sm text-ink">
-                        {{ trans_choice('{1}1 person ticked|[2,*]:count people ticked', count($ticked), ['count' => count($ticked)]) }}
+                        {{ trans_choice('{1}1 person selected|[2,*]:count people selected', count($ticked), ['count' => count($ticked)]) }}
                         @if ($pageTicked && $people->hasPages())
                             &middot;
                             <button type="button" wire:click="selectAllMatching" class="font-medium text-copper-text underline underline-offset-4 hover:text-copper">
-                                {{ __('Tick everyone on every page') }}
+                                {{ __('Select everyone on every page') }}
                             </button>
                         @endif
                     </p>
                     <div class="flex flex-wrap gap-3">
-                        <x-button variant="ghost" size="sm" wire:click="clearSelection">{{ __('Untick all') }}</x-button>
+                        <x-button variant="ghost" size="sm" wire:click="clearSelection">{{ __('Unselect all') }}</x-button>
                         {{-- Red, and apart from the rest. --}}
-                        <x-button variant="danger" size="sm" class="sm:ml-3" wire:click="askRemoveTicked" dusk="remove-ticked">{{ __('Remove ticked staff') }}</x-button>
+                        <x-button variant="danger" size="sm" class="sm:ml-3" wire:click="askRemoveTicked" dusk="remove-ticked">{{ __('Remove selected staff') }}</x-button>
                     </div>
                 </div>
             @endif
@@ -157,7 +157,7 @@
                             <x-sort-header column="code" :label="__('Code')" :sort="$sort" :dir="$dir" class="w-[8.5rem] py-3 pr-3 pl-6 whitespace-nowrap text-ink-muted">
                                 @if ($canRemove)
                                     <input type="checkbox" class="h-4 w-4 accent-copper" data-guide="tick"
-                                        aria-label="{{ __('Tick everyone on this page') }}"
+                                        aria-label="{{ __('Select everyone on this page') }}"
                                         @checked($pageTicked)
                                         @disabled($pageIds === [])
                                         wire:click="togglePage([{{ implode(',', $pageIds) }}])">
@@ -198,7 +198,7 @@
                                                     aria-label="{{ __(':name cannot be removed: :why', ['name' => $person->fullName(), 'why' => $blocks[$person->id]]) }}">
                                             @else
                                                 <input type="checkbox" class="h-4 w-4 accent-copper" value="{{ $person->id }}" wire:model.live="selected" x-on:click.stop
-                                                    aria-label="{{ __('Tick :name', ['name' => $person->fullName()]) }}">
+                                                    aria-label="{{ __('Select :name', ['name' => $person->fullName()]) }}">
                                             @endif
                                             {{ $person->employee_code }}
                                         </span>

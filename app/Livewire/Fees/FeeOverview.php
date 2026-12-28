@@ -159,22 +159,22 @@ class FeeOverview extends Component
 
     public function clearFilters(): void
     {
-        $this->reset(['class', 'section', 'group', 'show', 'search']);
+        // The ticks too: they were for the list as it was filtered.
+        $this->reset(['class', 'section', 'group', 'show', 'search', 'picked']);
         $this->resetPage();
     }
 
     /**
-     * The tick in the heading: every student on this page, or none of them.
-     *
-     * @param  list<int|string>  $ids  the page's students, as the view lists them
+     * Select all: every student the filters leave, on all the pages (owner,
+     * 2026-12-28), or none of them.
      */
-    public function pickPage(bool $on, array $ids): void
+    public function pickAll(bool $on): void
     {
-        $ids = array_map('strval', array_filter(array_map('intval', $ids), fn (int $id) => $id > 0));
+        $session = $this->session();
 
-        $this->picked = $on
-            ? array_values(array_unique([...$this->picked, ...$ids]))
-            : array_values(array_diff($this->picked, $ids));
+        $this->picked = $on && $session !== null
+            ? $this->read($session)->map(fn (array $r) => (string) $r['student']->id)->values()->all()
+            : [];
     }
 
     public function clearPicked(): void
@@ -193,7 +193,7 @@ class FeeOverview extends Component
         }
 
         if ($this->pickedIds() === []) {
-            $this->toastError(__('Tick the students first.'));
+            $this->toastError(__('Select the students first.'));
 
             return;
         }

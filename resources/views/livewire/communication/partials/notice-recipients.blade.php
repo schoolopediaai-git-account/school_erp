@@ -44,7 +44,7 @@
                 <div class="flex flex-col gap-3">
                     <div class="flex flex-wrap items-center justify-between gap-3">
                         <p class="text-sm text-ink-muted">{{ __('Tick a class for all its sections, or only the sections you want.') }}</p>
-                        <x-button size="sm" variant="ghost" wire:click="tickAllClasses" dusk="tick-all-classes">{{ count(array_filter($chosenClasses, fn ($k) => ! str_contains($k, ':'))) === count($classList) ? __('Untick all') : __('Tick all classes') }}</x-button>
+                        <x-button size="sm" variant="ghost" wire:click="tickAllClasses" dusk="tick-all-classes">{{ count(array_filter($chosenClasses, fn ($k) => ! str_contains($k, ':'))) === count($classList) ? __('Unselect all') : __('Tick all classes') }}</x-button>
                     </div>
                     <div class="grid grid-cols-1 gap-3 lg:grid-cols-2">
                         @foreach ($classList as $class)

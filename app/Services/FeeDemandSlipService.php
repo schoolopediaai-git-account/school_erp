@@ -10,6 +10,9 @@ use App\Support\Barcode\Code128;
 use App\Support\Context\SchoolContext;
 use App\Support\Fees\Money;
 use App\Support\Printing\Letterhead;
+use App\Support\Printing\PrintablePdf;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Database\Eloquent\Collection as Models;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -23,8 +26,8 @@ use Illuminate\Support\Collection;
  */
 class FeeDemandSlipService
 {
-    /** Students on one print: one page each. */
-    public const MAX_STUDENTS = 100;
+    /** Students on one print, one page each: a whole school (Select all takes every page of the list). */
+    public const MAX_STUDENTS = 1000;
 
     /** @var array<int, Carbon|null> the next instalment's due date, by instalment id, once read */
     private array $nextDue = [];
@@ -55,15 +58,17 @@ class FeeDemandSlipService
         }
 
         $demands = FeeDemand::query()->whereKey($lines->pluck('id'))->with('head')->get()->keyBy('id');
+        // Read for all the students at once: a whole class or school is printed together.
+        Models::make($lines->pluck('student')->unique('id')->all())->loadMissing(['father.relationshipLookup', 'mother.relationshipLookup']);
         $school = $this->context->school();
+        $headings = Letterhead::forStudents($school instanceof School ? $school : null, $lines->pluck('student_id')->unique()->all());
         $sessionEnd = $this->context->session()?->ends_on;
 
-        return $lines->groupBy('student_id')->map(function (Collection $own) use ($demands, $school, $sessionEnd) {
+        return $lines->groupBy('student_id')->map(function (Collection $own) use ($demands, $headings, $sessionEnd) {
             $first = $own->first();
             $student = $first['student'];
             $mine = $own->map(fn (array $l) => $demands[$l['id']])->filter();
             $total = Money::paise((float) $own->sum('balance'));
-            $heading = Letterhead::forStudent($school instanceof School ? $school : null, (int) $first['student_id']);
             $barcodeText = $first['admission_no'].'-'.number_format(Money::round($total), 0, '', '');
 
             return [
@@ -85,9 +90,26 @@ class FeeDemandSlipService
                 'total' => $total,
                 'barcode' => Code128::png($barcodeText, 1, 34),
                 'barcode_text' => $barcodeText,
-                'letterhead' => $heading,
+                'letterhead' => $headings[(int) $first['student_id']],
             ];
         })->values();
+    }
+
+    /**
+     * The slips as a print, one landscape page a student.
+     *
+     * @param  Collection<int, array<string, mixed>>  $slips  from slips()
+     */
+    public function pdf(Collection $slips): PrintablePdf
+    {
+        /** @var PrintablePdf $pdf */
+        $pdf = Pdf::loadView('pdf.fees.demand-slips', ['slips' => $slips]);
+        $headings = $slips->pluck('letterhead');
+
+        return $pdf->withImages([
+            ...$headings->pluck('image')->uniqueStrict(),
+            ...$headings->pluck('logo')->uniqueStrict(),
+        ])->setPaper('a4', 'landscape');
     }
 
     /**

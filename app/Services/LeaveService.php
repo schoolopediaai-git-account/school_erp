@@ -106,6 +106,61 @@ class LeaveService
         return LeaveType::create($attributes + ['sort_order' => (LeaveType::max('sort_order') ?? 0) + 10]);
     }
 
+    /**
+     * A kind added by name alone, from the apply form: here or in the app,
+     * by the person asking for the leave (owner, 2026-12-24).
+     *
+     * It has no yearly limit, because a limited kind would need days given to
+     * people first. Without $paid it is unpaid: only the office says that a
+     * leave is paid. A name already on the list gives that kind back rather
+     * than a second one.
+     */
+    public function quickType(string $name, bool $paid = false): LeaveType
+    {
+        $name = trim((string) preg_replace('/\s+/u', ' ', $name));
+
+        if ($name === '') {
+            throw DomainRefusal::forField('name', __('Type the name of the leave.'));
+        }
+
+        if (mb_strlen($name) > 60) {
+            throw DomainRefusal::forField('name', __('The name can be at most 60 letters.'));
+        }
+
+        $same = LeaveType::query()->get()
+            ->filter(fn (LeaveType $type) => mb_strtolower($type->name) === mb_strtolower($name))
+            ->sortByDesc('is_active')
+            ->first();
+
+        if ($same && ! $same->is_active) {
+            throw DomainRefusal::forField('name', __('The school does not give :name now. Ask the office.', ['name' => $same->name]));
+        }
+
+        return $same ?? $this->saveType([
+            'code' => $this->freeCode($name),
+            'name' => $name,
+            'is_paid' => $paid,
+        ]);
+    }
+
+    /** "Marriage leave" is ML; the next one with the same letters is ML2. */
+    private function freeCode(string $name): string
+    {
+        $letters = collect(preg_split('/[^\p{L}\p{N}]+/u', $name, -1, PREG_SPLIT_NO_EMPTY))
+            ->map(fn (string $word) => mb_strtoupper(mb_substr($word, 0, 1)))
+            ->take(6)
+            ->implode('') ?: 'L';
+
+        $taken = LeaveType::query()->pluck('code')->map(fn (string $code) => mb_strtoupper($code))->all();
+        $code = $letters;
+
+        for ($n = 2; in_array($code, $taken, true); $n++) {
+            $code = $letters.$n;
+        }
+
+        return $code;
+    }
+
     public function deleteType(LeaveType $type): void
     {
         if (LeaveRequest::query()->where('leave_type_id', $type->id)->exists()) {

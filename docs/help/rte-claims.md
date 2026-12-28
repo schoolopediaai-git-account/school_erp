@@ -122,7 +122,7 @@ share that money among the students.
 2. Students are ticked for you from the top until the money runs out. Untick
    and tick others to match the government's letter or sanction list. The line
    "₹A of ₹B will be adjusted" changes as you tick. **Tick as suggested** puts
-   the system's ticks back; **Untick all** clears them.
+   the system's ticks back; **Unselect all** clears them.
    <!-- step-ability: fees.rte:edit -->
 3. Press **Save**. The money goes to the ticked students in list order, each up
    to their pending claim, until it runs out — the last one may be part

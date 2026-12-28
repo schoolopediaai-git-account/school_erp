@@ -67,6 +67,13 @@ class Leave extends Component
      */
     public ?TemporaryUploadedFile $attachment = null;
 
+    /** The "+ Add a kind" popup on the apply form. */
+    public bool $quickOpen = false;
+
+    public string $quickName = '';
+
+    public bool $quickPaid = true;
+
     /** The application a decision is being written for. */
     public ?int $decidingId = null;
 
@@ -99,6 +106,7 @@ class Leave extends Component
     public function closeApply(): void
     {
         $this->applyOpen = false;
+        $this->closeQuickType();
         $this->resetForm();
     }
 
@@ -143,6 +151,39 @@ class Leave extends Component
                 'days' => rtrim(rtrim(number_format((float) $request->days, 1), '0'), '.'),
             ]),
         ]));
+    }
+
+    /** "+ Add a kind" under Kind of leave: add it without leaving the form. */
+    public function openQuickType(): void
+    {
+        $this->quickName = '';
+        $this->quickPaid = true;
+        $this->resetErrorBag('quickName');
+        $this->quickOpen = true;
+    }
+
+    public function closeQuickType(): void
+    {
+        $this->quickOpen = false;
+        $this->resetErrorBag('quickName');
+    }
+
+    #[Can('leave.manage:add')]
+    public function saveQuickType(LeaveService $leave): void
+    {
+        try {
+            $type = $leave->quickType($this->quickName, $this->quickPaid);
+        } catch (DomainRefusal $e) {
+            $this->addError('quickName', $e->getMessage());
+
+            return;
+        }
+
+        $this->form['leave_type_id'] = $type->id;
+        $this->closeQuickType();
+        $this->toast($type->wasRecentlyCreated
+            ? __('“:name” added and chosen.', ['name' => $type->name])
+            : __('“:name” is already on the list. It is chosen now.', ['name' => $type->name]));
     }
 
     /** Take the picked file off before sending. */

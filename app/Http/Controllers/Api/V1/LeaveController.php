@@ -42,7 +42,26 @@ class LeaveController extends Controller
             'half_days' => $leave->halfDayOptions(),
             // Whether this person may send a file, and the limit per kind.
             'attachment' => $leave->attachmentRules($request->user()),
+            // Whether POST /leave/types is there; an older server says nothing.
+            'can_add_type' => true,
         ]);
+    }
+
+    /**
+     * A kind that is not on the list, added by the person applying (owner,
+     * 2026-12-24). The name only: it is unpaid with no yearly limit until
+     * the office says otherwise on the Leave page, so nobody can give
+     * themselves paid leave from a phone.
+     */
+    public function addType(Request $request, LeaveService $leave): JsonResponse
+    {
+        $data = $request->validate(['name' => ['required', 'string', 'max:60']]);
+        $type = $leave->quickType($data['name']);
+
+        return response()->json([
+            'message' => $type->wasRecentlyCreated ? __('Added.') : __('It is already on the list.'),
+            'data' => new LeaveTypeResource($type),
+        ], $type->wasRecentlyCreated ? 201 : 200);
     }
 
     /** What this person has left, kind by kind. */

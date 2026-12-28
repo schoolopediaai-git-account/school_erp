@@ -329,7 +329,7 @@ The librarian can do this within 24 hours. After that, only the admin can.
 To remind the parents: <!-- step-ability: library.overdue:edit -->
 
 1. Press **Remind the parent** on one book. Or tick several books and press
-   **Remind parents of ticked books**. Or press **Remind parents of all**.
+   **Remind parents of selected books**. Or press **Remind parents of all**.
 2. Press **Yes, remind**. The parent gets a message in the app and in the bell.
    If a staff member has the book, they get the message themselves.
 

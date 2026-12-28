@@ -6,7 +6,6 @@ use App\Models\FeeDemand;
 use App\Models\Student;
 use App\Services\FeeDemandSlipService;
 use App\Support\Context\SchoolContext;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -36,8 +35,7 @@ class FeeDemandSlipController extends Controller
 
         abort_if($slips->isEmpty(), 404, __('Nothing is due for this student.'));
 
-        return Pdf::loadView('pdf.fees.demand-slips', ['slips' => $slips])
-            ->setPaper('a4', 'landscape')
+        return $service->pdf($slips)
             ->printView('fee-demand-slip-'.$student->admission_no.'-'.today()->format('Y-m-d').'.pdf');
     }
 }

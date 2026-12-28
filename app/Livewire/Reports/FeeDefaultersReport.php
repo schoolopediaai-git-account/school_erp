@@ -63,13 +63,13 @@ class FeeDefaultersReport extends FeeDuesReport
         $students = app(FeeDuesNoticeService::class)->drafts($this->pickedIds())->count();
 
         if ($students === 0) {
-            $this->toastError(__('Tick at least one due first.'));
+            $this->toastError(__('Select at least one due first.'));
 
             return;
         }
 
         if ($students > FeeDuesNoticeService::MAX_STUDENTS) {
-            $this->toastError(__('You ticked :count students. Send to at most :max at a time.', ['count' => $students, 'max' => FeeDuesNoticeService::MAX_STUDENTS]));
+            $this->toastError(__('You selected :count students. Send to at most :max at a time.', ['count' => $students, 'max' => FeeDuesNoticeService::MAX_STUDENTS]));
 
             return;
         }

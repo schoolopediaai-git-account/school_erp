@@ -540,7 +540,7 @@ class AttendanceService
      * marked and what share attended.
      *
      * @param  list<CarbonInterface>  $dates
-     * @return list<array{date: CarbonImmutable, marked: int, present: int, absent: int, percent: ?float}>
+     * @return list<array{date: CarbonImmutable, marked: int, present: int, absent: int, percent: ?float, counts: array<string, int>}>
      */
     public function schoolDailyTotals(array $dates, ?User $for = null): array
     {
@@ -568,6 +568,7 @@ class AttendanceService
                 'present' => (int) round($attended),
                 'absent' => $counts[Status::ABSENT] ?? 0,
                 'percent' => Status::percent($attended, $marked),
+                'counts' => $counts,
             ];
         })->all();
     }
@@ -579,7 +580,7 @@ class AttendanceService
      * reads the students': how many were marked and what share attended.
      *
      * @param  list<CarbonInterface>  $dates
-     * @return list<array{date: CarbonImmutable, marked: int, present: int, absent: int, percent: ?float}>
+     * @return list<array{date: CarbonImmutable, marked: int, present: int, absent: int, percent: ?float, counts: array<string, int>}>
      */
     public function staffDailyTotals(array $dates): array
     {
@@ -606,6 +607,7 @@ class AttendanceService
                 'present' => (int) round($attended),
                 'absent' => $counts[Status::ABSENT] ?? 0,
                 'percent' => Status::percent($attended, $marked),
+                'counts' => $counts,
             ];
         })->all();
     }

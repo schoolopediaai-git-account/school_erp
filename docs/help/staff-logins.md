@@ -65,7 +65,7 @@ Nobody's own password is ever on it.
 ## Change many logins at once
 
 1. Tick the people. The box in the heading ticks everybody on this page. After
-   that, **Tick all … people** ticks everybody the filters show, on every page.
+   that, **Select all … people** ticks everybody the filters show, on every page.
 2. Press one of the buttons in the bar:
    - **Turn login on** - they can sign in again with their old password.
    - **Turn login off** - they are signed out of the School ERP and the phone app

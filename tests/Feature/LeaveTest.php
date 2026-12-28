@@ -327,6 +327,45 @@ it('applies from the screen and says why it cannot', function () {
     expect(LeaveRequest::count())->toBe(1);
 });
 
+it('adds a kind from the apply form and chooses it', function () {
+    $user = User::factory()->create(['role_id' => Role::where('code', 'admin')->value('id')]);
+
+    $screen = Livewire::actingAs($user)->test(LeaveScreen::class)
+        ->call('openApply')
+        ->call('openQuickType')
+        ->assertSee('Add a kind of leave')
+        ->call('saveQuickType')
+        ->assertHasErrors('quickName')
+        ->set('quickName', '  Marriage   leave ')
+        ->call('saveQuickType')
+        ->assertHasNoErrors()
+        ->assertSet('quickOpen', false);
+
+    $type = LeaveType::where('name', 'Marriage leave')->sole();
+    expect($type->code)->toBe('ML')
+        ->and($type->is_paid)->toBeTrue()
+        ->and($type->isUnlimited())->toBeTrue();
+
+    // Chosen, and good to apply with at once.
+    $screen->assertSet('form.leave_type_id', $type->id)
+        ->set('form.staff_id', $this->asha->id)
+        ->set('form.from_date', '2026-09-14')
+        ->set('form.to_date', '2026-09-14')
+        ->call('apply');
+    expect(LeaveRequest::where('leave_type_id', $type->id)->count())->toBe(1);
+});
+
+it('gives back a kind already on the list, and a free code to a new one', function () {
+    expect($this->leave->quickType('casual LEAVE')->id)->toBe($this->casual->id)
+        // CL is Casual leave's.
+        ->and($this->leave->quickType('Compensatory leave')->code)->toBe('CL2')
+        ->and(LeaveType::count())->toBe(4);
+
+    $this->earned->update(['is_active' => false]);
+    expect(fn () => $this->leave->quickType('Earned leave'))
+        ->toThrow(RuntimeException::class, 'The school does not give Earned leave now.');
+});
+
 // ----------------------------------------------------------- notifications
 
 /** A principal who can approve, and Asha with a login of her own. */

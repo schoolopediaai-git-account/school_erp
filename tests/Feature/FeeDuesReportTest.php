@@ -251,7 +251,7 @@ it('needs its own permission to send', function () {
     app(RoleAbilities::class)->forget();
     $id = (string) $this->service->lines([], true)->first()['id'];
 
-    Livewire::actingAs($user)->test(FeeDefaultersReport::class)->assertDontSee('Tick all on this page')
+    Livewire::actingAs($user)->test(FeeDefaultersReport::class)->assertDontSee('Select all')
         ->set('picked', [$id])->set('noticeOpen', true)->set('noticeTitle', 'x')
         ->call('openNotice')->call('sendNotice');
     expect(Notice::count())->toBe(0);

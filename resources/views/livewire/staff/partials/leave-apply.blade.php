@@ -16,15 +16,22 @@
                 required
             />
 
-            <x-form.select
-                name="form.leave_type_id"
-                wire:model.live="form.leave_type_id"
-                :label="__('Kind of leave')"
-                :options="$activeTypes->mapWithKeys(fn ($t) => [$t->id => $t->name.($t->isUnlimited() ? '' : ' · '.rtrim(rtrim(number_format((float) $t->days_per_year, 1), '0'), '.').__(' a year'))])->all()"
-                :placeholder="__('Choose a kind')"
-                keyed
-                required
-            />
+            <div class="flex flex-col gap-2">
+                <x-form.select
+                    name="form.leave_type_id"
+                    wire:model.live="form.leave_type_id"
+                    :label="__('Kind of leave')"
+                    :options="$activeTypes->mapWithKeys(fn ($t) => [$t->id => $t->name.($t->isUnlimited() ? '' : ' · '.rtrim(rtrim(number_format((float) $t->days_per_year, 1), '0'), '.').__(' a year'))])->all()"
+                    :placeholder="__('Choose a kind')"
+                    keyed
+                    required
+                />
+                {{-- The same link the school lists have under their dropdowns. --}}
+                <button type="button" wire:click="openQuickType" dusk="leave-quick-type"
+                    class="t-label self-start text-sm text-copper-text transition-colors duration-200 hover:text-copper">
+                    + {{ __('Add a kind') }}
+                </button>
+            </div>
 
             <x-form.date
                 name="form.from_date"
@@ -106,4 +113,8 @@
             <x-button variant="ghost" wire:click="closeApply">{{ __('Cancel') }}</x-button>
         </div>
     </div>
+
+    @if ($quickOpen)
+        @include('livewire.staff.partials.leave-quick-type')
+    @endif
 </x-card>

@@ -63,24 +63,20 @@
 @php $money = fn ($v) => number_format((float) $v, 2); @endphp
 
 @foreach ($slips as $slip)
-    @php $head = $slip['letterhead']; @endphp
+    {{-- The header is made once for each school, not once a slip. --}}
+    @php
+        if (! isset($top) || $head !== $slip['letterhead']) {
+            $head = $slip['letterhead'];
+            $top = view('pdf.fees.demand-slip-header', ['head' => $head])->render();
+        }
+    @endphp
     <div class="page">
         <table class="copies">
             <tr>
                 {{-- Three same copies, unlabelled (owner, 2026-12-22). --}}
                 @for ($copy = 0; $copy < 3; $copy++)
                     <td>
-                        @if (! empty($head['image']))
-                            @include('pdf.partials.header-image', ['image' => $head['image'], 'width' => 94, 'max' => 20, 'fit' => true, 'gap' => '1mm', 'alt' => $head['name']])
-                        @else
-                            <div class="school">
-                                @if (! empty($head['logo']))<img src="{{ $head['logo'] }}" alt="" style="float: left; max-height: 32px; max-width: 40px;">@endif
-                                <div class="name">{{ $head['name'] }}</div>
-                                @foreach ($head['lines'] as $l)
-                                    <div class="line">{{ $l }}</div>
-                                @endforeach
-                            </div>
-                        @endif
+                        {!! $top !!}
 
                         <div class="band">{{ __('Fee demand slip') }}</div>
 

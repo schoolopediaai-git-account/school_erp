@@ -140,19 +140,15 @@ class OverdueBooks extends Component
     }
 
     /**
-     * The heading's tick box: tick every row of this page, or untick them
-     * when they all are.
-     *
-     * @param  list<int|string>  $ids
+     * The heading's tick box: tick every book on the list, on all its pages
+     * (owner, 2026-12-28), or untick them when they all are.
      */
-    public function togglePage(array $ids): void
+    public function toggleAll(): void
     {
-        $ids = array_map('intval', $ids);
-        $chosen = array_map('intval', $this->selected);
+        $library = $this->library();
+        $ids = $library === null ? [] : $this->listQuery($library)->get()->modelKeys();
 
-        $this->selected = array_diff($ids, $chosen) === []
-            ? array_values(array_diff($chosen, $ids))
-            : array_values(array_unique([...$chosen, ...$ids]));
+        $this->selected = array_diff($ids, array_map('intval', $this->selected)) === [] ? [] : $ids;
     }
 
     /** Ask before reminding: one book, the ticked ones, or the whole list. */
@@ -165,7 +161,7 @@ class OverdueBooks extends Component
         }
 
         if ($mode === 'selected' && $this->selected === []) {
-            $this->toastInfo(__('First tick the books you want to remind the parents about.'));
+            $this->toastInfo(__('First select the books you want to remind the parents about.'));
 
             return;
         }

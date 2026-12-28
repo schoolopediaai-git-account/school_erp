@@ -17,7 +17,8 @@
         /* Nothing on the receipt is smaller than 15px (owner, 2026-11-05). */
         @page { margin: 8mm 10mm; }
         * { box-sizing: border-box; }
-        body { font-family: 'Noto Sans', 'DejaVu Sans', sans-serif; font-size: 15px; line-height: 1.15; color: #1f2328; }
+        /* 0.9: Noto Sans brings tall lines of its own; more, and two copies of four fees do not fit one A4. */
+        body { font-family: 'Noto Sans', 'DejaVu Sans', sans-serif; font-size: 15px; line-height: 0.9; color: #1f2328; }
         table { width: 100%; border-collapse: collapse; }
 
         /* One copy to each half of the page, the cut line between them. A long

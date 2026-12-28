@@ -208,7 +208,7 @@ it('turns logins off and on, and resets passwords, for everybody the filters lea
         ->set('class', $this->six->id)
         ->set('relationship', 'FATHER')
         ->call('selectAllMatching')
-        ->assertSee('All 2 parents are ticked')
+        ->assertSee('All 2 parents are selected')
         ->call('ask', 'make')->call('run')
         ->assertSet('result.done', 2);
 

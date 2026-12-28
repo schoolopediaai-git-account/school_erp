@@ -371,6 +371,29 @@ it('says on each application whether the caller may take it back, and sends the 
     expect($all[$theirs->id]['can_cancel'])->toBeTrue();
 });
 
+it('lets a teacher add a missing kind of leave by name, always unpaid', function () {
+    Sanctum::actingAs($this->teacher, ['leave.apply']);
+    $this->getJson('/api/v1/leave/types')->assertOk()->assertJsonPath('can_add_type', true);
+
+    // Paid is not theirs to say.
+    $id = $this->postJson('/api/v1/leave/types', ['name' => 'Marriage leave', 'is_paid' => true])
+        ->assertCreated()
+        ->assertJsonPath('data.name', 'Marriage leave')
+        ->assertJsonPath('data.is_paid', false)
+        ->assertJsonPath('data.days_per_year', null)
+        ->json('data.id');
+
+    $this->postJson('/api/v1/leave/types', ['name' => 'marriage LEAVE'])->assertOk()->assertJsonPath('data.id', $id);
+    $this->postJson('/api/v1/leave/types', ['name' => ''])->assertUnprocessable();
+
+    $this->postJson('/api/v1/leave/requests', ['leave_type_id' => $id, 'from_date' => '2026-09-11'])
+        ->assertCreated()
+        ->assertJsonPath('data.type.name', 'Marriage leave');
+
+    Sanctum::actingAs($this->teacher, ['homework.view']);
+    $this->postJson('/api/v1/leave/types', ['name' => 'Study leave'])->assertForbidden();
+});
+
 it('enforces the balance over the API, and again when it is approved', function () {
     Sanctum::actingAs($this->teacher, ['leave.apply']);
 
@@ -964,20 +987,28 @@ it('says on the calendar how far each day has got', function () {
         StudentAttendance::create([
             'school_id' => $this->school->id, 'academic_session_id' => $this->session->id,
             'student_id' => $student->id, 'school_class_id' => $this->class->id, 'section_id' => $this->sectionA->id,
-            'date' => $date, 'status' => 'P',
+            'date' => $date, 'status' => $student->is($this->bela) ? 'A' : 'P',
         ]);
     }
 
     Sanctum::actingAs($this->teacher, Abilities::for($this->teacher));
 
-    $days = collect($this->getJson('/api/v1/attendance/calendar?month=2026-09')
+    $response = $this->getJson('/api/v1/attendance/calendar?month=2026-09');
+    // An unmarked day's counts are an object, never a list.
+    expect($response->getContent())->toContain('"counts":{}')->not->toContain('"counts":[]');
+
+    $days = collect($response
         ->assertOk()
         ->assertJsonPath('data.roll', 2)
+        ->assertJsonPath('data.statuses', ['P', 'A', 'L', 'H', 'LV', 'PL'])
+        ->assertJsonPath('data.status_labels.PL', 'Preparation leave')
+        ->assertJsonPath('data.totals', ['P' => 2, 'A' => 1, 'L' => 0, 'H' => 0, 'LV' => 0, 'PL' => 0])
         ->json('data.days'))
         ->keyBy('date');
 
     expect($days['2026-09-08']['state'])->toBe('done')
         ->and($days['2026-09-08']['marked'])->toBe(2)
+        ->and($days['2026-09-08']['counts'])->toEqual(['P' => 1, 'A' => 1])
         ->and($days['2026-09-07']['state'])->toBe('part')
         ->and($days['2026-09-09']['state'])->toBe('none')
         // A Sunday and a day still to come are neither marked nor unmarked.
@@ -998,6 +1029,8 @@ it('reads the staff register on the same calendar, for a token that may', functi
         ->assertOk()
         ->assertJsonPath('data.register', 'staff')
         ->assertJsonPath('data.roll', 2)
+        ->assertJsonPath('data.statuses', ['P', 'A', 'L', 'H', 'LV', 'OD'])
+        ->assertJsonPath('data.totals.P', 1)
         ->json('data.days'))
         ->keyBy('date');
 

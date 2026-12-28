@@ -241,7 +241,7 @@ class RteClaims extends Component
     {
         $this->show = null;
         // Strings, as the checkboxes send them back. "Tick as suggested" and
-        // "Untick all" are Alpine on the panel, with no trip to the server.
+        // "Unselect all" are Alpine on the panel, with no trip to the server.
         $this->ticked = array_map('strval', app(RteAdjustmentService::class)->proposal((int) $this->session)['suggested']);
         $this->panel = 'adjust';
     }

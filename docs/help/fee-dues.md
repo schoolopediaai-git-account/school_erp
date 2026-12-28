@@ -139,7 +139,8 @@ A demand slip tells a parent which fees to pay and by when. Print it from
 
 1. Open the report and narrow the list with the filters (class, section, due
    dates or a name).
-2. Tick the unpaid fees to put on the slip, or tick **Tick all on this page**.
+2. Tick the unpaid fees to put on the slip, or press **Select all** to
+   take the whole list, not only the page on screen.
    Fees already paid are not on the list, so they cannot be ticked.
 3. Press **Print demand slip**. The print view opens in a new tab. Press
    **Print**, or save it as a PDF. **Close** closes the tab.
@@ -164,7 +165,9 @@ one each for the parent, the school and the bank. Every copy shows:
 - A barcode of the admission number and the total in rupees, for example
   *SJPS-10906-11259*.
 
-You can print for up to 100 students at a time. Nothing is saved; print again
+All the ticked fees of a student are on that student's one slip: three unpaid
+instalments are three lines on it. You can print for up to 1,000 students at a
+time. Nothing is saved; print again
 at any time for the figures as they stand that day.
 
 ## See the report — Fee collection

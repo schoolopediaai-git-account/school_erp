@@ -1,7 +1,7 @@
 <div class="flex flex-col gap-10">
     <x-page-header
         :title="__('Parent logins')"
-        :subtitle="__('Every parent\'s login on one page. Tick parents, then turn their login on or off, make logins for those who have none, or reset passwords - all at once.')"
+        :subtitle="__('Every parent\'s login on one page. Select parents, then turn their login on or off, make logins for those who have none, or reset passwords - all at once.')"
     >
         <x-slot:actions>
             <x-button @click="$dispatch('guide-start')" variant="ghost" dusk="show-me-how">{{ __('Show me how') }}</x-button>
@@ -139,13 +139,13 @@
                 <div class="mb-4 flex flex-col gap-3 border-l-[3px] border-l-copper bg-surface-tint px-4 py-3" data-bulk-bar data-guide="bulk-bar">
                     <p class="text-sm text-ink">
                         @if ($allMatching)
-                            {{ trans_choice('{1}All 1 parent is ticked|[2,*]All :count parents are ticked', $chosen, ['count' => $chosen]) }}
+                            {{ trans_choice('{1}All 1 parent is selected|[2,*]All :count parents are selected', $chosen, ['count' => $chosen]) }}
                         @else
-                            {{ trans_choice('{0}Nobody ticked|{1}1 parent ticked|[2,*]:count parents ticked', $chosen, ['count' => $chosen]) }}
+                            {{ trans_choice('{0}Nobody selected|{1}1 parent selected|[2,*]:count parents selected', $chosen, ['count' => $chosen]) }}
                             @if ($pageTicked && count($ticked) < $parents->total())
                                 &middot;
                                 <button type="button" wire:click="selectAllMatching" class="font-medium text-copper-text underline underline-offset-4 hover:text-copper">
-                                    {{ __('Tick all :count parents', ['count' => $parents->total()]) }}
+                                    {{ __('Select all :count parents', ['count' => $parents->total()]) }}
                                 </button>
                             @endif
                         @endif
@@ -155,7 +155,7 @@
                         <x-button variant="danger" size="sm" wire:click="ask('off')" wire:loading.attr="disabled">{{ __('Turn login off') }}</x-button>
                         <x-button variant="ghost" size="sm" wire:click="ask('make')" wire:loading.attr="disabled">{{ __('Make logins') }}</x-button>
                         <x-button variant="ghost" size="sm" wire:click="ask('reset')" wire:loading.attr="disabled">{{ __('Reset password to :password', ['password' => $defaultPassword]) }}</x-button>
-                        <x-button variant="ghost" size="sm" wire:click="clearSelection">{{ __('Untick all') }}</x-button>
+                        <x-button variant="ghost" size="sm" wire:click="clearSelection">{{ __('Unselect all') }}</x-button>
                     </div>
                 </div>
             @endif
@@ -170,7 +170,7 @@
                             <th class="t-overline w-[10.5rem] py-3 pr-3 pl-6 font-medium whitespace-nowrap text-ink-muted" data-guide="tick">
                                 <span class="inline-flex items-center gap-3">
                                     <input type="checkbox" class="h-4 w-4 accent-copper"
-                                        aria-label="{{ __('Tick every parent on this page') }}"
+                                        aria-label="{{ __('Select every parent on this page') }}"
                                         @checked($pageTicked)
                                         @disabled($allMatching)
                                         wire:click="togglePage([{{ implode(',', $pageIds) }}])">
@@ -197,10 +197,10 @@
                                 <td class="t-num py-3 md:w-[10.5rem] pr-3 pl-6 text-sm whitespace-nowrap text-ink-muted" data-label="{{ __('Parent ID') }}">
                                     <span class="inline-flex items-center gap-3">
                                         @if ($allMatching)
-                                            <input type="checkbox" class="h-4 w-4 accent-copper" checked disabled aria-label="{{ __('Ticked: :name', ['name' => $parent->name]) }}">
+                                            <input type="checkbox" class="h-4 w-4 accent-copper" checked disabled aria-label="{{ __('Selected: :name', ['name' => $parent->name]) }}">
                                         @else
                                             <input type="checkbox" class="h-4 w-4 accent-copper" value="{{ $parent->id }}" wire:model.live="selected"
-                                                aria-label="{{ __('Tick :name', ['name' => $parent->name]) }}">
+                                                aria-label="{{ __('Select :name', ['name' => $parent->name]) }}">
                                         @endif
                                         {{ $family?->code }}
                                     </span>

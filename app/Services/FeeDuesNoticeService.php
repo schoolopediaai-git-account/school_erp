@@ -80,7 +80,7 @@ class FeeDuesNoticeService
         $drafts = $this->drafts($demandIds);
 
         if ($drafts->isEmpty()) {
-            throw DomainRefusal::forField('picked', __('None of the ticked dues is late any more.'));
+            throw DomainRefusal::forField('picked', __('None of the selected dues is late any more.'));
         }
 
         if ($drafts->count() > self::MAX_STUDENTS) {

@@ -170,22 +170,22 @@
             @if ($canTick && $ticked !== [])
                 <div class="mb-4 flex flex-col gap-3 border-l-[3px] border-l-copper bg-surface-tint px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
                     <p class="text-sm text-ink">
-                        {{ trans_choice('{1}1 student ticked|[2,*]:count students ticked', count($ticked), ['count' => count($ticked)]) }}
+                        {{ trans_choice('{1}1 student selected|[2,*]:count students selected', count($ticked), ['count' => count($ticked)]) }}
                         @if ($pageTicked && count($ticked) < $students->total())
                             &middot;
                             <button type="button" wire:click="selectAllMatching" class="font-medium text-copper-text underline underline-offset-4 hover:text-copper">
-                                {{ __('Tick all :count students', ['count' => $students->total()]) }}
+                                {{ __('Select all :count students', ['count' => $students->total()]) }}
                             </button>
                         @endif
                     </p>
                     <div class="flex flex-wrap gap-3">
-                        <x-button variant="ghost" size="sm" wire:click="clearSelection">{{ __('Untick all') }}</x-button>
+                        <x-button variant="ghost" size="sm" wire:click="clearSelection">{{ __('Unselect all') }}</x-button>
                         @if ($canMarkLwtc)
-                            <x-button variant="copper" size="sm" wire:click="askLwtc" wire:loading.attr="disabled" wire:target="askLwtc" dusk="lwtc-ticked">{{ __('Mark ticked as LWTC') }}</x-button>
+                            <x-button variant="copper" size="sm" wire:click="askLwtc" wire:loading.attr="disabled" wire:target="askLwtc" dusk="lwtc-ticked">{{ __('Mark selected as LWTC') }}</x-button>
                         @endif
                         @if ($canErase)
                             {{-- Red, and apart from the rest. --}}
-                            <x-button variant="danger" size="sm" class="sm:ml-3" wire:click="askErase">{{ __('Erase ticked forever') }}</x-button>
+                            <x-button variant="danger" size="sm" class="sm:ml-3" wire:click="askErase">{{ __('Erase selected forever') }}</x-button>
                         @endif
                     </div>
                 </div>
@@ -212,7 +212,7 @@
                             <x-sort-header column="admission" :label="__('Adm. no')" :sort="$sort" :dir="$dir" class="w-[8.5rem] py-3 pr-3 pl-6 whitespace-nowrap text-ink-muted">
                                 @if ($canTick)
                                     <input type="checkbox" class="h-4 w-4 accent-copper" data-guide="tick"
-                                        aria-label="{{ __('Tick every student on this page') }}"
+                                        aria-label="{{ __('Select every student on this page') }}"
                                         @checked($pageTicked)
                                         wire:click="togglePage([{{ implode(',', $pageIds) }}])">
                                 @endif
@@ -246,7 +246,7 @@
                                         {{-- The tick is the box's, not the row's: it does not open the panel. --}}
                                         <span class="inline-flex items-center gap-3">
                                             <input type="checkbox" class="h-4 w-4 accent-copper" value="{{ $student->id }}" wire:model.live="selected" x-on:click.stop
-                                                aria-label="{{ __('Tick :name', ['name' => $student->fullName()]) }}">
+                                                aria-label="{{ __('Select :name', ['name' => $student->fullName()]) }}">
                                             {{ $student->admission_no }}
                                         </span>
                                     @else
@@ -453,7 +453,7 @@
 
                     @if ($lwtcPlan['already'] > 0)
                         <p @class(['text-sm leading-6 text-ink-muted', 'mt-3' => $lwtcPlan['count'] > 0])>
-                            {{ trans_choice('{1}1 ticked student is LWTC already, or left with a TC, and stays as it is.|[2,*]:count ticked students are LWTC already, or left with a TC, and stay as they are.', $lwtcPlan['already'], ['count' => $lwtcPlan['already']]) }}
+                            {{ trans_choice('{1}1 selected student is LWTC already, or left with a TC, and stays as it is.|[2,*]:count selected students are LWTC already, or left with a TC, and stay as they are.', $lwtcPlan['already'], ['count' => $lwtcPlan['already']]) }}
                         </p>
                     @endif
                 </div>

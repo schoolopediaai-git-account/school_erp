@@ -161,6 +161,32 @@ final class Letterhead
         return self::heading($school, self::company(fn () => $studentId !== null ? app(StudentCompanyResolver::class)->companyIdFor($studentId) : null));
     }
 
+    /**
+     * forStudent() for many students, read once a company.
+     *
+     * @param  list<int>  $studentIds
+     * @return array<int, array{name: string, lines: list<string>, logo: ?string, image: ?string}> by student id
+     */
+    public static function forStudents(?School $school, array $studentIds): array
+    {
+        try {
+            $companies = app(StudentCompanyResolver::class)->companyIdsFor($studentIds);
+        } catch (Throwable) {
+            // No books: the school's letterhead for everybody.
+            $companies = [];
+        }
+
+        $headings = [];
+        $out = [];
+
+        foreach ($studentIds as $id) {
+            $company = $companies[(int) $id] ?? null;
+            $out[(int) $id] = $headings[(int) $company] ??= self::heading($school, self::company(fn () => $company));
+        }
+
+        return $out;
+    }
+
     /** @param  callable(AccountsContext): ?int  $pick */
     private static function company(callable $pick): ?AccountCompany
     {

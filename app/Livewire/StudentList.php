@@ -1112,13 +1112,13 @@ class StudentList extends Component
                 'target' => '[data-guide="tick"]',
                 'title' => __('Erase for good'),
                 'body' => $this->canMarkLwtc()
-                    ? __('Tick students, then press Erase ticked forever. A box shows who will be erased and who must stay. This cannot be undone. Mark ticked as LWTC moves those who left without a TC to Student fees → LWTC students.')
-                    : __('Tick students, then press Erase ticked forever. A box shows who will be erased and who must stay. This cannot be undone.'),
+                    ? __('Select students, then press Erase selected forever. A box shows who will be erased and who must stay. This cannot be undone. Mark selected as LWTC moves those who left without a TC to Student fees → LWTC students.')
+                    : __('Select students, then press Erase selected forever. A box shows who will be erased and who must stay. This cannot be undone.'),
             ] : null,
             ! $this->canErase() && $this->canMarkLwtc() ? [
                 'target' => '[data-guide="tick"]',
                 'title' => __('Mark many as LWTC'),
-                'body' => __('Tick the students who left without a TC, then press Mark ticked as LWTC. They leave this list and go to Student fees → LWTC students.'),
+                'body' => __('Select the students who left without a TC, then press Mark selected as LWTC. They leave this list and go to Student fees → LWTC students.'),
             ] : null,
             ! $isParent && Gate::allows('students.incomplete') ? [
                 'target' => '[data-guide="incomplete"]',

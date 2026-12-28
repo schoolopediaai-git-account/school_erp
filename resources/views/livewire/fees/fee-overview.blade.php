@@ -243,23 +243,21 @@
                      same checks as one at a time. --}}
                 @php
                     $canBulk = $canBulkAssign || $canBulkUnassign;
-                    $pageIds = collect($rows->items())->map(fn (array $r) => (int) $r['student']->id)->all();
-                    $pickedSet = array_map('intval', $picked);
-                    $pageAll = $pageIds !== [] && array_diff($pageIds, $pickedSet) === [];
+                    $allPicked = count($picked) >= $rows->total();
                 @endphp
                 @if ($canBulk)
                     <div class="mb-5 flex flex-col gap-4 border border-line-soft bg-surface-alt px-4 py-4 lg:flex-row lg:items-end lg:justify-between" data-guide="overview-bulk" dusk="bulk-bar">
                         <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
                             <label class="flex items-center gap-2 text-body text-ink">
-                                <input type="checkbox" class="h-4 w-4 accent-copper" @checked($pageAll)
-                                    wire:click="pickPage({{ $pageAll ? 'false' : 'true' }}, {{ Js::from($pageIds) }})" dusk="pick-page" />
-                                {{ __('Tick everybody on this page') }}
+                                <input type="checkbox" class="h-4 w-4 accent-copper" @checked($allPicked)
+                                    wire:click="pickAll({{ $allPicked ? 'false' : 'true' }})" wire:loading.attr="disabled" wire:target="pickAll" dusk="pick-all" />
+                                {{ __('Select all') }}
                             </label>
                             <span class="t-overline text-ink-muted" dusk="picked-count">
-                                {{ trans_choice('{0}Nobody ticked|{1}1 student ticked|[2,*]:count students ticked', count($picked), ['count' => count($picked)]) }}
+                                {{ trans_choice('{0}Nobody selected|{1}1 student selected|[2,*]:count students selected', count($picked), ['count' => count($picked)]) }}
                             </span>
                             @if ($picked !== [])
-                                <x-button variant="ghost" size="sm" wire:click="clearPicked">{{ __('Clear ticks') }}</x-button>
+                                <x-button variant="ghost" size="sm" wire:click="clearPicked">{{ __('Unselect all') }}</x-button>
                             @endif
                         </div>
                         @if ($picked !== [])
@@ -357,7 +355,7 @@
                                         <span class="flex items-center gap-3">
                                             @if ($canBulk)
                                                 <input type="checkbox" value="{{ $id }}" wire:model.live="picked" class="h-4 w-4 shrink-0 accent-copper"
-                                                    aria-label="{{ __('Tick :name', ['name' => $student->fullName()]) }}" dusk="pick-{{ $id }}" />
+                                                    aria-label="{{ __('Select :name', ['name' => $student->fullName()]) }}" dusk="pick-{{ $id }}" />
                                             @endif
                                             <x-student-photo :student="$student" size="sm" />
                                             <span class="min-w-0">
@@ -512,8 +510,8 @@
                 </h2>
                 <p class="mt-4 text-body leading-6 text-ink-soft">
                     {{ $bulkAction === 'assign'
-                        ? __('Each ticked student is billed this group on its instalment dates. A student who already has it, or is in a class it is not for, is left as they are.')
-                        : __('Its unpaid charges are reversed for each ticked student. A student who has paid any fee this session keeps it, and is named.') }}
+                        ? __('Each selected student is billed this group on its instalment dates. A student who already has it, or is in a class it is not for, is left as they are.')
+                        : __('Its unpaid charges are reversed for each selected student. A student who has paid any fee this session keeps it, and is named.') }}
                 </p>
                 <div class="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-end">
                     <x-button variant="ghost" wire:click="cancelBulk">{{ __('Cancel') }}</x-button>

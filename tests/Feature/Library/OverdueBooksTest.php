@@ -207,13 +207,29 @@ it('reminds only the ticked books, and asks to tick first when none are', functi
     Livewire::test(OverdueBooks::class)
         ->call('askRemind', 'selected')
         ->assertSet('remindMode', null)
-        ->assertDispatched('toast', message: 'First tick the books you want to remind the parents about.', variant: 'info')
+        ->assertDispatched('toast', message: 'First select the books you want to remind the parents about.', variant: 'info')
         ->set('selected', [(string) $this->kabirIssue->id])
         ->call('askRemind', 'selected')
         ->call('remind')
         ->assertSet('selected', []);
 
     expect($kabirParent->notifications()->count())->toBe(1);
+});
+
+it('selects every late book on all the pages from the heading, and unticks them', function () {
+    $copies = $this->bookWithCopies($this->primary, 'Hitopadesha', 26)->values();
+    $member = app(LibraryMembershipService::class)->memberFor($this->primary, $this->riya);
+    $late = LibraryIssue::query()->findOrFail($this->riyaIssue->id);
+    foreach ($copies as $copy) {
+        $late->replicate(['open_copy_id'])->forceFill(['library_copy_id' => $copy->id, 'library_member_id' => $member->id])->save();
+    }
+
+    $page = Livewire::actingAs($this->librarian)->test(OverdueBooks::class);
+    $total = $page->viewData('issues')->total();
+    expect($total)->toBeGreaterThan(OverdueBooks::PER_PAGE);
+
+    $page->call('toggleAll')->assertCount('selected', $total)
+        ->call('toggleAll')->assertSet('selected', []);
 });
 
 it('never reminds about another library’s book, even by id', function () {

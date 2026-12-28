@@ -78,7 +78,7 @@ class StaffList extends Component
      */
     public array $selected = [];
 
-    /** The "Remove ticked staff" dialog is open. */
+    /** The "Remove selected staff" dialog is open. */
     public bool $removingTicked = false;
 
     /** The person open in the side panel, in the URL like the filters. */
@@ -448,7 +448,7 @@ class StaffList extends Component
             $this->canRemove() ? [
                 'target' => '[data-guide="tick"]',
                 'title' => __('Remove many at once'),
-                'body' => __('Tick the box beside each person, or the box at the top for the whole page, then press Remove ticked staff. A class teacher or subject teacher cannot be ticked.'),
+                'body' => __('Select the box beside each person, or the box at the top for the whole page, then press Remove selected staff. A class teacher or subject teacher cannot be selected.'),
             ] : null,
             $canAdd ? [
                 'target' => '[data-guide="add-staff"]',

@@ -23,7 +23,10 @@ use App\Support\Access\Abilities;
 use App\Support\Access\RoleAbilities;
 use App\Support\Context\SchoolContext;
 use App\Support\Lookups\LookupCatalogue;
+use App\Support\Printing\PrintablePdf;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
@@ -63,6 +66,7 @@ beforeEach(function () {
         return $student;
     };
 
+    $this->bill = $bill;
     $this->aarav = $bill('Aarav', 'A101');
     $this->bhavya = $bill('Bhavya', 'B202');
 
@@ -149,6 +153,55 @@ it('prints the ticked dues from Fee dues and Fee defaulters as three copies', fu
         ->and($html)->not->toContain('CBSE');
 })->with([[FeeDuesReport::class], [FeeDefaultersReport::class]]);
 
+it('ticks every page of the list, and prints one slip a student with all their dues', function (string $screen, int $each) {
+    $page = Livewire::test($screen)->call('tickAll');
+    $ids = array_map('intval', $page->get('picked'));
+
+    expect($ids)->toHaveCount($each * 2);
+    $slips = app(FeeDemandSlipService::class)->slips($ids);
+    expect($slips)->toHaveCount(2)
+        ->and($slips->map(fn ($s) => count($s['lines']))->all())->toBe([$each, $each]);
+
+    // Only the list as filtered.
+    $page->set('search', 'Bhavya')->assertSet('picked', [])->call('tickAll')->assertCount('picked', $each);
+})->with([[FeeDuesReport::class, 4], [FeeDefaultersReport::class, 2]]);
+
+it('ticks the rows past the first page too', function () {
+    foreach (['Charu' => 'C303', 'Deepa' => 'D404'] as $first => $adm) {
+        ($this->bill)($first, $adm);
+    }
+
+    Livewire::test(FeeDuesReport::class)
+        // 16 rows, 10 on the page.
+        ->assertViewHas('rows', fn ($rows) => $rows->total() === 16 && $rows->count() === 10)
+        ->call('tickAll')->assertCount('picked', 16)
+        // Another page keeps the ticks.
+        ->call('gotoPage', 2)->assertCount('picked', 16);
+});
+
+it('keeps a long print packed, and opens it as it was', function () {
+    $html = '<html><head></head><body>'.str_repeat('<p>Slip ₹ 100</p>', 100000).'</body></html>';
+    $url = Pdf::loadHTML($html)->printLater('long.pdf');
+    $token = basename(parse_url($url, PHP_URL_PATH));
+
+    expect(strlen(serialize(Cache::get('print-view:'.$token))))->toBeLessThan(100000)
+        ->and(PrintablePdf::kept($token)->html())->toBe($html);
+});
+
+it('keeps the school header picture once however many slips there are', function () {
+    $image = 'data:image/png;base64,'.base64_encode(file_get_contents(public_path('images/sample-letterhead.png')));
+    $service = app(FeeDemandSlipService::class);
+    $slips = $service->slips($this->lines->pluck('id')->all())->map(fn ($s) => ['letterhead' => ['image' => $image, 'logo' => null, 'name' => 'Slip School', 'lines' => []]] + $s);
+    $url = $service->pdf($slips)->printLater('slips.pdf');
+
+    $html = $this->get($url)->assertOk()->getContent();
+    expect(substr_count($html, 'data-pv-src="'))->toBe(2 * 3)
+        ->and(substr_count($html, substr($image, 22)))->toBe(1);
+
+    // The PDF has the picture itself.
+    expect($this->get($url.'?pdf=1')->assertOk()->getContent())->toStartWith('%PDF')->toContain('/Subtype /Image');
+});
+
 it('drops the ticks when the list changes', function () {
     Livewire::test(FeeDuesReport::class)
         ->set('picked', ($this->ids)($this->aarav))
@@ -163,7 +216,7 @@ it('needs its own tick, on by default for the accountant, admin and principal', 
     app(RoleAbilities::class)->forget();
 
     Livewire::actingAs($user)->test(FeeDuesReport::class)
-        ->assertDontSee('Print demand slip')->assertDontSee('Tick all on this page')
+        ->assertDontSee('Print demand slip')->assertDontSee('Select all')
         ->set('picked', ($this->ids)($this->aarav, 1))
         // Refused, so no print view.
         ->call('slipUrl')->assertReturned(null);

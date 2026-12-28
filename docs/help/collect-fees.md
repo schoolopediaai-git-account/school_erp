@@ -118,7 +118,7 @@ in a new tab — the panel you are in stays open.
    change it. The late fees and the days late are worked out to this date, so
    for a payment taken on an earlier day, change it first.
 4. In **Fees assigned**, tick the months being paid now. The tick box in the
-   heading (**Tick every month still owed**) ticks them all; **Untick all**
+   heading (**Tick every month still owed**) ticks them all; **Unselect all**
    clears them. **Collect** stays off until at least one month is ticked.
 5. Under **Take the payment**, **Left to pay on the ticked months** shows what
    the ticked months owe. Type the money received in **Amount to pay (₹)**. It
