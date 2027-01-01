@@ -93,10 +93,18 @@ class LibraryDashboardService
 
         $students = $this->studentMembers($libraries);
         $activeStaff = $libraries->contains('staff_allowed', true) ? Staff::query()->active()->count() : 0;
+        // Where staff are added by hand, only the ones added.
+        $addedStaff = LibraryMember::query()->whereIn('library_id', $ids)
+            ->whereIn('staff_id', Staff::query()->active()->select('id'))
+            ->groupBy('library_id')->selectRaw('library_id, count(*) as n')->pluck('n', 'library_id');
 
-        return $libraries->mapWithKeys(function (Library $library) use ($issues, $books, $copies, $students, $activeStaff) {
+        return $libraries->mapWithKeys(function (Library $library) use ($issues, $books, $copies, $students, $activeStaff, $addedStaff) {
             $row = $issues->get($library->id);
-            $staff = $library->staff_allowed ? $activeStaff : 0;
+            $staff = match (true) {
+                ! $library->staff_allowed => 0,
+                $library->auto_membership => $activeStaff,
+                default => (int) ($addedStaff[$library->id] ?? 0),
+            };
             $pupils = (int) ($students[$library->id] ?? 0);
 
             return [$library->id => [

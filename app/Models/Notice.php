@@ -278,7 +278,7 @@ class Notice extends Model
         ])->filter()->implode(' · ') ?: __('Chosen people');
     }
 
-    /** "5 Oct · 09:00 · Primary wing", or null for a plain notice. */
+    /** "05/10/2026 · 09:00 · Primary wing", or null for a plain notice. */
     public function whenLabel(): ?string
     {
         if (! $this->isEvent()) {
@@ -286,7 +286,7 @@ class Notice extends Model
         }
 
         return collect([
-            $this->event_on->translatedFormat('j M'),
+            $this->event_on->format('d/m/Y'),
             $this->event_time,
             $this->venue,
         ])->filter()->implode(' · ');

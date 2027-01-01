@@ -55,7 +55,7 @@
                                 @endforeach
                             </ul>
                         @elseif (mb_strlen(trim($search)) >= 2)
-                            <p class="text-sm text-ink-muted">{{ __('Nobody on the staff roll matches that.') }}</p>
+                            <p class="text-sm text-ink-muted">{{ __('No enrolled staff match that.') }}</p>
                         @endif
                         @if ($picked)
                             <p class="text-body text-ink">{{ __('Card for :name', ['name' => $picked->fullName()]) }}</p>
@@ -108,7 +108,7 @@
         <div class="flex flex-col gap-5 lg:sticky lg:top-24">
             <div data-guide="card-preview">
             @include('livewire.id-cards.partials.preview', [
-                'empty' => $mode === 'one' ? __('Find a member of staff to see their card.') : __('Nobody on the staff roll has a photograph yet.'),
+                'empty' => $mode === 'one' ? __('Find a member of staff to see their card.') : __('No enrolled staff member has a photograph yet.'),
             ])
             </div>
             <div class="flex flex-col gap-3" data-guide="card-design">

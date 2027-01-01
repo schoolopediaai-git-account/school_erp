@@ -57,12 +57,12 @@
                     <div class="grid grid-cols-1 gap-5 sm:grid-cols-12">
                         <div class="{{ $span }}" wire:key="rep-class-{{ $report }}-{{ $classId }}">
                             <x-form.select name="classId" :label="__('Class')" keyed required wire:model.live="classId"
-                                :placeholder="__('Pick a class')" :disabled="$classOptions === []"
+                                :placeholder="__('Select class')" :disabled="$classOptions === []"
                                 :options="$classOptions" />
                         </div>
                         <div class="{{ $span }}" wire:key="rep-section-{{ $classId }}-{{ $sectionId }}">
                             <x-form.select name="sectionId" :label="__('Section')" keyed required wire:model.live="sectionId"
-                                :placeholder="$class ? __('Pick a section') : __('Pick a class first')" :disabled="! $class"
+                                :placeholder="$class ? __('Select section') : __('Select section')" :disabled="! $class"
                                 :options="$sectionOptions" />
                         </div>
                         @if ($streamOptions !== [])
@@ -74,7 +74,7 @@
                         @if ($meta['exams'] === 'one')
                             <div class="{{ $span }}" wire:key="rep-exam-{{ $report }}-{{ $classId }}-{{ $examKey }}">
                                 <x-form.select name="reportExam" :label="__('Exam')" keyed required :selected="$examIds[0] ?? null"
-                                    :placeholder="$class ? __('Pick an exam') : __('Pick a class first')" :disabled="$examOptions === []"
+                                    :placeholder="$class ? __('Select exam') : __('Select exam')" :disabled="$examOptions === []"
                                     x-on:change="$wire.pickExam($event.target.value)"
                                     :options="$examOptions" />
                             </div>
@@ -122,7 +122,7 @@
                                     <div wire:key="rep-slot-{{ $slot }}-{{ $classId }}-{{ $examKey }}">
                                         <x-form.select name="examSlot{{ $slot }}" :label="__('Exam :n', ['n' => $slot + 1])" keyed :required="$slot === 0"
                                             :selected="$examIds[$slot] ?? null" :disabled="! $slotOpen"
-                                            :placeholder="$slotOpen ? ($slot === 0 ? __('Pick an exam') : __('None')) : __('Pick Exam :n first', ['n' => $slot])"
+                                            :placeholder="$slotOpen ? ($slot === 0 ? __('Select exam') : __('None')) : __('Pick Exam :n first', ['n' => $slot])"
                                             x-on:change="$wire.setSlot({{ $slot }}, $event.target.value)"
                                             :options="array_diff_key($examOptions, array_flip($slotTaken))" />
                                     </div>
@@ -185,7 +185,7 @@
                             @if (in_array('part', $options, true))
                                 <div class="sm:col-span-6 lg:col-span-4" wire:key="rep-part-{{ $examKey }}-{{ $classId }}-{{ $partId }}">
                                     <x-form.select name="partId" :label="__('Marks of')" keyed required wire:model.live="partId"
-                                        :placeholder="$class ? __('Pick which marks') : __('Pick a class first')" :disabled="$partOptions === []"
+                                        :placeholder="$class ? __('Select marks') : __('Select marks')" :disabled="$partOptions === []"
                                         :options="$partOptions" />
                                 </div>
                             @endif
@@ -209,7 +209,7 @@
                                 <fieldset class="flex flex-col gap-2 sm:col-span-12" wire:key="rep-subjects-{{ $examKey }}-{{ $classId }}">
                                     <legend class="t-overline mb-1 text-ink-muted">{{ __('Subjects') }}</legend>
                                     @if ($subjectOptions === [])
-                                        <p class="text-sm text-ink-muted">{{ $class ? __('The class has no marked subject in the first exam ticked.') : __('Pick a class first') }}</p>
+                                        <p class="text-sm text-ink-muted">{{ $class ? __('The class has no marked subject in the first exam ticked.') : __('Select class') }}</p>
                                     @else
                                         <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
                                             @foreach ($subjectOptions as $id => $label)
@@ -228,7 +228,7 @@
                             @if (in_array('kind', $options, true))
                                 <div class="sm:col-span-6 lg:col-span-4" wire:key="rep-kind-{{ $examKey }}-{{ $classId }}-{{ $kindId }}">
                                     <x-form.select name="kindId" :label="__('Category')" keyed required wire:model.live="kindId"
-                                        :placeholder="$class ? ($kindOptions === [] ? __('No graded subjects') : __('Pick a category')) : __('Pick a class first')" :disabled="$kindOptions === []"
+                                        :placeholder="$class ? ($kindOptions === [] ? __('No graded subjects') : __('Select category')) : __('Select category')" :disabled="$kindOptions === []"
                                         :options="$kindOptions" />
                                 </div>
                             @endif

@@ -308,7 +308,7 @@ class ChildLeaveService
         }
 
         if ($attachment && ! $this->mayAttach($user)) {
-            throw new AuthorizationException(__('You are not allowed to attach a document to a leave note. Send the note without it, or ask the school.'));
+            throw new AuthorizationException(__('You are not allowed to attach a document to a leave request. Send the request without it, or ask the school.'));
         }
 
         /** @var Student $student */
@@ -394,7 +394,7 @@ class ChildLeaveService
             $locked = $this->lock($note);
 
             if (! $locked->isPending()) {
-                throw new DomainRefusal(__('Only a note that is still waiting can be taken back.'));
+                throw new DomainRefusal(__('Only a request that is still waiting can be taken back.'));
             }
 
             $locked->update([
@@ -505,7 +505,7 @@ class ChildLeaveService
     {
         if (! $this->mayDecide($user, $note)) {
             throw new AuthorizationException($this->isParent($user)
-                ? __('Only the school can approve a leave note.')
+                ? __('Only the school can approve a leave request.')
                 : __('This note is for a section you are not class teacher of.'));
         }
     }
@@ -554,7 +554,7 @@ class ChildLeaveService
                 continue;
             }
 
-            $this->attendance->markStudentDay($enrollment, $day, AttendanceStatus::LEAVE, __('Leave note from parent'), $userId);
+            $this->attendance->markStudentDay($enrollment, $day, AttendanceStatus::LEAVE, __('Leave request from parent'), $userId);
             $marked++;
         }
 
@@ -571,7 +571,7 @@ class ChildLeaveService
             ->first();
 
         if ($clash) {
-            throw DomainRefusal::forField('from_date', __(':name already has a leave note for :dates (:status).', [
+            throw DomainRefusal::forField('from_date', __(':name already has a leave request for :dates (:status).', [
                 'name' => $student->fullName(),
                 'dates' => $clash->dateLabel(),
                 'status' => mb_strtolower(ChildLeaveRequest::statusLabel($clash->status)),

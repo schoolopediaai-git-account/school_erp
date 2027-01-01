@@ -99,7 +99,7 @@
 
                         <p class="text-sm leading-6 text-ink-muted">
                             {{ collect([
-                                $library->auto_membership ? __('Every student of these classes can take books.') : __('Students are added one class at a time on the Members page.'),
+                                $library->auto_membership ? __('Every student of these classes can take books.') : __('Members are added on the Members page.'),
                                 __('A book is very late after :count days.', ['count' => $library->due_alert_days]),
                                 $library->block_when_overdue ? __('No new book is given while one is late.') : null,
                                 $library->fine_enabled ? __('Late fine ₹:amount a day.', ['amount' => $library->fine_per_day]) : null,
@@ -203,8 +203,8 @@
                 </x-fieldset>
 
                 <x-fieldset :title="__('Who can take books')" :columns="1">
-                    <x-form.checkbox name="form.auto_membership" :label="__('Every student of these classes can take books (no sign-up needed)')" :helper="__('If unticked, add students on the Members page, one class at a time.')" wire:model="form.auto_membership" />
-                    <x-form.checkbox name="form.staff_allowed" :label="__('Staff can take books too')" wire:model="form.staff_allowed" />
+                    <x-form.checkbox name="form.auto_membership" :label="__('Every student of these classes can take books (no sign-up needed)')" :helper="__('If unticked, add students and staff on the Members page with Add member.')" wire:model="form.auto_membership" />
+                    <x-form.checkbox name="form.staff_allowed" :label="__('Staff can take books too')" :helper="__('All staff when the box above is ticked. Otherwise only the staff added on the Members page.')" wire:model="form.staff_allowed" />
                     <x-form.checkbox name="form.block_when_overdue" :label="__('Don’t give a new book while one is late')" :helper="__('If unticked, the Counter only shows a warning.')" wire:model="form.block_when_overdue" />
                 </x-fieldset>
 

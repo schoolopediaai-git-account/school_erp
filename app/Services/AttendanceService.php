@@ -410,7 +410,7 @@ class AttendanceService
             $remark = trim((string) ($given['remark'] ?? ''));
 
             if ($remark === '' && ! isset($given['status']) && $leave) {
-                $remark = __('Leave note from parent');
+                $remark = __('Leave request from parent');
             }
 
             $rows[] = [
@@ -683,7 +683,7 @@ class AttendanceService
             $remark = trim((string) ($given['remark'] ?? ''));
 
             if ($remark === '' && ! isset($given['status']) && $leave) {
-                $remark = __('Leave note from parent');
+                $remark = __('Leave request from parent');
             }
 
             $values = [
@@ -1234,7 +1234,7 @@ class AttendanceService
             ->map(fn ($row) => [
                 'roll' => null,
                 'name' => $row['class']->name.($row['section'] ? ' · '.$row['section']->name : ''),
-                'code' => trans_choice('{0}nobody on the roll|{1}1 on the roll|[2,*]:count on the roll', $row['total'], ['count' => $row['total']]),
+                'code' => trans_choice('{0}nobody enrolled|{1}1 enrolled|[2,*]:count enrolled', $row['total'], ['count' => $row['total']]),
                 'id' => $row['class']->id.'-'.($row['section']?->id ?? 0),
             ]);
 

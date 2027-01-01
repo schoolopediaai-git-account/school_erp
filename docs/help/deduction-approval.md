@@ -33,7 +33,7 @@ as awaiting, and the sheet cannot be approved while one is left.
 
 ## What is proposed
 
-For each staff member on the roll that month (from the joining date, up to the
+For each staff member enrolled that month (from the joining date, up to the
 relieving date):
 
 | On the register or in the leave book | Proposed cut |
@@ -86,7 +86,7 @@ the record — and, if it is still a cut, comes back as **Waiting**. Build the
 salary sheet again afterwards.
 
 A day made leave keeps that decision while the leave stands. To undo it,
-cancel the leave on the **Leave** screen and refresh: the day comes back for a
+cancel the leave on the **Staff Leave** screen and refresh: the day comes back for a
 decision.
 
 ## Once the salary is approved

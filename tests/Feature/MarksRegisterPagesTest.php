@@ -349,7 +349,7 @@ it('narrows the log by class, section, part and subject', function () {
     ($this->save)($this->nine, null, $this->english, [$this->esha->id => [$this->nineNotebook => '9']]);
 
     $count = fn ($screen) => $screen->viewData('page')->total();
-    $screen = ($this->log)($this->principal)->assertSee('Pick a class first');
+    $screen = ($this->log)($this->principal)->assertSee('Select section');
 
     expect($count($screen))->toBe(6);
 

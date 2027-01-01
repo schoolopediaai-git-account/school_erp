@@ -21,7 +21,7 @@
             aria-label="{{ __('Which class and exam') }}">
             @php $span = count($streams) ? 'lg:col-span-3' : 'lg:col-span-4'; @endphp
             <div class="{{ $span }}" wire:key="class-pick-{{ $target }}-{{ $classId }}">
-                <x-form.select name="classId" :label="__('Class')" keyed wire:model.live="classId" :placeholder="__('Choose a class')"
+                <x-form.select name="classId" :label="__('Class')" keyed wire:model.live="classId" :placeholder="__('Select class')"
                     :options="$classes->mapWithKeys(fn ($c) => [$c->id => $c->name])->all()" />
             </div>
             <div class="{{ $span }}" wire:key="section-pick-{{ $classId }}">

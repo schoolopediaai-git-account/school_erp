@@ -253,9 +253,9 @@ it('words each due date from the school’s today, so the phone never reads its 
     expect($said)->toMatchArray([
         'Today' => [0, 'Due today'],
         'Tomorrow' => [1, 'Due tomorrow'],
-        'Later' => [4, 'Due 30 Sep'],
-        'Past' => [-6, 'Was due 20 Sep'],
-        'Next year' => [98, 'Due 2 Jan 2027'],
+        'Later' => [4, 'Due 30/09/2026'],
+        'Past' => [-6, 'Was due 20/09/2026'],
+        'Next year' => [98, 'Due 02/01/2027'],
         'Open' => [null, null],
     ]);
 });

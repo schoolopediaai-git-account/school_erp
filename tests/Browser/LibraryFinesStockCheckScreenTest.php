@@ -60,8 +60,7 @@ it('shows the fine at take back, waives it, and runs a stock check at every widt
             }
 
             // Take back: the late fine shows before the button is pressed.
-            $browser->click('@mode-return')->pause(500)
-                ->type('@counter-box', $copies[0]->accession_no)->keys('@counter-box', '{enter}')
+            $browser->type('@out-box', $copies[0]->accession_no)->keys('@out-box', '{enter}')
                 ->waitFor('@return-panel', 10)->pause(400)
                 ->assertSee('₹10.00 (5 days)');
 
@@ -72,17 +71,17 @@ it('shows the fine at take back, waives it, and runs a stock check at every widt
 
             // Lost: the price, ready to change, and where it goes.
             foreach ([360, 1280] as $width) {
-                $browser->resizeViewport($width, 1100)->pause(300)->click('@lost')->waitFor('@condition-fine', 5)->pause(400)
+                $browser->resizeViewport($width, 1100)->pause(300)->click('@condition-lost')->waitFor('@condition-fine', 5)->pause(400)
                     ->assertInputValue('@fine-amount', '350.00')
                     ->screenshot("library-fine-lost-confirm-{$width}")
-                    ->press(mb_strtoupper('Cancel'))->waitUntilMissing('[role="alertdialog"]', 5)->pause(300);
+                    ->click('@condition-ok')->waitUntilMissing('@condition-fine', 5)->pause(300);
             }
 
             // Fine, taken back: charged.
-            $browser->resizeViewport(1280, 1000)->keys('@counter-box', '{enter}')
+            $browser->resizeViewport(1280, 1000)->click('@return-panel [wire\\:click="takeBack"]')
                 ->waitUntilMissing('@return-panel', 10)->pause(400)
                 ->assertSee('₹10.00 late fine');
-            expect($focused($browser))->toBe('counter-box');
+            expect($focused($browser))->toBe('out-box');
 
             // The borrower's card: fines owed, and Waive through the app's dialog.
             $browser->visit('http://localhost:8001/library/counter?who='.$who)->waitFor('@fines-owed', 10)->pause(400);

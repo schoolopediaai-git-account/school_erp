@@ -51,10 +51,10 @@ class ChildLeaveDecided extends Notification
         $name = $this->note->student?->first_name ?: __('Your child');
 
         return [
-            'title' => $approved ? __('Leave note approved') : __('Leave note not approved'),
+            'title' => $approved ? __('Leave request approved') : __('Leave request not approved'),
             'body' => $approved
-                ? __(':name’s leave note was approved.', ['name' => $name])
-                : __(':name’s leave note was not approved. Open the app to see why.', ['name' => $name]),
+                ? __(':name’s leave request was approved.', ['name' => $name])
+                : __(':name’s leave request was not approved. Open the app to see why.', ['name' => $name]),
             'route' => '/more/child-leave',
             'type' => 'child-leave.decided',
             'id' => (string) $this->note->id,

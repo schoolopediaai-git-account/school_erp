@@ -211,13 +211,14 @@ it('shows the late fine before taking the book back, and charges it on take back
     $copy = lendLate($this, $this->riya, 6);
 
     Livewire::test(Counter::class)
-        ->call('switchMode', 'return')
-        ->set('term', $copy->accession_no)->call('go')
+        ->set('find', $copy->accession_no)->call('findOut')
         ->assertSee('Late fine')
         ->assertSee('₹12.00 (6 days) — added to the fees when the book comes back')
         ->call('takeBack')
         ->assertSee('₹12.00 late fine added to the fees.')
-        ->assertSee('Remove ₹12.00 fine');
+        ->assertSee('See the fine')
+        ->call('pick', 'student:'.$this->riya->id)
+        ->assertSee('Fines to pay');
 
     expect(LibraryFine::query()->value('amount'))->toBe('12.00');
 });
@@ -226,15 +227,14 @@ it('asks for the lost amount in the dialog, prefilled with the price, and keeps 
     $copy = lendLate($this, $this->riya, 0, 'Godan', '420.00');
 
     $screen = Livewire::test(Counter::class)
-        ->call('switchMode', 'return')
-        ->set('term', $copy->accession_no)->call('go')
-        ->call('confirmCondition', 'lost')
+        ->set('find', $copy->accession_no)->call('findOut')
+        ->call('chooseCondition', 'lost')
         ->assertSet('fineAmount', '420.00')
         ->assertSee('₹420.00 will be added to Riya')
         ->set('fineAmount', 'lots')
         ->call('takeBack')
         ->assertHasErrors('fineAmount')
-        ->assertSet('confirmingCondition', 'lost');
+        ->assertSet('condition', 'lost');
 
     expect(LibraryIssue::query()->open()->count())->toBe(1);
 
@@ -272,11 +272,11 @@ it('waives from the borrower card with a reason, and lets staff pay in cash', fu
     expect($staffFine->fresh()->collected_at)->not->toBeNull();
 });
 
-it('refuses to waive for a login without Counter edit, on the server', function () {
+it('refuses to waive for a login without the fine tick, on the server', function () {
     $fine = $this->circulation->return(lendLate($this, $this->riya, 5))->getRelation('fines')->first();
 
     $role = Role::query()->where('code', 'librarian')->first();
-    app(PermissionService::class)->set($role, 'library.counter:edit', false);
+    app(PermissionService::class)->set($role, 'library.counter:fine', false);
     app(RoleAbilities::class)->forget();
 
     Livewire::test(Counter::class)

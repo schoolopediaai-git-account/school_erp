@@ -78,7 +78,7 @@
                     </div>
                     <x-form.select name="class" :label="__('Class')" :options="$classes" keyed :placeholder="__('All classes')" wire:model.live="class" />
                     <x-form.select name="section" :label="__('Section')" :options="$sections" keyed
-                        :placeholder="$class ? __('All sections') : __('Pick a class first')" :disabled="! $class" wire:model.live="section" />
+                        :placeholder="$class ? __('All sections') : __('Select section')" :disabled="! $class" wire:model.live="section" />
                     <x-form.select name="kit" :label="__('Set')" :options="$kits" keyed :placeholder="__('All sets')" wire:model.live="kit" />
                     <x-form.select name="item" :label="__('Item')" :options="$items" keyed :placeholder="__('All items')" wire:model.live="item" />
                 </div>

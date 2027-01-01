@@ -106,7 +106,7 @@ class ChildLeaveList extends Component
     public function view(int $id, ChildLeaveService $leave): void
     {
         if (! $leave->find($this->user(), $id)) {
-            $this->toastError(__('This leave note is no longer on your list.'));
+            $this->toastError(__('This leave request is no longer on your list.'));
 
             return;
         }
@@ -199,7 +199,7 @@ class ChildLeaveList extends Component
         $note = $this->viewingId ? $leave->find($this->user(), $this->viewingId) : null;
 
         if (! $note) {
-            $this->toastError(__('This leave note is no longer on your list.'));
+            $this->toastError(__('This leave request is no longer on your list.'));
             $this->closePanel();
         }
 
@@ -239,17 +239,17 @@ class ChildLeaveList extends Component
             'mayDecide' => $viewing && $viewing->isPending() && $leave->mayDecide($user, $viewing),
             'attachmentUrl' => $viewing ? $leave->attachmentUrl($viewing) : null,
             'guide' => $this->guideSteps(),
-        ])->title(__('Leave notes'));
+        ])->title(__('Student leave'));
     }
 
     /** @return list<array{target?: string, title: string, body: string}> */
     private function guideSteps(): array
     {
         return [
-            ['title' => __('Leave notes from parents'), 'body' => __('Parents send a leave note for their child from the mobile app. The class teacher approves it or not here.')],
-            ['target' => '[data-guide="leave-tabs"]', 'title' => __('Waiting, approved, not approved'), 'body' => __('Each tab shows the notes in that state. The number is how many.')],
-            ['target' => '[data-guide="leave-filters"]', 'title' => __('Find a note'), 'body' => __('Search by the child’s name, or pick a class and a section.')],
-            ['target' => '[data-guide="leave-row"]', 'title' => __('Open a note'), 'body' => __('Press a note to read it. Approve puts the child on Leave in attendance. Not approve needs a reason, which the parent reads.')],
+            ['title' => __('Student leave'), 'body' => __('Parents send a leave request for their child from the mobile app. The class teacher approves it or not here.')],
+            ['target' => '[data-guide="leave-tabs"]', 'title' => __('Waiting, approved, not approved'), 'body' => __('Each tab shows the requests in that state. The number is how many.')],
+            ['target' => '[data-guide="leave-filters"]', 'title' => __('Find a request'), 'body' => __('Search by the child’s name, or pick a class and a section.')],
+            ['target' => '[data-guide="leave-row"]', 'title' => __('Open a request'), 'body' => __('Press a request to read it. Approve puts the child on Leave in attendance. Not approve needs a reason, which the parent reads.')],
         ];
     }
 }

@@ -35,7 +35,7 @@
         </x-filter-card.field>
         <x-filter-card.field>
             <x-form.select name="section" :label="__('Section')" wire:model.live="section" :options="$sections"
-                :placeholder="$class ? __('All sections') : __('Pick a class first')" :disabled="! $class" />
+                :placeholder="$class ? __('All sections') : __('Select section')" :disabled="! $class" />
         </x-filter-card.field>
         @if ($companies !== [])
             <x-filter-card.field>

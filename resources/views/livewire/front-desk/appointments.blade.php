@@ -102,7 +102,7 @@
                 <x-form.select name="when" :label="__('Day')" :options="$whenOptions" keyed wire:model.live="when" dusk="filter-when" />
             </div>
             <div class="w-full sm:w-44">
-                <x-form.select name="meetWith" :label="__('Meet with')" :options="$meetWithOptions" keyed :placeholder="__('Anybody')" wire:model.live="meetWith" dusk="filter-with" />
+                <x-form.select name="meetWith" :label="__('Meeting with')" :options="$meetWithOptions" keyed :placeholder="__('Anybody')" wire:model.live="meetWith" dusk="filter-with" />
             </div>
 
             @if ($when === 'custom')
@@ -148,7 +148,7 @@
                         <tr class="bg-surface-sunk text-left">
                             <th class="t-overline px-6 py-3 font-medium text-ink-muted">{{ __('Student') }}</th>
                             <th class="t-overline px-4 py-3 font-medium text-ink-muted">{{ __('Parent') }}</th>
-                            <th class="t-overline px-4 py-3 font-medium text-ink-muted">{{ __('Meet with') }}</th>
+                            <th class="t-overline px-4 py-3 font-medium text-ink-muted">{{ __('Meeting with') }}</th>
                             <th class="t-overline px-4 py-3 font-medium text-ink-muted">{{ __('Asked for') }}</th>
                             <th class="t-overline px-4 py-3 font-medium text-ink-muted">{{ __('Confirmed time') }}</th>
                             <th class="t-overline px-4 py-3 font-medium text-ink-muted">{{ __('Status') }}</th>
@@ -184,7 +184,7 @@
                                         <span class="t-num block text-sm text-ink-muted">+91 {{ $row->guardian->mobile }}</span>
                                     @endif
                                 </td>
-                                <td class="px-4 py-3 text-ink" data-label="{{ __('Meet with') }}">
+                                <td class="px-4 py-3 text-ink" data-label="{{ __('Meeting with') }}">
                                     {{ $row->meetWith?->name ?? '—' }}
                                     @if ($row->meetStaff)
                                         <span class="block text-sm text-ink-muted">{{ $row->meetStaff->fullName() }}</span>

@@ -11,7 +11,7 @@
 ])
 
 @php
-    // Reference .btn: mono uppercase 14px / 0.04em, 48px tall (36 small),
+    // Reference .btn: Title Case 14px, 48px tall (36 small),
     // copper fill with a 1px copper border, sharp corners. No shadow at rest;
     // u-btn lifts it and adds one on hover. Every colour change on hover
     // transitions (u-btn), so nothing snaps.

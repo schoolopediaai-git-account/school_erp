@@ -211,6 +211,7 @@ class FeePoster
             'source_key' => $sourceKey ?? self::receiptKey($event->receiptId),
             'source_type' => 'fee_receipt',
             'source_id' => $event->receiptId,
+            'created_by' => auth()->id() ?? $event->collectedBy,
         ], $lines);
     }
 

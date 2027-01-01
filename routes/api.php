@@ -34,7 +34,6 @@ use App\Http\Controllers\Api\V1\PayslipController;
 use App\Http\Controllers\Api\V1\PermissionController;
 use App\Http\Controllers\Api\V1\ProfileController;
 use App\Http\Controllers\Api\V1\ResultController;
-use App\Http\Controllers\Api\V1\SessionController;
 use App\Http\Controllers\Api\V1\SignInController;
 use App\Http\Controllers\Api\V1\StaffController;
 use App\Http\Controllers\Api\V1\StaffLocationAttendanceController;
@@ -113,11 +112,9 @@ Route::middleware(['auth:sanctum', 'throttle:api', ApplyViewAs::class])->group(f
     Route::get('/payslips/{payslip}', [PayslipController::class, 'show'])->whereNumber('payslip');
     Route::get('/payslips/{payslip}/pdf', [PayslipController::class, 'pdf'])->whereNumber('payslip')->name('api.payslips.pdf');
 
-    // The session switch, as on the web top bar. No ability: every signed-in
-    // login (staff and parents) works in some session, and switching moves
-    // only their own view (SessionController).
-    Route::get('/sessions', [SessionController::class, 'index']);
-    Route::post('/sessions/switch', [SessionController::class, 'switch']);
+    // No session switch here (owner, 2026-12-31): the app always works in the
+    // school's current session (SchoolContext). Apps built before then hide
+    // their switch when GET /sessions is a 404, so do not bring it back.
 
     // ----------------------------------------------------------- dashboard
     // The app's home, in one request. dashboard.view is in Abilities::ALWAYS,
@@ -450,10 +447,9 @@ Route::middleware(['auth:sanctum', 'throttle:api', ApplyViewAs::class])->group(f
     // ------------------------------------------------------------- library
     // The parent app's library (L-18): each child's books still out, or a
     // staff member's own, and the catalogue of the library they borrow from.
-    // No ability, like /payslips: being the parent (ParentScope) or the staff
-    // member is the permission, and every lookup is limited to the token's
-    // own children or own staff record. Licence off: 403 forbidden. A parent
-    // needs library.child (403 missing_ability without it).
+    // Every lookup is limited to the token's own children or own staff
+    // record. Licence off: 403 forbidden. A parent needs library.child, staff
+    // library.own (403 missing_ability without it) - asked in the controller.
     Route::get('/library/my-issues', [LibraryController::class, 'myIssues']);
     Route::get('/library/books', [LibraryController::class, 'books']);
 

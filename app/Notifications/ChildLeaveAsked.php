@@ -28,7 +28,7 @@ class ChildLeaveAsked extends Notification
             'kind' => 'child-leave.asked',
             'icon' => 'leave',
             'accent' => 'amber',
-            'title' => __('Leave note for :name', ['name' => $this->note->student?->fullName() ?? __('a student')]),
+            'title' => __('Leave request for :name', ['name' => $this->note->student?->fullName() ?? __('a student')]),
             'body' => __(':class · :dates · :days — :reason', [
                 'class' => $this->note->classLabel(),
                 'dates' => $this->note->dateLabel(),
@@ -52,10 +52,10 @@ class ChildLeaveAsked extends Notification
         $name = $this->note->student?->first_name;
 
         return [
-            'title' => __('New leave note'),
+            'title' => __('New student leave request'),
             'body' => $name
-                ? __(':name’s parent sent a leave note. Open it to approve or refuse.', ['name' => $name])
-                : __('A parent sent a leave note. Open it to approve or refuse.'),
+                ? __(':name’s parent sent a leave request. Open it to approve or refuse.', ['name' => $name])
+                : __('A parent sent a leave request. Open it to approve or refuse.'),
             'route' => '/more/leave-notes',
             'type' => 'child-leave.asked',
             'id' => (string) $this->note->id,

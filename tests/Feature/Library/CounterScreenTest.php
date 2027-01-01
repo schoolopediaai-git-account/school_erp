@@ -1,15 +1,20 @@
 <?php
 
 use App\Livewire\Library\Counter;
+use App\Livewire\Library\Reports;
 use App\Models\Library\LibraryCopy;
+use App\Models\Library\LibraryFine;
 use App\Models\Library\LibraryIssue;
+use App\Models\Library\LibraryIssueEvent;
 use App\Models\Library\LibraryMember;
 use App\Models\Role;
 use App\Services\Library\LibraryCirculationService;
 use App\Services\Library\LibraryMembershipService;
+use App\Services\Library\LibraryReportService;
 use App\Services\PermissionService;
 use App\Support\Access\LibraryScope;
 use App\Support\Access\RoleAbilities;
+use App\Support\Lookups\LookupCatalogue;
 use Livewire\Livewire;
 use Tests\Concerns\SetsUpLibrary;
 
@@ -47,7 +52,7 @@ it('is refused to somebody without the Counter page, as a 403', function () {
 
 it('finds the borrower by a scanned admission number, lends two books in one go and is ready for the next', function () {
     $copies = $this->bookWithCopies($this->library, 'Panchatantra', 2);
-    $screen = Livewire::test(Counter::class)->assertSee('Step 1 — Who is taking the book?');
+    $screen = Livewire::test(Counter::class)->assertSee('Step 1 — Which student is taking the book?');
 
     scan($screen, 'ADM-101')
         ->assertSet('who', 'student:'.$this->riya->id)
@@ -65,7 +70,10 @@ it('finds the borrower by a scanned admission number, lends two books in one go 
         ->assertDispatched('toast', variant: 'success')
         ->assertSet('who', '')
         ->assertSet('basket', [])
-        ->assertSee('2 books given to Riya');
+        ->assertViewHas('booksOut', fn ($rows) => $rows->total() === 2 && $rows->pluck('library_copy_id')->sort()->values()->all() === [$copies[0]->id, $copies[1]->id])
+        ->assertSee('Books given to students')
+        ->assertSee(today()->addDays(14)->format('d/m/Y'))
+        ->assertSee($copies[1]->accession_no);
 
     expect(LibraryIssue::query()->open()->count())->toBe(2)
         ->and($copies[0]->fresh()->status)->toBe(LibraryCopy::STATUS_ISSUED)
@@ -191,40 +199,229 @@ it('does not offer membership to a student of the other library', function () {
         ->assertDontSee('Make them a member now?');
 });
 
-it('takes a book back with a scan and one more Enter, and says how late it was', function () {
+it('takes a book back from its row in the list, through the pop-up, and says how late it was', function () {
     $copy = $this->bookWithCopies($this->library, 'Panchatantra', 1)->first();
     $issue = app(LibraryCirculationService::class)->issue(app(LibraryMembershipService::class)->memberFor($this->library, $this->riya), [$copy])->first();
     $issue->forceFill(['due_on' => today()->subDays(3)->toDateString()])->save();
 
-    $screen = Livewire::test(Counter::class)->call('switchMode', 'return');
-
-    scan($screen, $copy->accession_no)
+    Livewire::test(Counter::class)
+        ->assertSee('3 days late')
+        ->assertSeeHtml('dusk="return-'.$issue->id.'"')
+        ->assertDontSeeHtml('dusk="return-panel"')
+        ->call('showReturn', $copy->id)
         ->assertSet('returning', $copy->id)
-        ->assertSee('Riya')
-        ->assertSee('3 days late');
-
-    scan($screen, '')
+        ->assertSeeHtml('dusk="return-panel"')
+        ->assertSee('Take back this book?')
+        ->call('takeBack')
         ->assertSet('returning', null)
-        ->assertDispatched('toast', variant: 'success')
-        ->assertSee('It was 3 days late.');
+        ->assertDispatched('toast', variant: 'success', message: 'Book returned: “Panchatantra” ('.$copy->accession_no.') from '.$this->riya->fullName().'. It was 3 days late.')
+        ->assertDontSeeHtml('dusk="return-panel"')
+        ->assertSee('No student has a book now.');
 
     expect($copy->fresh()->status)->toBe(LibraryCopy::STATUS_AVAILABLE)
         ->and($issue->fresh()->return_condition)->toBe('ok');
 });
 
-it('marks a book lost only after the app’s own confirm', function () {
+it('opens the pop-up from a scan in the list, and closes it without taking the book back', function () {
     $copy = $this->bookWithCopies($this->library, 'Panchatantra', 1)->first();
     app(LibraryCirculationService::class)->issue(app(LibraryMembershipService::class)->memberFor($this->library, $this->riya), [$copy]);
 
-    $screen = Livewire::test(Counter::class)->call('switchMode', 'return');
-    scan($screen, $copy->accession_no)
-        ->call('confirmCondition', 'lost')
+    Livewire::test(Counter::class)
+        ->set('find', $copy->accession_no)->call('findOut')
+        ->assertSet('returning', $copy->id)
+        ->assertSet('find', '')
+        ->call('chooseCondition', 'lost')
+        ->call('closeReturn')
+        ->assertSet('returning', null)
+        ->assertSet('condition', 'ok');
+
+    expect($copy->fresh()->status)->toBe(LibraryCopy::STATUS_ISSUED);
+});
+
+it('marks a book lost only from the pop-up’s own button', function () {
+    $copy = $this->bookWithCopies($this->library, 'Panchatantra', 1)->first();
+    app(LibraryCirculationService::class)->issue(app(LibraryMembershipService::class)->memberFor($this->library, $this->riya), [$copy]);
+
+    $screen = Livewire::test(Counter::class)
+        ->call('showReturn', $copy->id)
+        ->call('chooseCondition', 'lost')
         ->assertSee('Mark '.$copy->accession_no.' lost?');
 
     expect($copy->fresh()->status)->toBe(LibraryCopy::STATUS_ISSUED);
 
-    $screen->call('takeBack')->assertSet('confirmingCondition', null);
+    $screen->call('takeBack')->assertSet('condition', 'ok')->assertSet('returning', null);
     expect($copy->fresh()->status)->toBe(LibraryCopy::STATUS_LOST);
+});
+
+it('takes the day the book came back, from the day it was given up to today', function () {
+    $this->library->update(['fine_enabled' => true, 'fine_per_day' => 2, 'fine_max' => 100]);
+    app(LibraryScope::class)->forget();
+    $copy = $this->bookWithCopies($this->library, 'Panchatantra', 1)->first();
+    $issue = app(LibraryCirculationService::class)->issue(app(LibraryMembershipService::class)->memberFor($this->library, $this->riya), [$copy])->first();
+    $issue->forceFill(['issued_at' => now()->subDays(20), 'due_on' => today()->subDays(6)->toDateString()])->save();
+
+    Livewire::test(Counter::class)
+        ->call('showReturn', $copy->id)
+        ->assertSet('returnedOn', today()->toDateString())
+        ->assertSee('₹12.00 (6 days)')
+        ->set('returnedOn', today()->addDay()->toDateString())->call('takeBack')->assertHasErrors('returnedOn')
+        ->set('returnedOn', today()->subDays(21)->toDateString())->call('takeBack')->assertHasErrors('returnedOn')
+        ->set('returnedOn', '')->call('takeBack')->assertHasErrors('returnedOn')
+        ->assertSet('returning', $copy->id)
+        // Late and the fine follow the day.
+        ->set('returnedOn', today()->subDays(4)->toDateString())
+        ->assertSee('₹4.00 (2 days)')
+        ->call('takeBack')
+        ->assertHasNoErrors()
+        ->assertSee('It was 2 days late.');
+
+    expect($issue->fresh()->returned_at->toDateString())->toBe(today()->subDays(4)->toDateString())
+        ->and(LibraryFine::query()->pluck('amount')->all())->toBe(['4.00']);
+
+    // Who gave it and who took it back, and when each entry was really made.
+    $entries = LibraryIssueEvent::query()->where('library_issue_id', $issue->id)->whereIn('action', [LibraryIssueEvent::ACTION_ISSUED, LibraryIssueEvent::ACTION_RETURNED])->orderBy('id')->get();
+
+    expect($issue->fresh()->issued_by)->toBe($this->ashaLogin->id)
+        ->and($issue->fresh()->returned_by)->toBe($this->ashaLogin->id)
+        ->and($entries->pluck('action')->all())->toBe([LibraryIssueEvent::ACTION_ISSUED, LibraryIssueEvent::ACTION_RETURNED])
+        ->and($entries->pluck('user_id')->unique()->all())->toBe([$this->ashaLogin->id])
+        ->and($entries->last()->created_at->isToday())->toBeTrue();
+});
+
+it('clears the chosen class and section with one button', function () {
+    $enrollment = $this->riya->currentEnrollment;
+
+    Livewire::test(Counter::class)
+        ->assertDontSeeHtml('dusk="clear-class"')
+        ->set('class', $enrollment->school_class_id)
+        ->set('section', $enrollment->section_id)
+        ->assertSeeHtml('dusk="clear-class"')
+        ->assertViewHas('classList', fn ($list) => $list->isNotEmpty())
+        ->call('clearClass')
+        ->assertSet('class', null)
+        ->assertSet('section', null)
+        ->assertViewHas('classList', fn ($list) => $list->isEmpty())
+        ->assertDontSeeHtml('dusk="clear-class"');
+});
+
+it('lists staff only once a department, designation or role is chosen, and clears them together', function () {
+    $this->library->update(['auto_membership' => false]);
+    app(LibraryScope::class)->forget();
+    $ids = fn (string $type) => array_slice(app(LookupCatalogue::class)->idsOf($type), 0, 3);
+    [$science, $office, $unused] = $ids('department');
+    [$senior, $junior] = $ids('designation');
+    $role = fn (string $code) => Role::query()->where('code', $code)->value('id');
+
+    $meena = $this->libraryStaff('Meena', ['department_id' => $science, 'designation_id' => $senior, 'role_id' => $role('teacher')]);
+    $kiran = $this->libraryStaff('Kiran', ['department_id' => $science, 'designation_id' => $junior, 'role_id' => $role('teacher')]);
+    $latif = $this->libraryStaff('Latif', ['department_id' => $office, 'designation_id' => $junior, 'role_id' => $role('accountant')]);
+
+    foreach ([$meena, $kiran, $latif] as $person) {
+        app(LibraryMembershipService::class)->memberFor($this->library->fresh(), $person);
+    }
+
+    $lists = fn (array $people) => fn ($l) => $l->map(fn ($r) => $r['staff']->first_name)->sort()->values()->all() === $people;
+
+    Livewire::test(Counter::class)->call('switchPeople', 'staff')
+        ->assertViewHas('staffList', $lists([]))
+        ->assertDontSeeHtml('dusk="clear-staff"')
+        ->assertViewHas('staffFilters', fn (array $f) => array_keys($f['department']) === [$science, $office] && ! isset($f['department'][$unused]))
+        ->set('department', $science)->assertViewHas('staffList', $lists(['Kiran', 'Meena']))
+        ->set('designation', $junior)->assertViewHas('staffList', $lists(['Kiran']))
+        ->set('role', $role('accountant'))->assertViewHas('staffList', $lists([]))->assertSee('No staff member matches these filters.')
+        ->set('department', '')->assertViewHas('staffList', $lists(['Latif']))
+        ->call('clearStaffFilters')
+        ->assertSet('designation', null)->assertSet('role', null)
+        ->assertViewHas('staffList', $lists([]));
+});
+
+it('checks the day the book came back against its return-by day', function () {
+    $this->library->update(['fine_enabled' => true, 'fine_per_day' => 2, 'fine_max' => 100]);
+    app(LibraryScope::class)->forget();
+    $copy = $this->bookWithCopies($this->library, 'Panchatantra', 1)->first();
+    $issue = app(LibraryCirculationService::class)->issue(app(LibraryMembershipService::class)->memberFor($this->library, $this->riya), [$copy])->first();
+    $issue->forceFill(['issued_at' => now()->subDays(20), 'due_on' => today()->subDays(6)->toDateString()])->save();
+
+    $screen = Livewire::test(Counter::class)->call('showReturn', $copy->id);
+
+    // One day after it: late. On it, or before it: not late, and no fine.
+    foreach ([5 => 1, 6 => 0, 7 => 0] as $daysAgo => $late) {
+        $screen->set('returnedOn', today()->subDays($daysAgo)->toDateString())
+            ->assertViewHas('returnLate', $late)
+            // The note asks for the reason only when the book is late.
+            ->{$late > 0 ? 'assertSee' : 'assertDontSee'}('why is it late?')
+            ->assertViewHas('finePreview', fn (?string $fine) => $late > 0 ? str_contains((string) $fine, '₹2.00 (1 day)') : $fine === null);
+    }
+
+    $screen->set('returnedOn', today()->subDays(6)->toDateString())->call('takeBack')->assertHasNoErrors();
+
+    expect(LibraryFine::query()->count())->toBe(0);
+});
+
+it('saves an optional note with the return, and shows it on the report', function () {
+    $copies = $this->bookWithCopies($this->library, 'Panchatantra', 2);
+    app(LibraryCirculationService::class)->issue(app(LibraryMembershipService::class)->memberFor($this->library, $this->riya), $copies->all());
+
+    Livewire::test(Counter::class)
+        ->call('showReturn', $copies[0]->id)
+        ->assertSee('Note (optional)')
+        ->set('returnNote', str_repeat('a', 256))
+        ->call('takeBack')
+        ->assertHasErrors('returnNote')
+        ->assertSet('returning', $copies[0]->id)
+        // Changing how the book is keeps what was typed.
+        ->set('returnNote', ' Page 12 is torn ')
+        ->call('chooseCondition', 'damaged')
+        ->assertSet('returnNote', ' Page 12 is torn ')
+        ->call('takeBack')
+        ->assertHasNoErrors()
+        ->assertSet('returnNote', '')
+        // Left empty: taken back all the same.
+        ->call('showReturn', $copies[1]->id)
+        ->call('takeBack')
+        ->assertHasNoErrors();
+
+    $issues = LibraryIssue::query()->with(['copy.book', 'member'])->get()->keyBy('library_copy_id');
+    $reports = app(LibraryReportService::class);
+
+    expect($issues[$copies[0]->id]->return_note)->toBe('Page 12 is torn')
+        ->and($issues[$copies[1]->id]->return_note)->toBeNull()
+        ->and($issues[$copies[1]->id]->isOpen())->toBeFalse()
+        ->and($reports->issueRow($issues[$copies[0]->id])['note'])->toBe('Page 12 is torn');
+
+    Livewire::withQueryParams(['report' => 'register'])->test(Reports::class)->assertSee('Page 12 is torn');
+});
+
+it('refuses to take a book back for a login without Counter edit, and shows it no button', function () {
+    $copy = $this->bookWithCopies($this->library, 'Panchatantra', 1)->first();
+    $issue = app(LibraryCirculationService::class)->issue(app(LibraryMembershipService::class)->memberFor($this->library, $this->riya), [$copy])->first();
+    app(PermissionService::class)->setMany(Role::query()->findOrFail($this->ashaLogin->role_id), ['library.counter:edit'], false);
+    app(RoleAbilities::class)->forget();
+
+    Livewire::test(Counter::class)
+        ->assertSee('Panchatantra')
+        ->assertDontSeeHtml('dusk="return-'.$issue->id.'"')
+        ->set('returning', $copy->id)
+        ->call('takeBack')
+        ->assertDispatched('toast', variant: 'error');
+
+    expect($issue->fresh()->isOpen())->toBeTrue();
+});
+
+it('lists fifteen books on a page, and goes back a page when the last one on it is returned', function () {
+    $copies = $this->bookWithCopies($this->library, 'Panchatantra', 16);
+    $member = app(LibraryMembershipService::class)->memberFor($this->library, $this->riya);
+    $this->library->update(['max_books_student' => 20]);
+    app(LibraryScope::class)->forget();
+    app(LibraryCirculationService::class)->issue($member->fresh(), $copies->all());
+
+    $screen = Livewire::test(Counter::class)
+        ->assertViewHas('booksOut', fn ($rows) => $rows->total() === 16 && $rows->count() === 15)
+        ->call('setPage', 2, 'out');
+
+    $last = $screen->viewData('booksOut')->first();
+    $screen->call('showReturn', $last->library_copy_id)->call('takeBack')
+        ->assertViewHas('booksOut', fn ($rows) => $rows->currentPage() === 1 && $rows->count() === 15);
 });
 
 it('says a book on the shelf is not out, and refuses another library’s book at return', function () {
@@ -232,9 +429,9 @@ it('says a book on the shelf is not out, and refuses another library’s book at
     $senior = $this->makeLibrary('Senior Library', 'S', ['VI']);
     $theirs = $this->bookWithCopies($senior, 'Gitanjali', 1)->first();
 
-    $screen = Livewire::test(Counter::class)->call('switchMode', 'return');
-    scan($screen, $copy->accession_no)->assertSet('returning', null)->assertSee('was not given out');
-    scan($screen, $theirs->accession_no)->assertSet('returning', null)->assertSee('belongs to Senior Library');
+    Livewire::test(Counter::class)
+        ->set('find', $copy->accession_no)->call('findOut')->assertSet('returning', null)->assertSee('was not given out')
+        ->set('find', $theirs->accession_no)->call('findOut')->assertSet('returning', null)->assertSee('belongs to Senior Library');
 });
 
 it('renews a book in hand', function () {
@@ -327,4 +524,108 @@ it('refuses to lend to somebody with the page but not its Add action', function 
 
     expect(LibraryIssue::query()->count())->toBe(0)
         ->and(LibraryMember::query()->count())->toBe(0);
+});
+
+/* ------------------------------------------- students and staff apart */
+
+it('finds only students on Students and only staff on Staff', function () {
+    $person = $this->libraryStaff('Riyaz', ['employee_code' => 'EMP-55']);
+
+    $screen = scan(Livewire::test(Counter::class), 'Riya')
+        ->assertSet('who', 'student:'.$this->riya->id)
+        ->call('switchPeople', 'staff')
+        ->assertSet('who', '')
+        ->assertDontSee('Or pick from a class')
+        ->assertSee('Or pick from the staff list')
+        // Nobody is listed before a filter is chosen.
+        ->assertDontSee('Riyaz');
+
+    scan($screen, 'Riya')->assertSet('who', 'staff:'.$person->id);
+});
+
+it('offers to open a staff card scanned on Students, on the Staff side', function () {
+    $person = $this->libraryStaff('Meena', ['employee_code' => 'EMP-55']);
+
+    scan(Livewire::test(Counter::class), 'EMP-55')
+        ->assertSet('who', '')
+        ->assertSet('people', 'students')
+        ->assertSet('notice.who', 'staff:'.$person->id)
+        ->call('pick', 'staff:'.$person->id)
+        ->assertSet('people', 'staff')
+        ->assertSee('Step 2 — add the books');
+});
+
+it('lists a staff member’s book on the Staff side only', function () {
+    $person = $this->libraryStaff('Meena', ['employee_code' => 'EMP-55']);
+    $copy = $this->bookWithCopies($this->library, 'Gitanjali', 1)->first();
+    app(LibraryCirculationService::class)->issue(app(LibraryMembershipService::class)->memberFor($this->library, $person), [$copy]);
+
+    Livewire::test(Counter::class)
+        ->assertViewHas('booksOut', fn ($rows) => $rows->isEmpty())
+        ->set('find', 'gitan')
+        ->assertSee('one with a staff member does')
+        ->call('switchPeople', 'staff')
+        ->assertSet('find', '')
+        ->assertViewHas('booksOut', fn ($rows) => $rows->pluck('library_copy_id')->all() === [$copy->id])
+        ->assertSee('Books given to staff')
+        ->call('showReturn', $copy->id)
+        ->assertSee('EMP-55')
+        ->call('takeBack')
+        ->assertSet('people', 'staff')
+        ->assertSee('No staff member has a book now.');
+
+    expect($copy->fresh()->status)->toBe(LibraryCopy::STATUS_AVAILABLE);
+});
+
+it('takes back a scanned book of the other side without losing the books being given', function () {
+    $person = $this->libraryStaff('Meena', ['employee_code' => 'EMP-55']);
+    [$out, $giving] = $this->bookWithCopies($this->library, 'Gitanjali', 2)->all();
+    app(LibraryCirculationService::class)->issue(app(LibraryMembershipService::class)->memberFor($this->library, $person), [$out]);
+
+    Livewire::test(Counter::class)
+        ->call('pick', 'student:'.$this->riya->id)
+        ->call('addSuggestedCopy', $giving->id)
+        ->set('find', $out->accession_no)->call('findOut')
+        ->assertSet('returning', $out->id)
+        ->call('takeBack')
+        ->assertSet('people', 'students')
+        ->assertSet('basket', [$giving->id]);
+
+    expect($out->fresh()->status)->toBe(LibraryCopy::STATUS_AVAILABLE);
+});
+
+it('opens on the side of the person in the link', function () {
+    $person = $this->libraryStaff('Meena', ['employee_code' => 'EMP-55']);
+
+    Livewire::withQueryParams(['who' => 'staff:'.$person->id])->test(Counter::class)
+        ->assertSet('people', 'staff')
+        ->assertSet('who', 'staff:'.$person->id);
+});
+
+it('has no Staff side where staff do not borrow', function () {
+    $this->library->update(['staff_allowed' => false]);
+    app(LibraryScope::class)->forget();
+
+    Livewire::test(Counter::class)
+        ->call('switchPeople', 'staff')
+        ->assertSet('people', 'students')
+        ->assertDontSeeHtml('dusk="people-staff"');
+});
+
+it('lists only staff members to pick, and offers to make another one a member', function () {
+    $this->library->update(['auto_membership' => false]);
+    app(LibraryScope::class)->forget();
+    $member = $this->libraryStaff('Meena', ['employee_code' => 'EMP-55', 'role_id' => $roleId = Role::query()->where('code', 'teacher')->value('id')]);
+    $other = $this->libraryStaff('Kiran', ['employee_code' => 'EMP-56', 'role_id' => $roleId]);
+    app(LibraryMembershipService::class)->memberFor($this->library->fresh(), $member);
+
+    $screen = Livewire::test(Counter::class)->call('switchPeople', 'staff')
+        ->set('role', $member->role_id)
+        ->assertViewHas('staffList', fn ($l) => $l->map(fn ($r) => $r['staff']->id)->all() === [$member->id]);
+
+    scan($screen, 'EMP-56')
+        ->assertSet('who', 'staff:'.$other->id)
+        ->assertSee('is not a member yet. Make them a member now?')
+        ->call('makeMember')
+        ->assertDontSee('is not a member yet.');
 });

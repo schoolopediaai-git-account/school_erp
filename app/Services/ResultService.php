@@ -609,6 +609,7 @@ class ResultService
             ->get(['student_id', 'subject_id'])
             ->groupBy('subject_id')
             ->map(fn (Collection $rows) => $rows->pluck('student_id')->map(fn ($id) => (int) $id)->all());
+        $dropped = app(StudentSubjectService::class)->dropped((int) $setup->academic_session_id, $ids);
 
         // exam id => subject id => scores
         $scores = [];
@@ -637,6 +638,11 @@ class ResultService
 
             foreach ($subjects as $subject) {
                 if ($subject->pivot->is_optional && ! in_array($sid, $chosen->get($subject->id, []), true)) {
+                    continue;
+                }
+
+                // A normal subject this student does not take.
+                if (isset($dropped[$subject->id][$sid])) {
                     continue;
                 }
 

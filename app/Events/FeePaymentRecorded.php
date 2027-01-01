@@ -39,6 +39,9 @@ class FeePaymentRecorded implements ShouldDispatchAfterCommit
         // The school's bank account picked at the counter; null leaves the
         // payment mode's ledger to take it.
         public readonly ?int $depositLedgerId = null,
+        // Who took it, for a voucher posted when nobody is signed in: a
+        // background import posts after its own user is signed out again.
+        public readonly ?int $collectedBy = null,
     ) {}
 
     public static function fromReceipt(FeeReceipt $receipt): self
@@ -80,6 +83,7 @@ class FeePaymentRecorded implements ShouldDispatchAfterCommit
             studentId: $receipt->student_id !== null ? (int) $receipt->student_id : null,
             studentName: $receipt->student?->fullName(),
             depositLedgerId: $receipt->deposit_ledger_id !== null ? (int) $receipt->deposit_ledger_id : null,
+            collectedBy: $receipt->collected_by !== null ? (int) $receipt->collected_by : null,
         );
     }
 }

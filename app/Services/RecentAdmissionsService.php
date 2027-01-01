@@ -50,11 +50,11 @@ class RecentAdmissionsService
         ];
     }
 
-    /** "Today", else "3 Oct" - the server's words, so no screen formats a date. */
+    /** "Today", else "03/10/2026" - the server's words, so no screen formats a date. */
     public static function label(Student $student): ?string
     {
         return $student->admission_date?->isToday()
             ? __('Today')
-            : $student->admission_date?->translatedFormat('j M');
+            : $student->admission_date?->format('d/m/Y');
     }
 }

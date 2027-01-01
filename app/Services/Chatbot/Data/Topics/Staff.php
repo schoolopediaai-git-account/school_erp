@@ -93,7 +93,7 @@ class Staff extends Topic
                 'abilities' => ['staff.view'],
                 'words' => [['count', 'how many', 'number of', 'total', 'strength'], $staffWords],
                 'examples' => ['How many staff are there', 'How many teachers do we have', 'Staff count by department'],
-                'description' => 'How many staff are on the roll, teaching and non-teaching, and by department.',
+                'description' => 'How many staff are enrolled, teaching and non-teaching, and by department.',
                 'properties' => [],
             ],
             'staff_details' => [
@@ -146,12 +146,12 @@ class Staff extends Topic
         $link = $this->link($ask->user, 'Open Staff directory', 'staff.index', [], 'staff.view');
 
         if ($staff->isEmpty()) {
-            return $this->answered($ask, 'No staff are on the roll yet.', [$link]);
+            return $this->answered($ask, 'No staff are enrolled yet.', [$link]);
         }
 
         $teaching = $staff->where('is_teaching', true)->count();
         $lines = [
-            sprintf('%d staff are on the roll: %d teaching and %d non-teaching.', $staff->count(), $teaching, $staff->count() - $teaching),
+            sprintf('%d staff are enrolled: %d teaching and %d non-teaching.', $staff->count(), $teaching, $staff->count() - $teaching),
         ];
 
         $departments = $staff
@@ -202,7 +202,7 @@ class Staff extends Topic
         $roster = $this->attendance->staffRoster($date);
 
         if ($roster->isEmpty()) {
-            return $this->answered($ask, 'No staff are on the roll yet.', $links);
+            return $this->answered($ask, 'No staff are enrolled yet.', $links);
         }
 
         $marked = $roster->filter(fn (array $row) => $row['mark'] !== null);
@@ -333,7 +333,7 @@ class Staff extends Topic
         $link = $this->link($ask->user, 'Open Staff attendance', 'attendance.staff', ['date' => $date->toDateString()], 'attendance.staff.mark');
 
         if ($row === null) {
-            return $this->answered($ask, $person->fullName()." was not on the staff roll on {$day}.", [$link]);
+            return $this->answered($ask, $person->fullName()." was not enrolled as staff on {$day}.", [$link]);
         }
 
         if ($row['mark'] !== null) {

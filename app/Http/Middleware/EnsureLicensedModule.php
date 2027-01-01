@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Support\License\LicenseModules;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Insidedigit\ErpLicence\License;
 use Insidedigit\ErpLicence\LicenseRefusal;
 use Symfony\Component\HttpFoundation\Response;
@@ -26,9 +27,9 @@ class EnsureLicensedModule
 {
     public function handle(Request $request, Closure $next, string $ability): Response
     {
-        $disabled = app(License::class)->current()->disabledModules();
+        $disabled = array_values(array_unique([...app(License::class)->current()->disabledModules(), ...LicenseModules::withdrawn()]));
 
-        if ($disabled !== [] && LicenseModules::isOff($ability, $disabled)) {
+        if (LicenseModules::isOff($ability, $disabled)) {
             throw LicenseRefusal::moduleDisabled(self::moduleFor($ability, $disabled));
         }
 
@@ -39,7 +40,7 @@ class EnsureLicensedModule
     private static function moduleFor(string $ability, array $disabled): string
     {
         foreach (LicenseModules::MAP as $code => $patterns) {
-            if (in_array($code, $disabled, true) && LicenseModules::isOff($ability, [$code])) {
+            if (in_array($code, $disabled, true) && Str::is($patterns, $ability)) {
                 return $code;
             }
         }

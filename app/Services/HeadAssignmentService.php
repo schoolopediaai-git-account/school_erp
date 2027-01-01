@@ -309,10 +309,10 @@ class HeadAssignmentService
             $names = Student::whereIn('id', $missing)->get()->map(fn (Student $s) => $s->fullName())->filter()->values();
 
             throw DomainRefusal::forField('students', $names->isEmpty()
-                ? __('One of the students picked is not on the roll this session.')
+                ? __('One of the students picked is not enrolled this session.')
                 : ($names->count() === 1
-                    ? __(':names is not on the roll this session.', ['names' => $names->join(', ', ' and ')])
-                    : __(':names are not on the roll this session.', ['names' => $names->join(', ', ' and ')])));
+                    ? __(':names is not enrolled this session.', ['names' => $names->join(', ', ' and ')])
+                    : __(':names are not enrolled this session.', ['names' => $names->join(', ', ' and ')])));
         }
 
         $postedOn = $this->assignments->asAt($session)->toDateString();
@@ -688,7 +688,7 @@ class HeadAssignmentService
             $enrollmentId = $roll->get($student->id);
 
             if ($enrollmentId === null) {
-                $result['refused'][] = ['student' => $student->fullName(), 'reason' => __('Not on the roll this session.')];
+                $result['refused'][] = ['student' => $student->fullName(), 'reason' => __('Not enrolled this session.')];
 
                 continue;
             }

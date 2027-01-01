@@ -12,6 +12,7 @@ use App\Models\Student;
 use App\Services\Library\LibraryMembershipService;
 use App\Support\Academics\ClassSectionOptions;
 use App\Support\Access\LibraryScope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Url;
@@ -22,13 +23,11 @@ use Livewire\WithPagination;
  * Members (LIBRARY_PLAN.md §6; L-12): who may borrow from the library the
  * switcher has chosen.
  *
- * Students of the library's classes are listed with where they stand -
- * member, not a member, blocked - and the books they hold. With the
- * library's auto_membership on (the default) every one of them is a member
- * already and the page says so; with it off, a class (and section) is
- * picked, everybody not yet a member comes ticked, and "Make members" makes
- * them - unticking the few who should not be. The ticks are kept as the
- * ones taken OFF, so "everybody" survives paging through a class of sixty.
+ * The list shows members only, blocked ones included, with the books they
+ * hold (owner, 2026-12-31). With the library's auto_membership on every
+ * student of its classes is a member already and the page says so; with it
+ * off, "Add member" opens a drawer of the students - or, on the Staff tab,
+ * the staff - who are not members yet, to search, select - one, some or all of the filtered list - and add.
  *
  * Staff have a tab of their own when staff borrow here. Block (with a
  * reason, shown at the counter) and unblock go through the app's own
@@ -43,6 +42,9 @@ class Members extends Component
 
     public const TAB_STAFF = 'staff';
 
+    /** The drawer's own page number. */
+    private const ADD_PAGE = 'add';
+
     #[Url]
     public string $tab = self::TAB_STUDENTS;
 
@@ -55,8 +57,17 @@ class Members extends Component
     #[Url]
     public ?int $section = null;
 
-    /** Students taken off the "Make members" ticks (all are ticked otherwise). @var list<int> */
-    public array $unticked = [];
+    /** The "Add member" drawer, with its own filters. */
+    public bool $adding = false;
+
+    public string $addSearch = '';
+
+    public ?int $addClass = null;
+
+    public ?int $addSection = null;
+
+    /** People selected in the drawer, kept across its pages. @var list<int> */
+    public array $selected = [];
 
     /** The person whose block is being confirmed: "student:12" / "staff:4". */
     public ?string $blocking = null;
@@ -76,7 +87,12 @@ class Members extends Component
     {
         if (in_array($property, ['search', 'class', 'section', 'tab'], true)) {
             $this->resetPage();
-            $this->unticked = [];
+        }
+
+        // A new filter is a new list: nobody hidden stays selected.
+        if (in_array($property, ['addSearch', 'addClass', 'addSection'], true)) {
+            $this->resetPage(self::ADD_PAGE);
+            $this->selected = [];
         }
     }
 
@@ -86,73 +102,134 @@ class Members extends Component
         $this->section = null;
     }
 
+    public function updatedAddClass(): void
+    {
+        $this->addSection = null;
+    }
+
     public function showTab(string $tab): void
     {
         $this->tab = $tab === self::TAB_STAFF ? self::TAB_STAFF : self::TAB_STUDENTS;
         $this->search = '';
+        $this->closeAdd();
         $this->resetPage();
     }
 
-    public function toggleTick(int $studentId): void
+    public function openAdd(): void
     {
-        $this->unticked = in_array($studentId, $this->unticked, true)
-            ? array_values(array_diff($this->unticked, [$studentId]))
-            : [...$this->unticked, $studentId];
+        $library = $this->library();
+
+        if ($this->denies('library.members:add') || $library === null || ! $this->addsByHand($library)) {
+            return;
+        }
+
+        // Start from the class already being looked at.
+        $this->addClass = $this->class;
+        $this->addSection = $this->section;
+        $this->addSearch = '';
+        $this->selected = [];
+        $this->resetPage(self::ADD_PAGE);
+        $this->adding = true;
+    }
+
+    public function closeAdd(): void
+    {
+        $this->adding = false;
+        $this->selected = [];
+    }
+
+    public function toggleSelected(int $id): void
+    {
+        $this->selected = in_array($id, $this->selected, true)
+            ? array_values(array_diff($this->selected, [$id]))
+            : [...$this->selected, $id];
+    }
+
+    /** Everybody in the filtered list, every page of it - or nobody. */
+    public function toggleAll(LibraryMembershipService $membership): void
+    {
+        $library = $this->library();
+
+        if ($library === null) {
+            return;
+        }
+
+        $ids = $this->toAdd($library, $membership)
+            ->pluck('id')->map(fn ($id) => (int) $id)->all();
+
+        $this->selected = array_diff($ids, $this->selected) === [] ? [] : $ids;
+    }
+
+    /** Make the selected people members. The drawer stays open for more. */
+    #[Can('library.members:add')]
+    public function addSelected(LibraryMembershipService $membership): void
+    {
+        $this->add($this->selected, $membership);
+    }
+
+    /** One person, from their row's own button. */
+    #[Can('library.members:add')]
+    public function addOne(int $id, LibraryMembershipService $membership): void
+    {
+        $this->add([$id], $membership);
+    }
+
+    /** @param  list<int>  $ids */
+    private function add(array $ids, LibraryMembershipService $membership): void
+    {
+        $library = $this->library();
+
+        if ($library === null || ! $this->addsByHand($library)) {
+            return;
+        }
+
+        if ($ids === []) {
+            $this->toastInfo(__('First select who to add.'));
+
+            return;
+        }
+
+        $isStaff = $this->tab === self::TAB_STAFF;
+        // Only people this library may add, whatever ids were sent.
+        $people = $isStaff
+            ? $membership->staffToAdd($library)->whereKey($ids)->get()
+            : $membership->studentsToAdd($library)->whereKey($ids)->with('currentEnrollment')->get();
+
+        try {
+            $made = $isStaff ? $membership->enrolStaff($library, $people) : $membership->enrol($library, $people);
+        } catch (DomainRefusal $refusal) {
+            $this->toastError($refusal->getMessage());
+
+            return;
+        }
+
+        $this->selected = array_values(array_diff($this->selected, $ids));
+        $this->resetPage(self::ADD_PAGE);
+
+        match (true) {
+            $made === 1 && count($ids) === 1 => $this->toast(__(':name is now a member of :library.', ['name' => $people->first()->fullName(), 'library' => $library->name])),
+            $made > 0 && $isStaff => $this->toast(trans_choice('{1}1 staff member is now a member of :library.|[2,*]:count staff are now members of :library.', $made, ['count' => $made, 'library' => $library->name])),
+            $made > 0 => $this->toast(trans_choice('{1}1 student is now a member of :library.|[2,*]:count students are now members of :library.', $made, ['count' => $made, 'library' => $library->name])),
+            default => $this->toastInfo(__('They are already members.')),
+        };
+    }
+
+    /** Whether the tab on show has people to add: no where they are members by themselves. */
+    private function addsByHand(Library $library): bool
+    {
+        return ! $library->auto_membership && ($this->tab !== self::TAB_STAFF || $library->staff_allowed);
     }
 
     /**
-     * Make every ticked student of the chosen class (and section) a member.
-     * Only on a library that does not make them members by itself.
+     * The drawer's filtered list: the tab's people who are not members yet.
+     *
+     * @return Builder<Student>|Builder<Staff>
      */
-    #[Can('library.members:add')]
-    public function enrolTicked(LibraryMembershipService $membership): void
+    private function toAdd(Library $library, LibraryMembershipService $membership): Builder
     {
-        $library = $this->library();
-
-        if ($library === null || $library->auto_membership || ! $this->class) {
-            return;
-        }
-
-        $students = $membership->studentRoster($library, $this->class, $this->section, $this->search)
-            ->whereNotIn('id', $this->unticked ?: [0])
-            ->with('currentEnrollment')
-            ->get();
-
-        try {
-            $made = $membership->enrol($library, $students);
-        } catch (DomainRefusal $refusal) {
-            $this->toastError($refusal->getMessage());
-
-            return;
-        }
-
-        // The unticked stay unticked: leaving somebody out was a decision,
-        // and a second press must not quietly undo it.
-        $made > 0
-            ? $this->toast(trans_choice('{1}1 student is now a member of :library.|[2,*]:count students are now members of :library.', $made, ['count' => $made, 'library' => $library->name]))
-            : $this->toastInfo(__('Everyone ticked was already a member.'));
-    }
-
-    /** Make one student a member - the row's own button. */
-    #[Can('library.members:add')]
-    public function enrolOne(int $studentId, LibraryMembershipService $membership): void
-    {
-        $library = $this->library();
-        $student = $library ? $membership->studentRoster($library)->find($studentId) : null;
-
-        if ($library === null || $student === null) {
-            return;
-        }
-
-        try {
-            $membership->memberFor($library, $student);
-        } catch (DomainRefusal $refusal) {
-            $this->toastError($refusal->getMessage());
-
-            return;
-        }
-
-        $this->toast(__(':name is now a member of :library.', ['name' => $student->fullName(), 'library' => $library->name]));
+        return $this->tab === self::TAB_STAFF
+            ? $membership->staffToAdd($library, $this->addSearch)
+            : $membership->studentsToAdd($library, $this->addClass, $this->addSection, $this->addSearch);
     }
 
     public function confirmBlock(string $who): void
@@ -229,34 +306,34 @@ class Members extends Component
 
         $people = null;
         $standings = [];
-        $toEnrol = 0;
+        $toAdd = null;
 
         if ($library !== null) {
             $people = $this->tab === self::TAB_STAFF
-                ? $membership->staffRoster($library, $this->search)->with('photo')->paginate(20)
-                : $membership->studentRoster($library, $this->class, $this->section, $this->search)
+                ? $membership->staffMembers($library, $this->search)->with('photo')->paginate(20)
+                : $membership->studentMembers($library, $this->class, $this->section, $this->search)
                     ->with(['currentEnrollment.schoolClass', 'currentEnrollment.section', 'photo'])
                     ->paginate(20);
 
             $standings = $membership->standings($library, $people->getCollection());
 
-            // How many "Make members" would make: not members yet, still ticked.
-            if ($this->tab === self::TAB_STUDENTS && ! $library->auto_membership && $this->class) {
-                $roster = $membership->studentRoster($library, $this->class, $this->section, $this->search)->with('currentEnrollment')->get();
-                $toEnrol = collect($membership->standings($library, $roster))
-                    ->filter(fn ($s, $id) => $s['standing'] === LibraryMembershipService::STANDING_NOT_MEMBER && ! in_array($id, $this->unticked, true))
-                    ->count();
+            if ($this->adding) {
+                $toAdd = $this->toAdd($library, $membership)
+                    ->with($this->tab === self::TAB_STAFF ? ['photo'] : ['currentEnrollment.schoolClass', 'currentEnrollment.section', 'photo', 'father'])
+                    ->paginate(20, pageName: self::ADD_PAGE);
             }
         }
 
         return view('livewire.library.members', [
             'library' => $library,
             'staffTab' => $staffTab,
+            'canAdd' => $library !== null && $this->addsByHand($library) && Gate::allows('library.members:add'),
             'people' => $people,
             'standings' => $standings,
-            'toEnrol' => $toEnrol,
+            'toAdd' => $toAdd,
+            'addSections' => $this->sectionOptions($this->addClass),
             'classes' => $library ? $this->classOptions($library) : [],
-            'sections' => $this->sectionOptions(),
+            'sections' => $this->sectionOptions($this->class),
             'blockingPerson' => $this->blocking ? $this->person($this->blocking) : null,
         ]);
     }
@@ -295,14 +372,14 @@ class Members extends Component
     }
 
     /** @return array<int, string> the sections the chosen class runs */
-    private function sectionOptions(): array
+    private function sectionOptions(?int $class): array
     {
         $library = $this->library();
 
-        if (! $this->class || $library === null || ! $library->classes()->whereKey($this->class)->exists()) {
+        if (! $class || $library === null || ! $library->classes()->whereKey($class)->exists()) {
             return [];
         }
 
-        return app(ClassSectionOptions::class)->sections($this->class);
+        return app(ClassSectionOptions::class)->sections($class);
     }
 }

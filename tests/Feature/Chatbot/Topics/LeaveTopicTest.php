@@ -92,7 +92,7 @@ it('lets someone who manages leave name a member of staff', function () {
 
     expect($reply->text)->toContain('Meena Iyer\'s leave this session')
         ->and($reply->text)->toContain('Casual leave: 4 of 6 left, 2 taken, 1 waiting')
-        ->and(collect($reply->links)->pluck('label')->all())->toContain('Open Leave');
+        ->and(collect($reply->links)->pluck('label')->all())->toContain('Open Staff leave');
 
     // The admin has no staff record of her own.
     expect(leaveTopicAsk($this->admin, 'my leave balance')->text)->toContain('not linked to a staff record');
@@ -121,21 +121,23 @@ it('lists the staff applications waiting for approval, to those who approve', fu
     expect($denied->outcome)->toBe(ChatReply::DENIED)->and($denied->text)->not->toContain('Meena');
 });
 
-it('gives the class teacher only her own section\'s leave notes', function () {
-    $reply = leaveTopicAsk($this->teacher, 'leave notes pending');
+it('gives the class teacher only her own section\'s leave requests', function () {
+    $reply = leaveTopicAsk($this->teacher, 'student leave pending');
 
     expect($reply->matchedKey)->toBe('intent:leave_child_notes')
-        ->and($reply->text)->toContain('1 leave note from parents is waiting')
+        ->and($reply->text)->toContain('1 leave request from parents is waiting')
         ->and($reply->text)->toContain('Rahul Verma (VI / A)')
         ->and($reply->text)->not->toContain('Bela');
 
-    expect(leaveTopicAsk($this->admin, 'pending leave notes from parents')->text)->toContain('Rahul Verma', 'Bela Singh');
+    // The older name still finds it.
+    expect(leaveTopicAsk($this->teacher, 'leave notes pending')->matchedKey)->toBe('intent:leave_child_notes');
+    expect(leaveTopicAsk($this->admin, 'pending leave requests from parents')->text)->toContain('Rahul Verma', 'Bela Singh');
 });
 
 // ------------------------------------------------------------ parents
 
 it('tells a parent what became of their own child\'s note only', function () {
-    $reply = leaveTopicAsk($this->parent, 'status of my child leave note');
+    $reply = leaveTopicAsk($this->parent, 'status of my child leave request');
 
     expect($reply->outcome)->toBe(ChatReply::ANSWERED)
         ->and($reply->matchedKey)->toBe('intent:leave_child_status')

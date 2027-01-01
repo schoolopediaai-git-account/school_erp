@@ -470,6 +470,7 @@ class StudentErasureService
             $files = DB::table('student_documents')->where('student_id', $student->id)->get(['disk', 'path'])->all();
 
             DB::table('student_subjects')->where('student_id', $student->id)->delete();
+            DB::table('student_dropped_subjects')->where('student_id', $student->id)->delete();
             DB::table('student_documents')->where('student_id', $student->id)->delete();
             DB::table('library_members')->where('student_id', $student->id)->delete();
             DB::table('enrollments')->where('student_id', $student->id)->delete();

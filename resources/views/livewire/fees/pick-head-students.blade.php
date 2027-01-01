@@ -58,7 +58,7 @@
                 :label="__('Class')"
                 :options="$classes"
                 keyed
-                :placeholder="__('Pick a class')"
+                :placeholder="__('Select class')"
                 wire:model.live="class"
                 dusk="pick-class"
             />
@@ -67,7 +67,7 @@
                 :label="__('Section')"
                 :options="$sections"
                 keyed
-                :placeholder="$class ? __('All sections') : __('Pick a class first')"
+                :placeholder="$class ? __('All sections') : __('Select section')"
                 :disabled="! $class"
                 wire:model.live="section"
                 dusk="pick-section"

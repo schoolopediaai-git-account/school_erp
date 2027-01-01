@@ -1,14 +1,11 @@
 ---
 module: SmartClass
-title: Smart class — the E-library, its classes, books, chapters, topics and PDFs, flip books, games, settings and the report
+title: Smart class — the E-library, its classes, books, chapters, topics and PDFs, flip books, settings and the report
 roles: [super_admin, admin, principal, vice_principal, teacher, class_teacher, librarian]
-abilities: [elibrary.view, elibrary.manage, elibrary.general, elibrary.reports, elibrary.settings, smartclass.subjects, games.view, games.manage, games.general, quiz.view]
+abilities: [elibrary.view, elibrary.manage, elibrary.general, elibrary.reports, elibrary.settings, smartclass.subjects]
 screens:
   - /smart-class/elibrary
   - /smart-class/elibrary/manage
-  - /smart-class/games
-  - /smart-class/games/manage
-  - /smart-class/quiz
   - /settings/elibrary
   - /reports/elibrary
 keywords:
@@ -42,15 +39,6 @@ keywords:
   - download pdf
   - print pdf
   - e-library report
-  - games
-  - game
-  - manage games
-  - upload game
-  - game zip
-  - preview game
-  - claude.ai
-  - quiz
-  - coming soon
   - flip book
   - flip books
   - flip book zip
@@ -66,7 +54,7 @@ audience: principal, office, teacher, library
 # Smart class
 
 **Smart class** is a group in the side menu for learning on a screen. It has
-the **E-library** and **Games**. **Quiz** is shown too, marked **Coming soon**.
+the **E-library**.
 
 The **E-library** is a shelf of PDFs put up by the school: chapter notes,
 worksheets, books, novels and story books. Teachers, students and parents open
@@ -83,11 +71,6 @@ The pages are:
 - **Smart class → Manage E-library** — add the E-library classes and their
   books, chapters and topics, and upload PDFs and flip books. The books are
   made here too; there is no separate page for them.
-- **Smart class → Games** — the games students and parents play in the mobile
-  app (it says **Coming soon** until the first game is there for you).
-- **Smart class → Manage Games** — upload game zips made on claude.ai, check
-  them with **Preview**, and switch them on or off.
-- **Smart class → Quiz** — coming soon.
 - **Settings → E-library settings** — how big a PDF or flip book can be, and
   download.
 - **Reports → E-library report** — which PDFs were opened, and by whom.
@@ -373,122 +356,6 @@ only** — open it in the mobile app.
 
 A person opening the same PDF again within 30 minutes is counted once.
 
-## Games in Smart class
-
-<!-- ability: games.view -->
-
-**Games** are small learning games, one or more for a chapter or a topic, the
-same way PDFs sit in the E-library. A game has three parts: **Learn**, then
-the **Game**, then a short **Quiz**, with a score and stars at the end.
-
-**Games play in the phone app only.** On the website, **Smart class → Games**
-says so and lists the games you can play; it never plays them. It shows
-**Coming soon** until the first game is there for you.
-
-In the app: **Smart class → Games**, pick the class (or **General books**) and
-the book, then tap a game. It fills the screen; **✕** closes it. The phone
-needs the internet to play.
-
-When a student finishes a game, the app sends the score and stars to the
-school, so teachers can see them on **Reports → Game report**. Only a parent
-playing for their child sends a score; staff scores are not kept.
-
-## Upload a game zip
-
-<!-- ability: games.manage -->
-
-Games are made on **claude.ai** and uploaded on **Smart class → Manage
-Games**. You need *Manage Games: class books* (games on class books) or
-*Manage Games: general books* (games on general books), given on **Settings →
-Permissions**.
-
-1. Open **Smart class → Manage Games**. Pick **Class books** or **General
-   books**, then the **Class** and the **Book**.
-2. Press a chapter to open it. Under it you see **Whole chapter** and each
-   topic, each with its games and an **Upload game** button. A general book
-   also has **On the book itself**.
-3. Press **Upload game** where the game should go. The **Upload games** panel
-   opens.
-4. Press **Copy prompt**. On claude.ai, start a new chat, paste the prompt and
-   send it. The prompt already has the class, book, chapter and topic in it.
-   Play the game there and ask Claude to change what you do not like.
-5. Download the game as an **HTML file**. Put it in a **zip file** (on
-   Windows: right-click the file → *Send to* → *Compressed (zipped) folder*),
-   with any pictures or sounds it uses.
-6. Back on the panel, choose the zip (up to **10 zips** at once). Each zip
-   gets a **Name**, filled from the game's own title; change it if you like.
-7. Optional: a **Cover picture** (JPG, PNG or WebP, up to 2 MB). Without one, a
-   coloured tile with the name's first letters is shown.
-8. Tick **Who can play it**: **Staff**, **Parents**, **Students**.
-9. Press **Upload**. The ticked people of that class get a message in the app
-   that a new game is there.
-
-The biggest zip is shown on the page (**Biggest game zip**). The admin
-changes it on **Settings → Games settings** (**Biggest game file (MB)**).
-
-## What gets a game zip refused, and why
-
-<!-- ability: games.manage -->
-
-A game is a small program from outside the school, so every zip is checked
-before it is kept: first in your browser as soon as you choose it, then again
-on the server. If anything is wrong, **nothing is uploaded** and a box in the
-middle of the screen names the file and the reason. Ask claude.ai to make the
-game again without it (paste the reason into the chat).
-
-A zip is refused when:
-
-- it is not a zip, or is bigger than the limit;
-- it does not have **exactly one HTML file** (none, or two or more);
-- it has a file that is not a picture (PNG, JPG, WebP, GIF, SVG), a sound
-  (MP3, OGG, WAV, M4A), CSS, JS, JSON or a font (WOFF, WOFF2) — for example a
-  PDF, a second zip, or a program file such as `.php` or `.exe`;
-- it has a hidden file (a name starting with a dot) or a strange folder name;
-- it grows far too big when unzipped;
-- the game tries to: talk to the internet, open other websites or windows,
-  read or save data on the phone (cookies, saved logins, storage), use the
-  camera, microphone, location or clipboard, ask for a password or have a
-  form, open another page inside it, run hidden code, or load scripts from a
-  site other than cdnjs, jsdelivr, unpkg or Google Fonts.
-
-Junk that a Mac or Windows adds to a zip (`__MACOSX`, `.DS_Store`,
-`Thumbs.db`) is skipped, not refused.
-
-## Check a game with Preview
-
-<!-- ability: games.manage -->
-
-Press **Preview** on a game to play it in a panel on the website before
-students see it. Only people who may manage the game have **Preview**. The
-game runs in a closed box: it cannot see the website, your login or any
-school data. When the game ends, the panel shows **Score: x / y, stars n**,
-so you can check that the game reports its score. If nothing shows at the end,
-the game does not report a score, and the Game report will say "No score from
-this game" for it — ask claude.ai to add the `SchoolGame.finish` call from the
-prompt.
-
-## Change, switch off, move or remove a game
-
-<!-- ability: games.manage -->
-
-Each game in **Manage Games** has:
-
-- **On / Off** — Off hides the game from players at once, without removing it.
-  Switching a game on for the first time sends the "new game" message.
-- **Preview** — play it here (see above).
-- **⋯ menu** — **Edit** (name, who can play it, cover), **Replace file**
-  (upload a new zip; the name and ticks stay, nobody gets a message), **Move
-  up**, **Move down**.
-- **Remove** (red) — asks first. Players no longer see the game; its scores
-  stay in the **Game report** with the game named "(removed)".
-
-## Quiz in Smart class
-
-<!-- ability: quiz.view -->
-
-**Quiz** is in the Smart class menu with a **Coming soon** mark. It will be a
-separate quiz made in the ERP. Nothing needs to be set up for it today.
-
 ## The E-library on the mobile app
 
 <!-- ability: elibrary.view -->
@@ -509,8 +376,6 @@ allow.
 
 | What you see | Why, and what to do |
 |---|---|
-| "This game cannot be uploaded" | The box says which file and why. Ask claude.ai to make the game again without it, zip it again and upload. |
-| No **Manage Games** in the menu | Your role does not have *Manage Games*. Ask the admin to tick it on **Settings → Permissions**. |
 | No classes in the tree | No E-library class has been added yet. Add one on **Manage E-library → Class books** with **New class**. |
 | "No book in this class yet" | No book has been added to this E-library class. Add it on **Manage E-library** with **New book**. |
 | No **New class** or **New book** button | Your role does not have *Manage E-library: classes and books*. Ask the admin. |

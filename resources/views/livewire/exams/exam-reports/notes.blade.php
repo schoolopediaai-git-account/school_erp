@@ -10,12 +10,12 @@
     <x-card :title="__('Select criteria')" tone="raised" :lift="false">
         <div class="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
             <div wire:key="note-class-{{ $classId }}">
-                <x-form.select name="classId" :label="__('Class')" keyed required wire:model.live="classId" :placeholder="__('Pick a class')"
+                <x-form.select name="classId" :label="__('Class')" keyed required wire:model.live="classId" :placeholder="__('Select class')"
                     :options="$classOptions" />
             </div>
             <div wire:key="note-section-{{ $classId }}-{{ $sectionId }}">
                 <x-form.select name="sectionId" :label="__('Section')" keyed required wire:model.live="sectionId"
-                    :placeholder="$class ? __('Pick a section') : __('Pick a class first')" :disabled="! $class"
+                    :placeholder="$class ? __('Select section') : __('Select section')" :disabled="! $class"
                     :options="$sectionOptions" />
             </div>
             @if ($streamOptions !== [])

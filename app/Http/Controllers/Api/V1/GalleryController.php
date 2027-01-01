@@ -86,10 +86,10 @@ class GalleryController extends Controller
         return $this->answer($model, false);
     }
 
-    /** A removed (soft-deleted) or unknown post is 404 not_found. */
+    /** A removed (soft-deleted), ended or unknown post is 404 not_found. */
     private function post(int $id): GalleryPost
     {
-        return GalleryPost::query()->with('media')->findOrFail($id);
+        return GalleryPost::query()->showing()->with('media')->findOrFail($id);
     }
 
     private function answer(GalleryPost $post, bool $saved): JsonResource

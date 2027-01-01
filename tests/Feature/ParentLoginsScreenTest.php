@@ -163,7 +163,7 @@ it('narrows the list by search, class and section, relationship and login status
 it('keeps class and section as two choices: the section waits for a class and is cleared when it changes', function () {
     parentLoginsPage($this->admin)
         ->assertViewHas('sections', [])
-        ->assertSee('Pick a class first')
+        ->assertSee('Select section')
         ->assertViewHas('relationships', fn (array $r) => isset($r['FATHER'], $r['MOTHER']))
         ->set('class', $this->six->id)
         ->assertViewHas('sections', [$this->a->id => 'A', $this->b->id => 'B'])

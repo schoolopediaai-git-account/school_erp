@@ -34,12 +34,12 @@
         <div class="flex flex-wrap items-end gap-4">
             <div class="w-full sm:w-44">
                 <x-form.select name="class" :label="__('Class')" wire:model.live="class"
-                    :options="$classes" :keyed="true" :placeholder="__('Pick a class')" />
+                    :options="$classes" :keyed="true" :placeholder="__('Select class')" />
             </div>
             <div class="w-full sm:w-44">
                 <x-form.select name="section" :label="__('Section')" wire:model.live="section"
                     :options="$sections" :keyed="true" wire:key="game-section-{{ $class }}"
-                    :placeholder="$class ? __('All sections') : __('Pick a class first')"
+                    :placeholder="$class ? __('All sections') : __('Select section')"
                     :disabled="! $class" />
             </div>
             <div class="w-full sm:w-44">
@@ -73,7 +73,7 @@
         <div wire:loading.class="opacity-60" wire:target="class,section,game,from,to">
             @if ($class === null)
                 <div class="flex flex-col items-start gap-4 border border-line bg-surface-alt px-6 py-8">
-                    <p class="t-overline text-ink-muted">{{ __('Pick a class') }}</p>
+                    <p class="t-overline text-ink-muted">{{ __('Select class') }}</p>
                     <p class="max-w-xl text-lead leading-7 text-ink-soft">{{ __('Choose a class above (and a section if you like) to see how its students played.') }}</p>
                 </div>
             @elseif ($students->isEmpty())

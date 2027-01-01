@@ -84,7 +84,7 @@ cancel hui) uski purani row alag rakh di jaati hai — record par rehti hai — 
 katauti hai, to **Waiting** ki tarah wapas aati hai. Uske baad salary sheet dobara banayein.
 
 Leave banaya gaya din tab tak wahi faisla rakhta hai jab tak leave rehti hai. Ise wapas
-karne ke liye **Leave** screen par leave cancel karein aur refresh karein: din faisle ke liye
+karne ke liye **Staff Leave** screen par leave cancel karein aur refresh karein: din faisle ke liye
 wapas aa jaata hai.
 
 ## Salary approve hone ke baad

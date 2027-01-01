@@ -197,7 +197,10 @@
                         }
 
                         if (empty($item['children'])) {
-                            return $allowed($item['ability'] ?? null) ? $item : null;
+                            // A library member's own page: not for anybody else.
+                            return $allowed($item['ability'] ?? null)
+                                && (empty($item['library_member']) || app(\App\Services\Library\LibraryMembershipService::class)->userIsMember(auth()->user()))
+                                    ? $item : null;
                         }
 
                         // A kid may be a dropdown of its own (Exam reports ->

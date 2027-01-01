@@ -679,7 +679,7 @@ class Dashboard extends Component
         $days = rtrim(rtrim(number_format($leave['waiting_days'], 1), '0'), '.');
 
         return [
-            'label' => __('Leave requests'),
+            'label' => __('Pending leave approvals'),
             'value' => number_format($leave['waiting']),
             'meta' => $leave['waiting']
                 ? trans_choice('{1}1 waiting · :days days asked|[2,*]:count waiting · :days days asked', $leave['waiting'], ['count' => $leave['waiting'], 'days' => $days])
@@ -706,7 +706,7 @@ class Dashboard extends Component
         $waiting = $user instanceof User ? app(ChildLeaveService::class)->counts($user)[ChildLeaveRequest::PENDING] : 0;
 
         return [
-            'label' => __('Leave notes from parents'),
+            'label' => __('Student leave'),
             'value' => number_format($waiting),
             'meta' => $waiting
                 ? trans_choice('{1}1 waiting for your answer|[2,*]:count waiting for your answer', $waiting, ['count' => number_format($waiting)])
@@ -870,7 +870,7 @@ class Dashboard extends Component
             ->take(5)
             ->map(fn ($row) => [
                 'section' => $row['class']->code.($row['section'] ? ' / '.$row['section']->name : ''),
-                'detail' => trans_choice('{1}1 on the roll|[2,*]:count on the roll', $row['total'], ['count' => $row['total']]),
+                'detail' => trans_choice('{1}1 enrolled|[2,*]:count enrolled', $row['total'], ['count' => $row['total']]),
                 'marked' => $row['marked'] >= $row['total'] && $row['updated_at']
                     ? Carbon::parse($row['updated_at'])->format('H:i')
                     : null,
@@ -986,8 +986,8 @@ class Dashboard extends Component
 
         // Each card: its section, and what it draws when that section is on.
         $tiles = array_values(array_filter([
-            $shows('dashboard.money-fee-today') ? ['section' => 'dashboard.money-fee-today', 'label' => __('Fee collected today'), 'value' => $rupees($m['fee_today']), 'meta' => __('Fee receipts in the books today'), 'icon' => 'fees', 'accent' => 'amber', 'href' => $this->linkWith('accounts.view', 'accounts.daybook', ['from' => $today, 'to' => $today])] : null,
-            $shows('dashboard.money-fee-month') ? ['section' => 'dashboard.money-fee-month', 'label' => __('Fee collected this month'), 'value' => $rupees($m['fee_month']), 'meta' => __('Fee income, :month', ['month' => $m['month']]), 'icon' => 'fees', 'accent' => 'copper', 'href' => $income] : null,
+            $shows('dashboard.money-fee-today') ? ['section' => 'dashboard.money-fee-today', 'label' => __('Collection of the day'), 'value' => $rupees($m['fee_today']), 'meta' => __('Fee receipts in the books today'), 'icon' => 'fees', 'accent' => 'amber', 'href' => $this->linkWith('accounts.view', 'accounts.daybook', ['from' => $today, 'to' => $today])] : null,
+            $shows('dashboard.money-fee-month') ? ['section' => 'dashboard.money-fee-month', 'label' => __('Collection of the month'), 'value' => $rupees($m['fee_month']), 'meta' => __('Fee income, :month', ['month' => $m['month']]), 'icon' => 'fees', 'accent' => 'copper', 'href' => $income] : null,
             $shows('dashboard.money-other-income') ? ['section' => 'dashboard.money-other-income', 'label' => __('Other income this month'), 'value' => $rupees($m['other_income_month']), 'meta' => __('Fines, sales, interest, donations'), 'icon' => 'accounts', 'accent' => 'stone', 'href' => $income] : null,
             $shows('dashboard.money-expenses') ? ['section' => 'dashboard.money-expenses', 'label' => __('Expenses this month'), 'value' => $rupees($m['expense_month']), 'meta' => __('Everything spent, :month', ['month' => $m['month']]), 'icon' => 'accounts', 'accent' => 'ink', 'href' => $this->linkWith('accounts.reports', 'accounts.reports', ['report' => 'expense', ...$month])] : null,
             $shows('dashboard.money-surplus') ? [

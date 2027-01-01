@@ -49,13 +49,13 @@
                 <h2 class="t-title text-xl">{{ __('Issue a certificate') }}</h2>
 
                 <div class="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-start">
-                    <x-form.select name="findClass" :label="__('Class')" :options="$activeClasses" :placeholder="__('Pick a class')" class="sm:w-44" wire:model.live="findClass" />
+                    <x-form.select name="findClass" :label="__('Class')" :options="$activeClasses" :placeholder="__('Select class')" class="sm:w-44" wire:model.live="findClass" />
                     <x-form.select
                         name="findSection"
                         :label="__('Section')"
                         :options="$findSections"
                         keyed
-                        :placeholder="$findClass ? __('All sections') : __('Pick a class first')"
+                        :placeholder="$findClass ? __('All sections') : __('Select section')"
                         :disabled="! $findClass"
                         class="sm:w-44"
                         wire:model.live="findSection"
@@ -107,7 +107,7 @@
             <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-6">
                 <x-form.select name="status" :label="__('Status')" :options="\App\Models\CharacterCertificate::statusLabels()" keyed :placeholder="__('All')" class="lg:w-40" wire:model.live="status" />
                 <x-form.select name="class" :label="__('Class')" :options="$classes" :placeholder="__('All classes')" class="lg:w-40" wire:model.live="class" />
-                <x-form.select name="section" :label="__('Section')" :options="$sections" keyed :placeholder="$class ? __('All sections') : __('Pick a class first')" :disabled="! $class" class="lg:w-40" wire:model.live="section" />
+                <x-form.select name="section" :label="__('Section')" :options="$sections" keyed :placeholder="$class ? __('All sections') : __('Select section')" :disabled="! $class" class="lg:w-40" wire:model.live="section" />
             </div>
             <div class="flex items-center gap-4 lg:ml-auto lg:pb-1">
                 <p class="t-overline text-ink-muted" wire:loading.remove wire:target="search,status,class,section">

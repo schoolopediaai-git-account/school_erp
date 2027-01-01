@@ -1245,8 +1245,8 @@ class ExamService
      * Whether any student of the class sits both subjects this session.
      *
      * A compulsory subject is sat by every student of the sections it is
-     * taught in; an optional one (a stream's History, Accountancy...) only
-     * by the students who chose it. Two compulsory subjects taught in a
+     * taught in, less any who do not take it; an optional one (a stream's
+     * History, Accountancy...) only by the students who chose it. Two compulsory subjects taught in a
      * common section always count, students or not, so a new class with
      * nobody in it yet is still kept from double-booking its sections.
      *
@@ -1296,7 +1296,9 @@ class ExamService
                 ->where('school_class_id', $class->id)
                 ->where('status', 'ACTIVE')
                 ->when($limits !== null, fn ($q) => $q->whereIn('section_id', $limits))
-                ->pluck('student_id');
+                ->pluck('student_id')
+                ->diff(array_keys(app(StudentSubjectService::class)->dropped($sessionId)[$id] ?? []))
+                ->values();
         };
 
         return $takers($a)->intersect($takers($b))->isNotEmpty();

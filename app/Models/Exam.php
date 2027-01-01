@@ -166,10 +166,10 @@ class Exam extends Model
         }
 
         if ($this->starts_on->isSameDay($this->ends_on)) {
-            return $this->starts_on->translatedFormat('j M Y');
+            return $this->starts_on->format('d/m/Y');
         }
 
-        return $this->starts_on->translatedFormat('j M').' – '.$this->ends_on->translatedFormat('j M Y');
+        return $this->starts_on->format('d/m/Y').' – '.$this->ends_on->format('d/m/Y');
     }
 
     public function statusLabel(): string

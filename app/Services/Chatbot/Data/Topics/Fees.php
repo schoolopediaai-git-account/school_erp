@@ -220,7 +220,7 @@ final class Fees extends Topic
                 $quote['overdue'] > 0.004 => 'Due now: '.Money::rupees($now).', of which '.Money::rupees($quote['overdue']).' is late.',
                 default => 'Due now: '.Money::rupees($now).'.',
             };
-            $lines[] = 'Still to pay this session: '.Money::rupees($quote['total']).'.';
+            $lines[] = 'Total outstanding this session: '.Money::rupees($quote['total']).'.';
 
             $next = collect($quote['lines'])->first(fn (array $l) => $l['due_date'] !== null && CarbonImmutable::parse($l['due_date'])->isAfter(CarbonImmutable::today()));
 
@@ -268,7 +268,7 @@ final class Fees extends Topic
         }
 
         if ($all->isNotEmpty()) {
-            $lines[] = 'Still to pay this session, late or not: '.Money::rupees((float) $all->sum('balance')).' from '.$all->count().' '.($all->count() === 1 ? 'student' : 'students').'.';
+            $lines[] = 'Total outstanding this session, late or not: '.Money::rupees((float) $all->sum('balance')).' from '.$all->count().' '.($all->count() === 1 ? 'student' : 'students').'.';
         }
 
         $params = array_filter(['view' => 'defaulters', 'class' => $classId, 'section' => $sectionId]);

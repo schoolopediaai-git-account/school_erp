@@ -76,11 +76,11 @@ it('answers a student’s dues for the fee desk', function () use ($ask) {
         ->and($reply->matchedKey)->toBe('intent:fee_dues_student')
         ->and($reply->text)->toContain('Rohan Gupta (VI / A)')
         ->and($reply->text)->toContain('is late')        // Q2, with its late fee worked out to today
-        ->and($reply->text)->toContain('Still to pay this session: '.Money::rupees(app(FeeCalculationService::class)->quote($this->rohan)['total']))
+        ->and($reply->text)->toContain('Total outstanding this session: '.Money::rupees(app(FeeCalculationService::class)->quote($this->rohan)['total']))
         ->and(collect($reply->links)->pluck('label')->all())->toContain('Open Rohan’s fee record');
 
     $paid = $ask($this->accountant, 'fee balance of Rahul Sharma');
-    expect($paid->text)->toContain('Nothing is due today', 'Still to pay this session: ₹12,000.00', 'due on 20/01/2027');
+    expect($paid->text)->toContain('Nothing is due today', 'Total outstanding this session: ₹12,000.00', 'due on 20/01/2027');
 });
 
 it('lists the late payers of a class, a section and the school', function () use ($ask) {

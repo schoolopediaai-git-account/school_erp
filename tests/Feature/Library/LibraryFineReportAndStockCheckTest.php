@@ -79,7 +79,7 @@ it('adds the fines up - charged, paid, waived, outstanding - each fine and by st
 
     $screen = Livewire::test(Reports::class)
         ->call('showReport', 'fines')
-        ->assertSee('Still to pay')
+        ->assertSee('Outstanding')
         ->assertSee('₹25')
         ->assertSee('Fine removed')
         ->assertSee('Cash at library')

@@ -56,7 +56,7 @@ it('gives every other role View only, besides the everyday work', function () {
     // A parent reads their children's homework, and notices addressed to
     // them; setting either is staff work.
     // Their dashboard's sections come with it (DashboardSections::PARENT),
-    // and sending a leave note for their own child from the app, and the
+    // and sending a leave request for their own child from the app, and the
     // school assistant about their own children (owner, 2026-10-16).
     expect(Abilities::defaults('parent'))->toBe(['students.view', 'homework.view', 'notices.view', 'attendance.child-leave.ask', ...Abilities::PARENT_APP, 'chatbot.use', ...DashboardSections::PARENT]);
 

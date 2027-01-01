@@ -161,7 +161,7 @@ it('gives the app its sign-in screen from Settings, before anybody has signed in
 
 it('says the school’s own words on the app’s sign-in screen once it rewords them', function () {
     // Settings → Content: the same rewording the web's sign-in page picks up.
-    app(UiTextStore::class)->set('Use the account your school gave you.', 'Sign in with the email the office gave you.');
+    app(UiTextStore::class)->set('Please use the login credentials provided by your school.', 'Sign in with the email the office gave you.');
 
     $this->getJson('/api/v1/sign-in')
         ->assertOk()

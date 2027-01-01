@@ -24,11 +24,11 @@
     <section class="u-hover-shadow grid grid-cols-1 gap-4 border border-line border-t-[3px] border-t-copper bg-surface-raised p-4 sm:grid-cols-2 sm:gap-5 sm:p-5 {{ count($streams) ? 'xl:grid-cols-6' : 'xl:grid-cols-5' }}"
         aria-label="{{ __('Which class and exam') }}">
         <x-form.select name="classId" :label="__('Class')" keyed wire:model.live="classId"
-            :placeholder="__('Choose a class')" :options="$classes" />
+            :placeholder="__('Select class')" :options="$classes" />
 
         <div wire:key="section-pick-{{ $classId }}">
             <x-form.select name="sectionId" :label="__('Section')" keyed wire:model.live="sectionId"
-                :placeholder="! $classId ? __('Pick a class first') : (count($sections) ? __('Choose a section') : __('No sections'))"
+                :placeholder="! $classId ? __('Select section') : (count($sections) ? __('Select section') : __('No sections'))"
                 :disabled="! $classId || ! count($sections)" :options="$sections" />
         </div>
 
@@ -42,7 +42,7 @@
 
         <div wire:key="exam-pick-{{ $classId }}">
             <x-form.select name="examId" :label="__('Exam')" keyed wire:model.live="examId"
-                :placeholder="$classId ? __('Choose an exam') : __('Pick a class first')"
+                :placeholder="$classId ? __('Select exam') : __('Select exam')"
                 :disabled="! $classId || ! count($exams)" :options="$exams" />
         </div>
 
@@ -403,7 +403,7 @@
 
                     @if ($roster->isEmpty())
                         <div class="flex flex-col items-start gap-3 border border-dashed border-line bg-surface-sunk px-5 py-8">
-                            <p class="text-body text-ink-muted">{{ $optionalId ? __('No student here takes this optional subject. Assign it on Optional subjects.') : ($streamId ? __('No student of this stream in this class and section.') : __('No students on the roll of this class and section this session.')) }}</p>
+                            <p class="text-body text-ink-muted">{{ $optionalId ? __('No student here takes this optional subject. Assign it on Optional subjects.') : ($streamId ? __('No student of this stream in this class and section.') : __('No students enrolled in this class and section this session.')) }}</p>
                         </div>
                     @else
                         {{-- How the PDF lays the cards out, and printing. --}}

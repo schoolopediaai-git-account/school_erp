@@ -102,7 +102,7 @@ final class StaffAttendanceReport extends ReportBuilder
                 $this->filter('department', __('Department'), 'select', $department, false, $departments),
             ],
             [
-                $this->stat(__('On the roll'), count($all), 'number'),
+                $this->stat(__('Enrolled'), count($all), 'number'),
                 $this->stat(__('Present'), $count([Status::PRESENT, Status::LATE, Status::ON_DUTY]), 'number'),
                 $this->stat(__('Absent'), $count([Status::ABSENT]), 'number'),
                 $this->stat(__('Half day'), $count([Status::HALF_DAY]), 'number'),
@@ -117,7 +117,7 @@ final class StaffAttendanceReport extends ReportBuilder
             ],
             array_map(fn (array $row) => array_diff_key($row, ['code' => true]), $rows),
             null,
-            __('No staff on the roll on this day.'),
+            __('No staff enrolled on this day.'),
             $meta,
         );
     }
@@ -201,7 +201,7 @@ final class StaffAttendanceReport extends ReportBuilder
                 'half_day' => array_sum(array_column($all, 'half_day')),
                 'percent' => $marked > 0 ? round($attended / $marked * 100, 1) : null,
             ],
-            __('No staff on the roll in this month.'),
+            __('No staff enrolled in this month.'),
             $meta,
         );
     }
@@ -226,7 +226,7 @@ final class StaffAttendanceReport extends ReportBuilder
             $code = $marks[$date] ?? null;
 
             return [
-                'day' => $day['date']->format('D j M'),
+                'day' => $day['date']->format('D, d/m/Y'),
                 'date' => $date,
                 'status' => match (true) {
                     $code !== null => $this->status(Status::label($code), $this->tone($code)),
@@ -262,7 +262,7 @@ final class StaffAttendanceReport extends ReportBuilder
             ],
             $rows,
             null,
-            $staff !== null ? __('No days in this month.') : __('No staff on the roll in this month.'),
+            $staff !== null ? __('No days in this month.') : __('No staff enrolled in this month.'),
             $meta,
         );
     }

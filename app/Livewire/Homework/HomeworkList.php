@@ -587,7 +587,7 @@ class HomeworkList extends Component
             ],
             [
                 'target' => '[data-guide="hw-what"]',
-                'title' => __('What to do'),
+                'title' => __('Homework details'),
                 'body' => __('Give it a clear title, like "Chapter 4, exercise 2". Write the questions or pages below, and the date it is due.'),
             ],
             [
@@ -622,7 +622,7 @@ class HomeworkList extends Component
             return [
                 [
                     'target' => '[data-guide="hw-view-what"]',
-                    'title' => __('What to do'),
+                    'title' => __('Homework details'),
                     'body' => __('Here is what the teacher wants done, and by when.'),
                 ],
                 [
@@ -641,7 +641,7 @@ class HomeworkList extends Component
         return array_values(array_filter([
             [
                 'target' => '[data-guide="hw-view-what"]',
-                'title' => __('What to do'),
+                'title' => __('Homework details'),
                 'body' => __('What the class was asked to do, as the parents see it.'),
             ],
             [

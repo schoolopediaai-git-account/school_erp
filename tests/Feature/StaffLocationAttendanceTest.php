@@ -353,7 +353,7 @@ it('ignores approved full-day leave and marks Half day on approved half-day leav
 
 it('refuses staff not on the roll, and a login with no staff record without logging it', function () {
     $this->staff->update(['status' => 'RESIGNED', 'left_on' => '2026-08-31']);
-    expect(($this->at)('08:05', 'in')['reason'])->toContain('not on the roll');
+    expect(($this->at)('08:05', 'in')['reason'])->toContain('not enrolled');
 
     $parent = User::factory()->create(['role_id' => Role::where('code', 'parent')->value('id')]);
     $result = $this->service->record($parent, [($this->event)('in')], null)[0];

@@ -74,7 +74,7 @@ class ChildAdmitCardResource extends JsonResource
             'subject' => $paper['subject'],
             'code' => $paper['code'] ?: null,
             'exam_on' => $paper['exam_on'],
-            'exam_on_label' => $on?->translatedFormat('D, j M'),
+            'exam_on_label' => $on?->translatedFormat('D, d/m/Y'),
             'starts_at' => $paper['starts_at'],
             'ends_at' => $paper['ends_at'],
             'time_label' => $from && $to ? $from.' – '.$to : null,

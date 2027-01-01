@@ -61,7 +61,7 @@ class LookupBehaviours
             ],
             'staff_status' => [
                 'label' => __('Works as'),
-                'helper' => __('Active staff are on the roll; anyone who has left needs a leaving date'),
+                'helper' => __('Active staff are enrolled; anyone who has left needs a leaving date'),
                 'options' => [
                     'ACTIVE' => __('Active'),
                     'ON_LEAVE' => __('On long leave'),
@@ -138,7 +138,7 @@ class LookupBehaviours
                 'options' => [
                     FeeHead::FOR_EVERYONE => __('Every student'),
                     FeeHead::FOR_NEW_ADMISSIONS => __('New admissions only — admitted this session'),
-                    FeeHead::FOR_CONTINUING => __('Continuing students only — on the roll before this session'),
+                    FeeHead::FOR_CONTINUING => __('Continuing students only — enrolled before this session'),
                     FeeHead::FOR_CHOSEN => __('Assign to students — picked by hand, never by class'),
                 ],
                 'sync' => [FeeHead::class, 'applies_to_id', 'applies_to'],

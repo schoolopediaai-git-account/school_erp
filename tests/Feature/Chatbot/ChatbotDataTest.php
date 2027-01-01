@@ -198,7 +198,7 @@ it('counts only the girls or the boys of a section, and never reads "female" as 
         ->and($girls->text)->toContain('VI / A has 1 female students')
         ->and($girls->text)->not->toContain('No student called')
         ->and(chatbotAsk($this->teacher, 'how many boys in 6 A')->text)->toContain('VI / A has 2 male students')
-        ->and(chatbotAsk($this->teacher, 'how many girls in 6 A')->text)->toBe('VI / A has 1 female students on the roll.')
+        ->and(chatbotAsk($this->teacher, 'how many girls in 6 A')->text)->toBe('VI / A has 1 female students enrolled.')
         // Still within her own classes.
         ->and(chatbotAsk($this->teacher, 'how many girls in 6 B')->outcome)->toBe(ChatReply::DENIED);
 

@@ -67,7 +67,7 @@ final class CharacterCertificateLayout
             'roll_no' => __('Roll number'),
             'date_of_admission' => __('Date of admission'),
             'date_of_leaving' => __('Date of leaving — from the TC, or typed when issuing'),
-            'study_period' => __('“from 12/04/2019 to 31/03/2026”, or “since 12/04/2019” while still on the roll'),
+            'study_period' => __('“from 12/04/2019 to 31/03/2026”, or “since 12/04/2019” while still enrolled'),
             'conduct' => __('Conduct, picked when issuing'),
             'school_name' => __('School name'),
             'school_place' => __('School’s city'),

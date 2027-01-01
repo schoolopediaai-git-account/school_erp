@@ -148,7 +148,7 @@ it('keeps each step behind its ability on the sheet', function () {
 });
 
 it('renders the pages over HTTP, with an empty list and a sheet', function () {
-    $this->get(route('payroll.index'))->assertOk()->assertSee(__('No salary sheet has been built. Choose a month above and generate it: everybody on the roll with a salary structure gets a line.'));
+    $this->get(route('payroll.index'))->assertOk()->assertSee(__('No salary sheet has been built. Choose a month above and generate it: everybody enrolled with a salary structure gets a line.'));
 
     $run = app(PayrollRunService::class)->generate(2026, 10);
     $this->get(route('payroll.index'))->assertOk()->assertSee('October 2026');

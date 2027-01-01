@@ -5,6 +5,7 @@ use App\Http\Controllers\QueueTickController;
 use App\Jobs\ImportFeePaymentsInBackground;
 use App\Livewire\Fees\FeePaymentImport;
 use App\Models\AcademicSession;
+use App\Models\Accounts\Voucher;
 use App\Models\Enrollment;
 use App\Models\FeePaymentImportRun;
 use App\Models\FeePlan;
@@ -234,6 +235,22 @@ it('sends a sheet of more than 500 rows to the background, in parts of 50', func
     expect(count($sheets))->toBe(521);
     unlink($excel);
     unlink(storage_path('app/'.$run->run_file));
+});
+
+it('puts the person who started it on the vouchers too, when the queue runs with nobody signed in (owner, 2026-12-30)', function () {
+    $run = startBigRun($this, bigFeeRows(3));
+    auth()->logout();
+    workRun($this, $run);
+
+    $receipts = FeeReceipt::all();
+    expect($receipts)->toHaveCount(3)
+        ->and($receipts->pluck('collected_by')->unique()->all())->toBe([$this->admin->id]);
+
+    $vouchers = Voucher::where('source_type', 'fee_receipt')->get();
+    expect($vouchers)->toHaveCount(3)
+        ->and($vouchers->pluck('created_by')->unique()->all())->toBe([$this->admin->id]);
+
+    unlink(storage_path('app/'.$run->refresh()->run_file));
 });
 
 it('adds each part to the report as it goes, so the report so far can be downloaded', function () {

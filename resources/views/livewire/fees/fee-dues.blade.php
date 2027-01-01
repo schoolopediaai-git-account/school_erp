@@ -86,7 +86,7 @@
             <x-form.select
                 name="section" :label="__('Section')" wire:model.live="section"
                 :options="$sections"
-                :placeholder="$class ? __('Every section') : __('Pick a class first')"
+                :placeholder="$class ? __('Every section') : __('Select section')"
                 :disabled="! $class"
             />
             <x-form.field

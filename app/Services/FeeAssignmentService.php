@@ -609,7 +609,7 @@ class FeeAssignmentService
             ->value('id');
 
         if ($enrollmentId === null) {
-            throw new DomainRefusal(__(':student is not on the roll this session.', ['student' => $student->fullName()]));
+            throw new DomainRefusal(__(':student is not enrolled this session.', ['student' => $student->fullName()]));
         }
 
         return (int) $enrollmentId;

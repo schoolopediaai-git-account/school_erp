@@ -67,12 +67,12 @@ class Leave extends Topic
             ],
             // Ahead of leave_pending: "leave notes pending" is the parents' notes.
             'leave_child_notes' => [
-                'label' => 'Parents\' leave notes waiting for me',
+                'label' => 'Student leave requests waiting for me',
                 'audience' => 'staff',
                 'abilities' => ['attendance.child-leave'],
                 'words' => [['note', 'parent', 'parents', 'child leave', 'children leave', 'student leave', 'students leave'], ['leave']],
-                'examples' => ['Leave notes pending', 'Pending leave notes from parents', 'Student leave requests waiting'],
-                'description' => 'The parents\' leave notes for their children that are waiting for a decision, in the sections this person decides for.',
+                'examples' => ['Student leave pending', 'Pending leave requests from parents', 'Student leave requests waiting'],
+                'description' => 'The parents\' leave requests for their children that are waiting for a decision, in the sections this person decides for.',
                 'properties' => [
                     'class_id' => DataTopics::PROPERTIES['class_id'],
                     'section_id' => DataTopics::PROPERTIES['section_id'],
@@ -88,12 +88,12 @@ class Leave extends Topic
                 'properties' => [],
             ],
             'leave_child_status' => [
-                'label' => 'My child\'s leave notes',
+                'label' => 'My child\'s leave requests',
                 'audience' => 'parent',
                 'abilities' => [ChildLeaveService::ASK],
                 'words' => [['leave'], ['note', 'request', 'application', 'statu', 'approved', 'pending', 'rejected', 'refused', 'waiting', 'applied', 'sent']],
-                'examples' => ['Status of my child\'s leave note', 'Is my son\'s leave approved', 'My child leave request'],
-                'description' => 'A parent\'s own children\'s leave notes this session, newest first, with the class teacher\'s decision.',
+                'examples' => ['Status of my child\'s leave request', 'Is my son\'s leave approved', 'My child leave request'],
+                'description' => 'A parent\'s own children\'s leave requests this session, newest first, with the class teacher\'s decision.',
                 'properties' => [
                     'child_name' => DataTopics::PROPERTIES['child_name'],
                 ],
@@ -135,7 +135,7 @@ class Leave extends Topic
         }
 
         $rows = $this->leave->balances($person);
-        $links = [$this->link($ask->user, 'Open Leave', 'staff.leave', ['tab' => 'balances', 'person' => $person->id], 'leave.manage')];
+        $links = [$this->link($ask->user, 'Open Staff leave', 'staff.leave', ['tab' => 'balances', 'person' => $person->id], 'leave.manage')];
 
         if ($rows->isEmpty()) {
             return $this->answered($ask, 'The school has not set up any kinds of leave yet.', $links);
@@ -181,7 +181,7 @@ class Leave extends Topic
     {
         /** @var Collection<int, LeaveRequest> $requests */
         $requests = $this->leave->requests(LeaveRequest::PENDING)->sortBy('from_date')->values();
-        $links = [$this->link($ask->user, 'Open Leave', 'staff.leave', ['tab' => 'requests', 'show' => LeaveRequest::PENDING], 'leave.manage')];
+        $links = [$this->link($ask->user, 'Open Staff leave', 'staff.leave', ['tab' => 'requests', 'show' => LeaveRequest::PENDING], 'leave.manage')];
 
         if ($requests->isEmpty()) {
             return $this->answered($ask, 'No staff leave applications are waiting for a decision.', $links);
@@ -207,13 +207,13 @@ class Leave extends Topic
             'school_class_id' => $ask->classId(),
             'section_id' => $ask->sectionId(),
         ]))->get();
-        $links = [$this->link($ask->user, 'Open Leave notes', 'attendance.child-leave', ['tab' => ChildLeaveRequest::PENDING], 'attendance.child-leave')];
+        $links = [$this->link($ask->user, 'Open Student leave', 'attendance.child-leave', ['tab' => ChildLeaveRequest::PENDING], 'attendance.child-leave')];
 
         if ($notes->isEmpty()) {
-            return $this->answered($ask, 'No leave notes from parents are waiting for you.', $links);
+            return $this->answered($ask, 'No leave requests from parents are waiting for you.', $links);
         }
 
-        $lines = [sprintf('%d leave note%s from parents %s waiting for a decision:', $notes->count(), $notes->count() === 1 ? '' : 's', $notes->count() === 1 ? 'is' : 'are')];
+        $lines = [sprintf('%d leave request%s from parents %s waiting for a decision:', $notes->count(), $notes->count() === 1 ? '' : 's', $notes->count() === 1 ? 'is' : 'are')];
 
         foreach ($notes->take((int) config('chatbot.max_names', 30)) as $note) {
             $lines[] = '- '.($note->student?->fullName() ?? 'Student').' ('.$note->classLabel().'): '.$note->dateLabel();
@@ -243,10 +243,10 @@ class Leave extends Topic
             ->get();
 
         if ($notes->isEmpty()) {
-            return $this->answered($ask, 'You have not sent any leave notes this session.');
+            return $this->answered($ask, 'You have not sent any leave requests this session.');
         }
 
-        $lines = ['Your latest leave notes:'];
+        $lines = ['Your latest leave requests:'];
 
         foreach ($notes as $note) {
             $lines[] = '- '.($note->student?->first_name ?? 'Child').', '.$note->dateLabel().': '.ChildLeaveRequest::statusLabel((string) $note->status);

@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Support\Access\Abilities;
 use App\Support\Access\LibraryScope;
 use App\Support\Context\SchoolContext;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -215,9 +216,12 @@ class LibraryCirculationService
      * Where the library charges fines, the fine is charged in the same
      * transaction (LibraryFineService::chargeOnReturn) and comes back on the
      * issue as the `fines` relation. $fineAmount is what the librarian typed
-     * for a lost or damaged copy; null charges the book's price.
+     * for a lost or damaged copy; null charges the book's price. $note is
+     * whatever they want to remember about it, and may be empty. $returnedOn
+     * is the day it came back when that was before today; the late days and
+     * the fine are counted up to it.
      */
-    public function return(LibraryCopy $copy, string $condition = LibraryIssue::CONDITION_OK, ?string $fineAmount = null): LibraryIssue
+    public function return(LibraryCopy $copy, string $condition = LibraryIssue::CONDITION_OK, ?string $fineAmount = null, ?string $note = null, ?Carbon $returnedOn = null): LibraryIssue
     {
         if (! in_array($condition, LibraryIssue::CONDITIONS, true)) {
             throw DomainRefusal::forField('condition', __('Say whether the book came back fine, damaged or lost.'));
@@ -227,7 +231,13 @@ class LibraryCirculationService
         // Refused before anything is written, so a mistyped amount changes nothing.
         $fineAmount = $condition === LibraryIssue::CONDITION_OK ? null : $fines->typedAmount($fineAmount);
 
-        return DB::transaction(function () use ($copy, $condition, $fines, $fineAmount) {
+        $note = trim((string) $note);
+
+        if (mb_strlen($note) > 255) {
+            throw DomainRefusal::forField('return_note', __('Keep the note within 255 letters.'));
+        }
+
+        return DB::transaction(function () use ($copy, $condition, $fines, $fineAmount, $note, $returnedOn) {
             $locked = LibraryCopy::query()->withTrashed()->whereKey($copy->id)->lockForUpdate()->firstOrFail();
             $issue = LibraryIssue::query()->open()->where('library_copy_id', $locked->id)->lockForUpdate()->first();
 
@@ -235,10 +245,24 @@ class LibraryCirculationService
                 throw new DomainRefusal(__('Book :no was not given out. Nobody has it.', ['no' => $locked->accession_no]));
             }
 
+            $day = ($returnedOn ?? today())->copy()->startOfDay();
+
+            if ($day->greaterThan(today())) {
+                throw DomainRefusal::forField('returned_on', __('The book cannot come back on a day after today.'));
+            }
+
+            if ($day->lessThan($issue->issued_at->copy()->startOfDay())) {
+                throw DomainRefusal::forField('returned_on', __('The book was given on :date. Pick that day or a later one.', ['date' => $issue->issued_at->format('d/m/Y')]));
+            }
+
+            // An earlier day keeps the time of now, but is never before the book was given.
+            $at = $day->setTimeFrom(now());
+
             $issue->update([
-                'returned_at' => now(),
+                'returned_at' => $at->lessThan($issue->issued_at) ? $issue->issued_at : $at,
                 'returned_by' => auth()->id(),
                 'return_condition' => $condition,
+                'return_note' => $note !== '' ? $note : null,
             ]);
 
             $locked->update(['status' => match ($condition) {
@@ -247,7 +271,7 @@ class LibraryCirculationService
                 default => LibraryCopy::STATUS_AVAILABLE,
             }]);
 
-            $late = $issue->due_on->lessThan(today()) ? (int) $issue->due_on->diffInDays(today()) : 0;
+            $late = $fines->lateDays($issue);
 
             $this->log($issue, match ($condition) {
                 LibraryIssue::CONDITION_DAMAGED => LibraryIssueEvent::ACTION_DAMAGED,
@@ -411,25 +435,25 @@ class LibraryCirculationService
     }
 
     /**
-     * Books out of the library whose title matches - for taking back a book
-     * whose sticker has come off.
+     * The books out of the library now, with students or with staff ($type):
+     * all of them, or those whose number starts with $term, whose title or
+     * author matches it, or whose borrower's name or number does.
      *
-     * @return Collection<int, LibraryIssue>
+     * @return Builder<LibraryIssue>
      */
-    public function openIssuesByTitle(Library $library, string $term, int $limit = 10): Collection
+    public function openIssues(Library $library, string $type, string $term = ''): Builder
     {
-        if (trim($term) === '') {
-            return collect();
-        }
+        $term = trim($term);
 
         return LibraryIssue::query()
             ->open()
             ->where('library_id', $library->id)
-            ->whereHas('copy.book', fn ($q) => $q->search($term))
-            ->with(['copy.book', 'member.student.currentEnrollment.schoolClass', 'member.student.currentEnrollment.section', 'member.staff'])
-            ->orderBy('due_on')
-            ->limit($limit)
-            ->get();
+            ->whereHas('member', fn ($m) => $m->where('member_type', $type))
+            ->when($term !== '', fn ($query) => $query->where(fn ($q) => $q
+                ->whereHas('copy', fn ($c) => $c->where('accession_no', 'like', addcslashes($term, '%_\\').'%'))
+                ->orWhereHas('copy.book', fn ($b) => $b->search($term))
+                ->orWhereHas('member.student', fn ($s) => $s->search($term))
+                ->orWhereHas('member.staff', fn ($s) => $s->search($term))));
     }
 
     private function log(LibraryIssue $issue, string $action, ?string $note = null): void

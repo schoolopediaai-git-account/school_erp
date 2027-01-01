@@ -18,13 +18,13 @@
         </div>
     @else
         <div class="grid grid-cols-1 gap-5 sm:grid-cols-2" x-data>
-            <x-form.select name="classId" :label="__('Class')" :options="$classes" :keyed="true" :placeholder="__('Choose the class')" wire:model.live="classId" dusk="sale-class" />
+            <x-form.select name="classId" :label="__('Class')" :options="$classes" :keyed="true" :placeholder="__('Select class')" wire:model.live="classId" dusk="sale-class" />
             <x-form.select
                 name="sectionId"
                 :label="__('Section')"
                 :options="$sections"
                 :keyed="true"
-                :placeholder="$classId !== '' ? __('All sections') : __('Choose the class first')"
+                :placeholder="$classId !== '' ? __('All sections') : __('Select section')"
                 :disabled="$classId === ''"
                 wire:model.live="sectionId"
                 dusk="sale-section"

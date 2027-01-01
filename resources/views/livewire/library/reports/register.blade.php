@@ -18,7 +18,7 @@
         {{-- A section belongs to a class, so it waits for one. --}}
         <div class="w-full sm:w-44">
             <x-form.select name="section" :label="__('Section')" wire:model.live="section" :options="$sections"
-                :placeholder="$class ? __('All sections') : __('Pick a class first')" :disabled="! $class" />
+                :placeholder="$class ? __('All sections') : __('Select section')" :disabled="! $class" />
         </div>
         <div class="w-full sm:w-64">
             <x-form.field name="borrower" :label="__('Student or staff')" wire:model.live.debounce.400ms="borrower" :helper="__('Name, admission no or employee code')" />

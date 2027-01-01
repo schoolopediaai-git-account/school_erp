@@ -65,6 +65,20 @@ class FeeCollectionReportService
         self::SHOW_RELIEF => 'Relief only',
     ];
 
+    public const BY_PAYMENT = 'payment';
+
+    public const BY_ENTRY = 'entry';
+
+    /**
+     * Which day From and To are about: the day the money was taken, or the
+     * day it was typed in or imported (owner, 2026-12-30). Labels pass through __().
+     */
+    #[Words]
+    public const DATES = [
+        self::BY_PAYMENT => 'Payment date',
+        self::BY_ENTRY => 'Entry date',
+    ];
+
     /**
      * The cards above the list, and what each leaves on it: which receipts
      * (a column that must not be nought, '*' for every one, null for none) and
@@ -156,7 +170,7 @@ class FeeCollectionReportService
 
     /**
      * The lines of the list - receipts, relief or both, as the Show filter
-     * says - by date, a day's receipts before its relief. Only what identifies
+     * says - by the date the filters go by, a day's receipts before its relief. Only what identifies
      * a line is read here (its source, id and date), so the list pages in the
      * database; linesFor() turns a page of them into rows.
      *
@@ -168,11 +182,14 @@ class FeeCollectionReportService
         $parts = [];
 
         $kinds = $this->listedRelief($filters);
+        $byEntry = $filters['date_by'] === self::BY_ENTRY;
+        $receiptDay = $byEntry ? 'DATE(fee_receipts.created_at)' : 'fee_receipts.receipt_date';
+        $reliefDay = $byEntry ? 'DATE('.FeeConcessionReportService::ENTERED_AT.')' : 'fee_ledger_entries.value_date';
 
         if ($this->listsReceipts($filters)) {
             $parts[] = $this->onCard($this->filtered($filters, $filters['include_cancelled']), $filters)
                 ->toBase()
-                ->selectRaw("'R' AS line_source, fee_receipts.id AS line_id, fee_receipts.receipt_date AS line_date, 0 AS line_rank, fee_receipts.receipt_no AS line_key");
+                ->selectRaw("'R' AS line_source, fee_receipts.id AS line_id, {$receiptDay} AS line_date, 0 AS line_rank, fee_receipts.receipt_no AS line_key");
         }
 
         // Every kind is one query; only some are one each, so the rule of
@@ -180,7 +197,7 @@ class FeeCollectionReportService
         foreach ($kinds === array_keys(FeeConcessionReportService::KINDS) ? [null] : $kinds as $kind) {
             $parts[] = $this->relief->standing($this->reliefFilters($filters) + ['kind' => $kind])
                 ->toBase()
-                ->selectRaw("'L' AS line_source, fee_ledger_entries.id AS line_id, fee_ledger_entries.value_date AS line_date, 1 AS line_rank, '' AS line_key");
+                ->selectRaw("'L' AS line_source, fee_ledger_entries.id AS line_id, {$reliefDay} AS line_date, 1 AS line_rank, '' AS line_key");
         }
 
         $union = array_shift($parts);
@@ -681,6 +698,8 @@ class FeeCollectionReportService
         return [
             'from' => $from,
             'to' => $to,
+            // The payment's own day unless the entry day is asked for.
+            'date_by' => ($filters['date_by'] ?? null) === self::BY_ENTRY ? self::BY_ENTRY : self::BY_PAYMENT,
             'class_id' => filled($filters['class_id'] ?? null) ? (int) $filters['class_id'] : null,
             'section_id' => filled($filters['section_id'] ?? null) ? (int) $filters['section_id'] : null,
             'mode_code' => filled($filters['mode_code'] ?? null) ? strtoupper((string) $filters['mode_code']) : null,
@@ -763,6 +782,7 @@ class FeeCollectionReportService
         return [
             'from' => $filters['from'],
             'to' => $filters['to'],
+            'date_by' => $filters['date_by'],
             'class_id' => $filters['class_id'],
             'section_id' => $filters['section_id'],
             'search' => $filters['search'],
@@ -782,8 +802,11 @@ class FeeCollectionReportService
     private function filtered(array $filters, bool $withCancelled): Builder
     {
         $query = FeeReceipt::query()
-            ->where('fee_receipts.academic_session_id', $this->context->sessionId())
-            ->whereBetween('fee_receipts.receipt_date', [$filters['from'], $filters['to']]);
+            ->where('fee_receipts.academic_session_id', $this->context->sessionId());
+
+        $filters['date_by'] === self::BY_ENTRY
+            ? $query->whereBetween('fee_receipts.created_at', [$filters['from'].' 00:00:00', $filters['to'].' 23:59:59'])
+            : $query->whereBetween('fee_receipts.receipt_date', [$filters['from'], $filters['to']]);
 
         if (! $withCancelled) {
             $query->where('fee_receipts.status', FeeReceipt::ISSUED);

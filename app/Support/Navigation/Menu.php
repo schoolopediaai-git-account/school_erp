@@ -23,7 +23,8 @@ use Illuminate\Support\Facades\Route;
  * API - one vocabulary, three places that cannot disagree.
  *
  * `sidebar` => false keeps a page out of the sidebar while it stays a page a
- * role can be given - a step reached from another page. `unless` => ability (or a list)
+ * role can be given - a step reached from another page. `library_member` =>
+ * true shows it in the sidebar only to staff who are library members. `unless` => ability (or a list)
  * hides the entry from whoever holds one of them (a second, narrower door
  * to a page they already reach from another entry).
  *
@@ -34,7 +35,7 @@ use Illuminate\Support\Facades\Route;
 class Menu
 {
     /**
-     * @return array<string, list<array{icon: string, label: string, route: ?string, ready: bool, ability: string, actions?: list<string>, active?: list<string>, sidebar?: bool, unless?: string|list<string>, permission?: string, tick_group?: string, coming_soon?: string, children?: list<array{label: string, route: string, ability?: string, params?: array<string, string>, children?: list<array{label: string, route: string, ability?: string}>}>}>>
+     * @return array<string, list<array{icon: string, label: string, route: ?string, ready: bool, ability: string, actions?: list<string>, active?: list<string>, sidebar?: bool, library_member?: bool, unless?: string|list<string>, permission?: string, tick_group?: string, coming_soon?: string, children?: list<array{label: string, route: string, ability?: string, params?: array<string, string>, children?: list<array{label: string, route: string, ability?: string}>}>}>>
      */
     public static function sections(): array
     {
@@ -103,8 +104,7 @@ class Menu
                 // note puts the child on Leave in the register. Opening the
                 // page is deciding - a teacher sees only the sections they are
                 // class teacher of; "See every class" sees them all.
-                ['icon' => 'leave', 'label' => __('Leave notes'), 'route' => 'attendance.child-leave', 'ready' => true, 'ability' => 'attendance.child-leave',
-                    'permission' => __('Leave notes from parents (approve or refuse)')],
+                ['icon' => 'leave', 'label' => __('Student leave'), 'route' => 'attendance.child-leave', 'ready' => true, 'ability' => 'attendance.child-leave'],
                 // What the timetable is built from.
                 ['icon' => 'timetable', 'label' => __('Timetable setup'), 'route' => 'timetable.setup', 'ready' => true, 'ability' => 'timetable.setup', 'actions' => ['edit'],
                     // Generating a routine rewrites the whole school's week, so
@@ -255,7 +255,7 @@ class Menu
                 // Their own month, read only (owner, 2026-12-15): the same as the app's.
                 ['icon' => 'check', 'label' => __('My attendance'), 'route' => 'attendance.mine', 'ready' => true, 'ability' => 'attendance.own'],
                 ['icon' => 'load', 'label' => __('Teacher load'), 'route' => 'timetable.teachers', 'ready' => true, 'ability' => 'timetable.teachers', 'actions' => ['edit']],
-                ['icon' => 'leave', 'label' => __('Leave'), 'route' => 'staff.leave', 'ready' => true, 'ability' => 'leave.manage', 'actions' => ['add', 'edit', 'delete']],
+                ['icon' => 'leave', 'label' => __('Staff leave'), 'route' => 'staff.leave', 'ready' => true, 'ability' => 'leave.manage', 'actions' => ['add', 'edit', 'delete']],
                 // Payroll (M16, docs/design/payroll-module.md §11, §16.3). The
                 // page is reading the sheets; setting salaries, approving the
                 // month's deductions, preparing, approving and paying are
@@ -282,12 +282,13 @@ class Menu
             // the page a librarian opens all day. A librarian sees only their
             // own libraries on every one of these (Support\Access\LibraryScope).
             __('Library') => [
-                // Issue (Add), return and renew (Edit), cancel a wrong entry (Delete).
-                ['icon' => 'library', 'label' => __('Give / take back books'), 'route' => 'library.counter', 'ready' => true, 'ability' => 'library.counter', 'actions' => ['add', 'edit', 'delete']],
+                // Each job its own tick: give (add), take back (edit), more days
+                // (renew), fines (fine), a wrong entry (delete).
+                ['icon' => 'library', 'label' => __('Give / take back books'), 'route' => 'library.counter', 'ready' => true, 'ability' => 'library.counter', 'actions' => ['add', 'edit', 'renew', 'fine', 'delete']],
                 // The Excel import is a step of Books, on the same ability.
                 ['icon' => 'subjects', 'label' => __('Books'), 'route' => 'library.books', 'ready' => true, 'ability' => 'library.books', 'actions' => ['add', 'edit', 'delete'],
                     'active' => ['library.books', 'library.import']],
-                ['icon' => 'students', 'label' => __('Members'), 'route' => 'library.members', 'ready' => true, 'ability' => 'library.members', 'actions' => ['add', 'edit', 'delete']],
+                ['icon' => 'students', 'label' => __('Members'), 'route' => 'library.members', 'ready' => true, 'ability' => 'library.members', 'actions' => ['add', 'edit']],
                 // Edit: sending the parents a reminder.
                 ['icon' => 'sessions', 'label' => __('Late books'), 'route' => 'library.overdue', 'ready' => true, 'ability' => 'library.overdue', 'actions' => ['edit']],
                 // The same page for a class teacher: their own class's late
@@ -295,6 +296,8 @@ class Menu
                 // already has Late books above ('unless'), so nobody sees both.
                 ['icon' => 'sessions', 'label' => __('Late books of my class'), 'route' => 'library.class-late', 'ready' => true, 'ability' => 'library.class-late', 'unless' => 'library.overdue',
                     'permission' => __('Late books of my class (read only)')],
+                // Their own books, read only, for a library member ('library_member').
+                ['icon' => 'subjects', 'label' => __('My library books'), 'route' => 'library.mine', 'ready' => true, 'ability' => 'library.own', 'library_member' => true],
                 ['icon' => 'register', 'label' => __('Reports'), 'route' => 'library.reports', 'ready' => true, 'ability' => 'library.reports'],
                 ['icon' => 'settings', 'label' => __('Library setup'), 'route' => 'library.setup', 'ready' => true, 'ability' => 'library.setup', 'actions' => ['add', 'edit', 'delete']],
             ],
@@ -387,6 +390,11 @@ class Menu
                 // Parent appointments (appointments-plan.md §5): Add writes one
                 // in at the desk, Edit confirms / declines / marks it done.
                 ['icon' => 'sessions', 'label' => __('Appointments'), 'route' => 'frontdesk.appointments', 'ready' => true, 'ability' => 'frontdesk.appointments', 'actions' => ['add', 'edit', 'delete']],
+                // Gallery (gallery-plan.md 3): photo and YouTube posts for
+                // every app user. Viewing and saving is gallery.view; posting,
+                // editing and removing is its own gallery.manage tick.
+                // Here, not under Communication (owner, 2026-12-30).
+                ['icon' => 'gallery', 'label' => __('Gallery'), 'route' => 'communication.gallery', 'ready' => true, 'ability' => 'gallery.view'],
             ],
             __('Communication') => [
                 // Everybody: notifications, with the notice board on its
@@ -400,10 +408,6 @@ class Menu
                 // Staff chat (staff-chat-plan.md 3.2): staff with chat.use,
                 // and only while the licence has the staff_chat module.
                 ['icon' => 'chat', 'label' => __('Chat'), 'route' => 'chat.index', 'ready' => true, 'ability' => 'chat.use'],
-                // Gallery (gallery-plan.md 3): photo and YouTube posts for
-                // every app user. Viewing and saving is gallery.view; posting,
-                // editing and removing is its own gallery.manage tick.
-                ['icon' => 'gallery', 'label' => __('Gallery'), 'route' => 'communication.gallery', 'ready' => true, 'ability' => 'gallery.view'],
                 ['icon' => 'lists', 'label' => __('Messages'), 'route' => null, 'ready' => false, 'ability' => 'messages.send'],
             ],
             // Students' fees, apart from the school's own books (owner,

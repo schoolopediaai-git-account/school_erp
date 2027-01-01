@@ -142,7 +142,7 @@ it('puts the Library group in the sidebar with the counter first', function () {
     $group = collect(Menu::sections()[__('Library')]);
 
     // library.class-late: a class teacher's own class, read only - hidden from whoever has Late books.
-    expect($group->pluck('route')->all())->toBe(['library.counter', 'library.books', 'library.members', 'library.overdue', 'library.class-late', 'library.reports', 'library.setup']);
+    expect($group->pluck('route')->all())->toBe(['library.counter', 'library.books', 'library.members', 'library.overdue', 'library.class-late', 'library.mine', 'library.reports', 'library.setup']);
 
     $this->actingAs($this->raviLogin)->get('/library/counter')
         ->assertSee('href="'.route('library.counter').'"', false)

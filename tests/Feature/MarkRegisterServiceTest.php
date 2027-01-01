@@ -318,6 +318,35 @@ it('reads marks, AB and grades, and has no box for an optional subject not chose
     ]);
 });
 
+it('has no box for a normal subject a student does not take, anywhere marks are typed', function () {
+    ($this->fill)($this->a, $this->english, [$this->aarav->id => [$this->term => '32.5']]);
+    app(StudentSubjectService::class)->setNormal($this->aarav, $this->english, false);
+
+    $grid = $this->register->grid($this->exam, $this->eight, $this->a, $this->term, $this->principal);
+
+    expect(($this->cells)($grid)['Aarav']['ENG'])->toBeNull()
+        ->and(($this->cells)($grid)['Bela']['ENG'])->toBe('')
+        ->and($grid['columns']->first(fn ($c) => $c['subject']->code === 'ENG')['students'])->toBe(2)
+        // Marks entry's own list and its counts (the app reads these too).
+        ->and($this->entry->roster($this->exam, $this->eight, $this->a, $this->english)->pluck('student_id')->all())->toBe([$this->bela->id, $this->chirag->id])
+        ->and($this->entry->sheets($this->exam, $this->principal)->firstWhere('key', MarkEntryService::key($this->eight->id, $this->a->id, $this->english->id))['students'])->toBe(2);
+
+    // Nothing can be typed for them, and what was typed is kept.
+    $saved = $this->register->save($this->exam, $this->eight, $this->a, $this->term, [$this->aarav->id => [$this->english->id => '70']], $this->principal);
+    expect($saved['saved'][$this->aarav->id] ?? [])->toBe([])
+        ->and(ExamMark::query()->where('student_id', $this->aarav->id)->where('subject_id', $this->english->id)->whereNotNull('marks')->value('marks'))->toEqual(32.5);
+
+    // Nobody waits for a box that is not there.
+    ($this->fill)($this->a, $this->english, [$this->bela->id => [$this->term => '60'], $this->chirag->id => [$this->term => '60']]);
+    ($this->fill)($this->a, $this->sanskrit, [$this->aarav->id => [$this->term => '60'], $this->chirag->id => [$this->term => '60']]);
+    ($this->fill)($this->a, $this->french, [$this->bela->id => [$this->term => '60']]);
+    expect(collect($this->register->summary($this->exam, $this->principal)->sole()['parts'])->firstWhere('title', 'Term exam')['sections'][0]['missing'])->toBe(0);
+
+    // Ticked again, the marks are back.
+    app(StudentSubjectService::class)->setNormal($this->aarav, $this->english, true);
+    expect(($this->cells)($this->register->grid($this->exam, $this->eight, $this->a, $this->term, $this->principal))['Aarav']['ENG'])->toBe('32.5');
+});
+
 it('shows a list submitted on Marks entry as locked, and a closed exam as read only', function () {
     ($this->fill)($this->a, $this->english, collect([$this->aarav, $this->bela, $this->chirag])
         ->mapWithKeys(fn ($s) => [$s->id => [$this->notebook => '8', $this->term => '60']])->all());

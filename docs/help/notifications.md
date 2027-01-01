@@ -87,7 +87,7 @@ leave or task it pointed to is not touched.
 
 ## Things that go wrong
 
-- **"You are all caught up"** — nothing is unread. Everything you have read is
+- **"No new notifications"** — nothing is unread. Everything you have read is
   under **All**.
 - **"No notifications yet"** — nothing has been sent to you yet. When a notice
   goes up, a leave is decided or somebody gives you a task, it appears here.

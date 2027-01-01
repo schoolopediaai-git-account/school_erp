@@ -169,7 +169,7 @@
                         <template x-if="convs.length === 0">
                             <li class="px-6 py-12 text-center">
                                 <p class="text-body text-ink">{{ __('No chats yet.') }}</p>
-                                <p class="mt-1 text-sm text-ink-muted">{{ __('Press + New to start a chat with another staff member.') }}</p>
+                                <p class="mt-1 text-sm text-ink-muted">{{ __('Start a new chat to connect with other staff members.') }}</p>
                             </li>
                         </template>
                         <template x-if="convs.length > 0 && shown.length === 0">

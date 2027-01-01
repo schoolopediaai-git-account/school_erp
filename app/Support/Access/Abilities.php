@@ -157,6 +157,13 @@ class Abilities
 
     public const CHILD_LIBRARY = 'library.child';
 
+    /**
+     * A member of staff's own library books (owner, 2026-12-31): Library ->
+     * My library books on the website and Library Books on the app. The tick
+     * opens it; the menu shows it only to a member of a library.
+     */
+    public const OWN_LIBRARY = 'library.own';
+
     public const HOLIDAYS = 'holidays.view';
 
     /** Asking the school for an appointment (appointments-plan.md §8). */
@@ -254,6 +261,8 @@ class Abilities
         'payroll.pay' => 'payroll.view',
         'inventory.reports' => 'inventory.view',
         'frontdesk.complaints.resolve' => 'frontdesk.complaints',
+        // Gallery is a page of Front desk (owner, 2026-12-30).
+        'gallery.manage' => 'gallery.view',
         'settings.appearance.everyone' => 'settings.appearance',
         'settings.permissions.system' => 'settings.permissions',
         'accounts.companies.all' => 'accounts.companies',
@@ -273,19 +282,6 @@ class Abilities
         // Printed from Fee dues and Fee defaulters (owner, 2026-12-22).
         'reports.fees.demand-slip' => 'reports.fees.dues',
     ];
-
-    /**
-     * Gallery (gallery-plan.md 1, 7): seeing the feed and saving posts, and
-     * making, changing and removing posts. Every staff role, the parent and
-     * the student start with the feed; admin and principal post. Both ticks
-     * are boxed together on the permission screens, for staff and parents.
-     *
-     * @var list<string>
-     */
-    public const GALLERY = ['gallery.view', 'gallery.manage'];
-
-    #[Words]
-    private const GALLERY_GROUP = 'Gallery';
 
     /** Anybody on the staff with a login. */
     private const BASE = [
@@ -350,6 +346,9 @@ class Abilities
         // (staff-location-attendance-plan.md 3.4). Marking it by location
         // needs no tick at all; changing it is never their own.
         'attendance.own',
+        // The library books they have out themselves - shown to a library
+        // member only (LibraryMembershipService::isMemberAnywhere).
+        self::OWN_LIBRARY,
     ];
 
     private const TEACHER = [
@@ -433,9 +432,9 @@ class Abilities
         'academics.teachers',
         'timetable.setup',
         'exam.marks.enter',
-        // Every class's marks lists, and unlocking a submitted one.
+        // Every class's marks lists; unlocking a submitted one is the
+        // principal's alone (owner, 2026-12-30).
         'exam.marks.all',
-        'exam.marks.reopen',
         // Reading results, and the remark on them.
         'exams.results',
         // The exam reports: class sheets, report cards, UDISE, toolsheets.
@@ -718,7 +717,9 @@ class Abilities
         // A push when each staff member comes in (owner, 2026-12-15): the principal's.
         // The Waive off approvals card (owner, 2026-12-23): the principal's
         // and the accountant's (DashboardSections::ACCOUNTANT), not the director's.
-        'principal' => [...self::ADMIN, 'chat.create_group', 'chat.view_logs', 'chat.settings', 'fees.relief.approve', self::SYSTEM_GRANT, MenuOrder::ABILITY, 'attendance.staff.arrival-push', DashboardSections::RELIEF],
+        // Opening a submitted marks list again (exam.marks.reopen): the
+        // principal's only, besides the super admin (owner, 2026-12-30).
+        'principal' => [...self::ADMIN, 'exam.marks.reopen', 'chat.create_group', 'chat.view_logs', 'chat.settings', 'fees.relief.approve', self::SYSTEM_GRANT, MenuOrder::ABILITY, 'attendance.staff.arrival-push', DashboardSections::RELIEF],
         // The Director (owner, 2026-12-11, director-app-contract.md 1): the
         // fee reports, the accounts dashboard and staff attendance to read,
         // waive offs to approve, chat and notices - mostly on the app.
@@ -726,7 +727,7 @@ class Abilities
         // 2026_12_11_120000_add_director_role.
         'director' => [
             ...self::ALWAYS,
-            'notices.view', 'chat.use', 'chat.send_files',
+            'notices.view', 'chat.use', 'chat.send_files', self::OWN_LIBRARY,
             'fees.dues', 'reports.fees.dues', 'reports.fees.defaulters', 'accounts.dashboard',
             'reports.attendance.staff', 'students.incomplete', 'fees.relief.approve',
             'dashboard.welcome', 'dashboard.quick-services', 'dashboard.notices',
@@ -820,8 +821,8 @@ class Abilities
         // Was the Notices menu entry; reading is now the Notices tab of
         // Notifications, and still what the API token checks.
         'notices.view' => ['Read notices', 'The Notices tab on Notifications, notices on the dashboard, and on the app.'],
-        'leave.apply' => ['Apply for their own leave', 'From the mobile app, for themselves only.'],
-        'leave.attach' => ['Attach a document to their own leave', 'From the mobile app, and on Leave when applying for someone: one photo (up to 2 MB) or PDF (up to 3 MB), like a doctor’s note. Without it, leave is sent without a file.'],
+        'leave.apply' => ['My leave', 'Apply for their own leave. From the mobile app, for themselves only.'],
+        'leave.attach' => ['My leave: attach a document', 'From the mobile app, and on Staff leave when applying for someone: one photo (up to 2 MB) or PDF (up to 3 MB), like a doctor’s note. Without it, leave is sent without a file.'],
         'notices.all' => ['See every notice sent', 'On Notice board: every notice, with who sent it and when. Without it a person sees only the notices they wrote or put up.'],
         'todo.assign' => ['Assign tasks to staff', 'On To-do: give a task to a member of staff who can be given tasks, and follow it until it is done. Needs To-do as well.'],
         'todo.receive' => ['Can be given tasks', 'On To-do: others can hand this person a task, and it shows under Given to you. Every staff role has it to start with, except admin and principal.'],
@@ -831,9 +832,9 @@ class Abilities
         'students.erase' => ['Erase students for good', 'On Students: delete a student entered by mistake, with their documents - only one nothing else points at yet (no fees, attendance, marks, certificates or library books). It cannot be undone. Needs Students as well.'],
         'students.export' => ['Export students to Excel', 'On Students: every detail of the students listed, with their parents, in one spreadsheet. Aadhaar is masked. Needs Students as well.'],
         'staff.export' => ['Export staff to Excel', 'On the Staff directory: every detail of the staff listed, salary and bank included, in one spreadsheet. Aadhaar, PAN and the bank account number are masked. Needs Staff directory as well.'],
-        'leave.approve' => ['Approve or refuse leave', 'On the Leave page and over the app. Needs Leave as well to do it on screen.'],
-        'attendance.child-leave.ask' => ['Send leave notes for their children', 'Parents, from the mobile app: ask for leave for their own child, see the answer, and take back a note that is still waiting. The class teacher decides it on Leave notes.'],
-        'attendance.child-leave.attach' => ['Attach a document to their child’s leave note', 'Parents, from the mobile app: one photo (up to 2 MB) or PDF (up to 3 MB) with the leave note, like a doctor’s note. Without it, the note is sent without a file.'],
+        'leave.approve' => ['Staff leave: approve or refuse', 'On the Staff leave page and on the app. Needs Staff leave as well to do it on screen.'],
+        'attendance.child-leave.ask' => ['Student leave: send a request', 'Parents, from the mobile app: ask for leave for their own child, see the answer, and take back a request that is still waiting. The class teacher decides it on Student leave.'],
+        'attendance.child-leave.attach' => ['Student leave: attach a document', 'Parents, from the mobile app: one photo (up to 2 MB) or PDF (up to 3 MB) with the leave request, like a doctor’s note. Without it, the request is sent without a file.'],
         // A parent's app, a screen at a time (PARENT_APP).
         'attendance.child' => ['Attendance of my children', 'Parents, on the mobile app: each child’s attendance month by month. Without it the Attendance tab is not shown.'],
         'fees.child' => ['Fees of my children', 'Parents, on the mobile app: what is due for each child, what is late, and what was paid. Without it the Fees menu and the fees card on the home screen are not shown.'],
@@ -843,13 +844,16 @@ class Abilities
         'admit-cards.child' => ['Admit cards of my children', 'Parents, on the mobile app: each child’s admit card for an exam, once the school shows it to parents on Admit cards - the same card the school prints, to open or save as a PDF.'],
         'exams.child' => ['Exams of my children', 'Parents, on the mobile app: the date sheet of each child’s exams.'],
         'results.child' => ['Results of my children', 'Parents, on the mobile app: each child’s published results and report cards.'],
-        'library.child' => ['Library books of my children', 'Parents, on the mobile app: the library books each child has taken, and the late ones. Shown only while the school has a library.'],
+        'library.child' => ['Library books of my children', 'Parents, on the mobile app: the library books each child has taken, and the late ones. The button shows only for a child who is a library member.'],
+        // Also a menu page of its own (Library -> My library books); this is
+        // the hint under its tick.
+        'library.own' => ['My library books', 'Library -> My library books on the website, and Library Books on the mobile app: the books they have taken from the school library, and when to return them. Read only. Shown only to staff who are library members.'],
         'holidays.view' => ['Holidays', 'Parents, on the mobile app: the school’s holiday list.'],
         'appointments.child' => ['Appointments', 'Parents, on the mobile app: ask to meet the front office, the accounts or the principal on a day and time, see the school’s answer, and cancel. The front desk answers on Appointments. Without it the Appointments menu and its card on the home screen are not shown.'],
         'exams.admit-cards.release' => ['Show admit cards to parents', 'On Admit cards: let the parents of a class see an exam’s admit card on the mobile app, and hide it again. Parents get a message when it is shown. Needs Admit cards as well.'],
         'exams.view' => ['Read the exam date sheet', 'Published exams, their subjects and dates, on the mobile app.'],
         'exam.marks.all' => ['Enter marks for every class', 'On Marks entry: every subject list, not only the ones the person teaches.'],
-        'exam.marks.reopen' => ['Reopen submitted marks', 'Unlock a subject list a teacher has submitted, or close and open a whole exam’s marks entry.'],
+        'exam.marks.reopen' => ['Reopen submitted marks', 'Unlock a subject list a teacher has submitted, or close and open a whole exam’s marks entry. The principal has it to start with, and the super admin always.'],
         'results.manage' => ['Make and publish results', 'On Results: set a result up, make it, and publish it. Needs Results as well.'],
         'results.remarks' => ['Write result remarks', 'On Results: the remark on each student’s report card — for the sections the person is class teacher of. Needs Results as well.'],
         'session.reopen' => ['Reopen a closed session', 'A closed year’s marks and results cannot change. This opens one again — a correction after the year is shut.'],
@@ -905,7 +909,7 @@ class Abilities
         'chat.settings' => ['Chat settings', 'Chat settings: file size, file types, group size, and how long a message can be edited or deleted for everyone.'],
         // Smart class (smart-class-elibrary-plan.md 8, 11.0). For the menu
         // pages, the line here is the hint under the tick box.
-        'smartclass.subjects' => ['Smart class books', 'Manage E-library: add, change and remove the E-library classes and the books in them. Games and Quiz will use the same classes and books.'],
+        'smartclass.subjects' => ['Smart class books', 'Manage E-library: add, change and remove the E-library classes and the books in them.'],
         'elibrary.view' => ['E-library', 'The E-library page and the E-library tab on the mobile app: every E-library class and every general book (novels, story books), and in them the PDFs meant for them.'],
         'elibrary.manage' => ['Manage E-library: class books', 'Manage E-library: chapters, topics, PDFs and flip books of class books in every E-library class - add, change, remove.'],
         'elibrary.general' => ['Manage E-library: general books', 'Manage E-library: PDFs and flip books of general books like novels and story books - add, change, remove. These have no class.'],
@@ -1150,7 +1154,6 @@ class Abilities
                 // Consolidated"), as the sidebar has a dropdown for those pages.
                 $groups[match (true) {
                     self::isStaffOnly($item['ability']) => __(self::CHAT_GROUP),
-                    in_array($item['ability'], self::GALLERY, true) => __(self::GALLERY_GROUP),
                     isset($item['tick_group']) => $heading.' · '.$item['tick_group'],
                     default => $heading,
                 }][] = [
@@ -1221,7 +1224,6 @@ class Abilities
             $heading = match (true) {
                 in_array($ability, self::PARENT_APP, true) => __('Parents’ mobile app'),
                 self::isStaffOnly($ability) => __(self::CHAT_GROUP),
-                in_array($ability, self::GALLERY, true) => __(self::GALLERY_GROUP),
                 // Fee actions (TC taken, waive, refund...) sit with the Student
                 // fees pages, where the school looks for them (owner, 2026-12-08).
                 str_starts_with($ability, 'fees.') && isset($groups[__('Student fees')]) => __('Student fees'),

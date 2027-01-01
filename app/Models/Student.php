@@ -422,7 +422,10 @@ class Student extends Model
         return $query->where(function (Builder $q) use ($term) {
             $q->where('first_name', 'like', "%{$term}%")
                 ->orWhere('last_name', 'like', "%{$term}%")
-                ->orWhere('admission_no', 'like', "%{$term}%");
+                ->orWhere('admission_no', 'like', "%{$term}%")
+                // The whole name typed out, with or without the middle name.
+                ->orWhereRaw("CONCAT_WS(' ', first_name, last_name) LIKE ?", ["%{$term}%"])
+                ->orWhereRaw("CONCAT_WS(' ', first_name, NULLIF(middle_name, ''), last_name) LIKE ?", ["%{$term}%"]);
         });
     }
 }

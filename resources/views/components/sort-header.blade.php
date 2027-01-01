@@ -30,7 +30,7 @@
         type="button"
         wire:click="sortOn('{{ $column }}')"
         @class([
-            'group inline-flex items-center gap-1.5 uppercase tracking-[inherit] transition-opacity hover:opacity-100',
+            'group inline-flex items-center gap-1.5 capitalize tracking-[inherit] transition-opacity hover:opacity-100',
             'flex-row-reverse' => $align === 'right',
             'opacity-100' => $active,
             'opacity-90' => ! $active,

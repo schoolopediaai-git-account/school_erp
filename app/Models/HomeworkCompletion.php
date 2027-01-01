@@ -47,9 +47,9 @@ class HomeworkCompletion extends Model
         return $this->belongsTo(User::class, 'marked_by');
     }
 
-    /** "26 Sep 2026, 14:32" on the school's clock - the screen and the teacher's notice. */
+    /** "26/09/2026, 14:32" on the school's clock - the screen and the teacher's notice. */
     public function markedAtLabel(): string
     {
-        return $this->marked_at->copy()->timezone(self::TIMEZONE)->format('j M Y, H:i');
+        return $this->marked_at->copy()->timezone(self::TIMEZONE)->format('d/m/Y, H:i');
     }
 }

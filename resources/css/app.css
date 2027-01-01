@@ -22,7 +22,7 @@
 |   - Gradients exist, but only within the brand hue, and only on bars, rules
 |     and full panels. Never behind body copy. Never on a button.
 |   - Inputs are underlined, in every state.
-|   - Labels and buttons are mono, uppercase, tracked.
+|   - Labels and buttons are Title Case (owner, 2026-12-30).
 |   - Dark panels are a warm near-black, not brown and not pure black.
 |
 | Never write a hex value or a hand-set radius in a Blade view - there is a CI
@@ -558,8 +558,8 @@
         font-weight: 500;
         font-size: var(--fs-button);
         line-height: 1.43;
-        letter-spacing: 0.04em;
-        text-transform: uppercase;
+        letter-spacing: 0.01em;
+        text-transform: capitalize;
     }
 
     /* Mono overline, 10px / 0.1em - field labels, eyebrows, table headings */
@@ -571,8 +571,16 @@
         font-weight: 500;
         font-size: var(--fs-label);
         line-height: 1.43;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
+        letter-spacing: 0.01em;
+        text-transform: capitalize;
+    }
+
+    /* Names of things in Title Case (owner, 2026-12-30). title-case.js writes
+       them properly - "and", "of" and "to" stay small, a sentence is left as it
+       is - and then this look is not needed; until it has run, it is. Off
+       while the pencil is on, so the stored words show. */
+    .t-nav {
+        text-transform: capitalize;
     }
 
     /* Figures that sit in a column line up */
@@ -1295,8 +1303,7 @@
         font-weight: 500;
         font-size: var(--fs-card);
         line-height: 1.45;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
+        letter-spacing: 0.01em;
         color: var(--color-ink-muted);
     }
 
@@ -1950,4 +1957,10 @@ table[data-pin] > tbody > tr[data-done] > td {
     table.u-sheet > tbody > tr:focus-within > td {
         background-color: var(--color-surface-tint);
     }
+}
+
+/* title-case.js has written the names itself: see .t-nav. Outside @layer, so it
+   also beats the `capitalize` utility. */
+.title-case :is(.t-label, .t-overline, .t-nav, .capitalize) {
+    text-transform: none;
 }

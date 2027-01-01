@@ -273,7 +273,7 @@ it('answers the question when small talk comes with one', function () {
     $reply = savedAsk($this->admin, 'hello, how many students?');
 
     expect($reply->matchedKey)->not->toBe('smalltalk')
-        ->and($reply->text)->toContain('on the roll');
+        ->and($reply->text)->toContain('enrolled');
 
     // A how-to in Hinglish, or a greeting before a question, is not small talk.
     $smallTalk = app(SmallTalk::class);

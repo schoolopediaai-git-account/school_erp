@@ -47,6 +47,12 @@ keywords:
   - download backup
   - sql backup
   - backup kaise le
+  - media server
+  - cloudflare r2
+  - cloudinary
+  - gallery photo size
+  - gallery video size
+  - video upload limit
   - school ka naam badlo
   - logo kaise lagaye
   - logo badlo
@@ -195,6 +201,27 @@ Without a print header, the header is made from the details above —
 
 To go back to the header made from the details, press **Remove print header**
 and confirm. <!-- step-ability: settings.school:delete -->
+
+## Set the Gallery's file sizes and media server
+
+Super admin only.
+
+1. Go to **System → School details**, card **Gallery files**.
+2. Type **Biggest photo (MB)** and **Biggest video (MB)**. They start at 2 and
+   5. The most is 10 and 50, or less if your web hosting allows less.
+3. In **Keep new files on**, choose **This server**, **Cloudflare R2** or
+   **Cloudinary**.
+4. For a media server, fill in its details:
+   - **Cloudflare R2** — Account ID, Bucket name, Access Key ID, Secret Access
+     Key and the bucket's Public address. Public access must be on for the
+     bucket, and the API token needs *Object Read & Write*.
+   - **Cloudinary** — Cloud name, API key and API secret.
+5. Press **Check and save**. The ERP sends a small test picture, opens it and
+   deletes it. If something is wrong it says what, and saves nothing.
+
+New Gallery photos and MP4 videos then go to the media server. Files already
+in the Gallery stay where they are and keep working. A saved secret is never
+shown again; leave its box empty to keep it.
 
 ## Save a backup of the database every day
 

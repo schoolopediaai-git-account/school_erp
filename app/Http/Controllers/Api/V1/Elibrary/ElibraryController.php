@@ -119,7 +119,7 @@ class ElibraryController extends Controller
         $classId = $request->classId();
 
         if ($classId === null) {
-            throw ValidationException::withMessages(['class_id' => [__('Choose a class first.')]]);
+            throw ValidationException::withMessages(['class_id' => [__('Please select a class.')]]);
         }
 
         $class = $this->catalogue->readableClass($classId);

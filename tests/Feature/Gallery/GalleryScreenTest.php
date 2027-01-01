@@ -65,8 +65,9 @@ it('opens for gallery.view and is closed without it', function () {
         ->get(route('communication.gallery'))->assertForbidden();
 });
 
-it('is in the Communication menu', function () {
-    $entry = collect(Menu::sections()[__('Communication')])->firstWhere('route', 'communication.gallery');
+it('is in the Front desk menu, not under Communication', function () {
+    $entry = collect(Menu::sections()[__('Front desk')])->firstWhere('route', 'communication.gallery');
+    expect(collect(Menu::sections()[__('Communication')])->pluck('route'))->not->toContain('communication.gallery');
 
     expect($entry)->not->toBeNull()
         ->and($entry['ability'])->toBe('gallery.view')

@@ -426,6 +426,16 @@ it('opens the print view, streams the PDF from it, and 404s what is not there', 
     expect($status)->toBeIn([403, 404]);
 })->skip(fn () => ! Route::has('exams.admit-cards.print'), 'The print route is registered by the screen work.');
 
+it('leaves a normal subject a student does not take off their card', function () {
+    app(StudentSubjectService::class)->setNormal($this->aarav, $this->maths, false);
+
+    $printed = collect($this->admit->cards($this->exam, $this->eight, $this->a->id, $this->admin))
+        ->mapWithKeys(fn (array $card) => [explode(' ', $card['name'])[0] => collect($card['papers'])->pluck('subject')->all()]);
+
+    expect($printed['Aarav'])->not->toContain('Mathematics')
+        ->and($printed['Bela'])->toContain('Mathematics');
+});
+
 it('prints only the ticked subjects, and an optional one only for the students who take it', function () {
     $this->maths->update(['type' => 'BOTH']);
     $options = app(StudentSubjectService::class);

@@ -4,9 +4,12 @@ namespace App\Services;
 
 use App\Exceptions\DomainRefusal;
 use App\Models\Enrollment;
+use App\Models\ExamGrade;
+use App\Models\ExamMark;
 use App\Models\SchoolClass;
 use App\Models\Section;
 use App\Models\Student;
+use App\Models\StudentDroppedSubject;
 use App\Models\StudentSubject;
 use App\Models\Subject;
 use App\Support\Context\SchoolContext;
@@ -24,7 +27,10 @@ use Illuminate\Support\Facades\DB;
  *     because "third language" is a single decision.
  *
  * A student's subjects are the class's core plus their choices; the core is
- * never written per student, so it cannot drift from the class.
+ * never written per student, so it cannot drift from the class. Only the
+ * exception is written: a core subject one student does not take
+ * (StudentDroppedSubject, owner 2026-12-31). dropped() is the one reader of
+ * it, for marks, results, admit cards and every other list.
  */
 class StudentSubjectService
 {
@@ -58,6 +64,14 @@ class StudentSubjectService
 
                 return;
             }
+
+            // Nobody takes an optional subject unless they choose it, so "does
+            // not take it" means nothing any more.
+            StudentDroppedSubject::query()
+                ->where('academic_session_id', $this->context->sessionId())
+                ->where('school_class_id', $class->id)
+                ->where('subject_id', $subject->id)
+                ->delete();
 
             // Moving a subject into another group moves the choices with it.
             StudentSubject::query()
@@ -197,6 +211,78 @@ class StudentSubjectService
             ->delete();
     }
 
+    // ------------------------------------------------- normal subjects, one student
+
+    /**
+     * Say whether one student takes a normal subject of their section. Taking
+     * it is the default, so only "does not take it" is stored. Marks already
+     * typed are never deleted: they stop showing, and come back with the tick.
+     */
+    public function setNormal(Student $student, Subject $subject, bool $takes, ?int $userId = null): void
+    {
+        $enrollment = $this->enrollment($student);
+
+        if (! $this->optionsFor($enrollment->schoolClass, $enrollment->section_id)['core']->contains('id', $subject->id)) {
+            throw new DomainRefusal(__(':subject is not a normal subject in :class.', ['subject' => $subject->name, 'class' => $enrollment->schoolClass->name]));
+        }
+
+        $key = [
+            'academic_session_id' => $enrollment->academic_session_id,
+            'student_id' => $student->id,
+            'subject_id' => $subject->id,
+        ];
+
+        $takes
+            ? StudentDroppedSubject::query()->where($key)->delete()
+            : StudentDroppedSubject::query()->updateOrCreate($key, ['school_class_id' => $enrollment->school_class_id, 'dropped_by' => $userId]);
+    }
+
+    /** Whether the student has marks, AB or a grade in a subject this session. */
+    public function hasMarks(Student $student, Subject $subject): bool
+    {
+        $typed = fn ($query, string $value) => $query
+            ->where('student_id', $student->id)
+            ->where('subject_id', $subject->id)
+            ->where(fn ($q) => $q->whereNotNull($value)->orWhere('is_absent', true))
+            ->whereIn('exam_id', DB::table('exams')->where('academic_session_id', $this->context->sessionId())->select('id'))
+            ->exists();
+
+        return $typed(ExamMark::query(), 'marks') || $typed(ExamGrade::query(), 'grade_band_id');
+    }
+
+    /**
+     * Who does not take which normal subject: subject id => [student id =>
+     * true]. A row of a class the student has left, or of a subject that has
+     * become optional there, does not count.
+     *
+     * @param  iterable<int, int>|null  $studentIds  null = everybody
+     * @return array<int, array<int, true>>
+     */
+    public function dropped(?int $sessionId, ?iterable $studentIds = null): array
+    {
+        if ($sessionId === null) {
+            return [];
+        }
+
+        $out = [];
+
+        DB::table('student_dropped_subjects as d')
+            ->join('enrollments as e', fn ($join) => $join->on('e.student_id', '=', 'd.student_id')
+                ->on('e.academic_session_id', '=', 'd.academic_session_id')
+                ->on('e.school_class_id', '=', 'd.school_class_id'))
+            ->join('class_subject as cs', fn ($join) => $join->on('cs.school_class_id', '=', 'd.school_class_id')
+                ->on('cs.subject_id', '=', 'd.subject_id'))
+            ->where('d.academic_session_id', $sessionId)
+            ->where('cs.is_optional', false)
+            ->when($studentIds !== null, fn ($q) => $q->whereIn('d.student_id', collect($studentIds)))
+            ->get(['d.subject_id', 'd.student_id'])
+            ->each(function ($row) use (&$out) {
+                $out[(int) $row->subject_id][(int) $row->student_id] = true;
+            });
+
+        return $out;
+    }
+
     /**
      * Give one subject to everybody in a section who has not chosen in its
      * group yet - the "rest of the class takes Sanskrit" button.
@@ -240,7 +326,7 @@ class StudentSubjectService
      * for a subject the section is no longer taught is not shown (nor
      * deleted), and a group the section does not have is not owed.
      *
-     * @return Collection<int, array{student: Student, enrollment: Enrollment, roll: ?int, choices: list<array{subject_id: int, group: ?string}>, offered: list<int>, missing: list<string>, done: bool}>
+     * @return Collection<int, array{student: Student, enrollment: Enrollment, roll: ?int, choices: list<array{subject_id: int, group: ?string}>, offered: list<int>, normal: list<int>, dropped: list<int>, missing: list<string>, done: bool}>
      */
     public function roster(SchoolClass $class, ?Section $section): Collection
     {
@@ -270,8 +356,9 @@ class StudentSubjectService
             ->groupBy('student_id');
 
         $structure = app(AcademicStructureService::class);
+        $dropped = $this->dropped($this->context->sessionId(), $enrollments->pluck('student_id'));
 
-        return $enrollments->map(function (Enrollment $enrollment) use ($class, $chosen, $offerOf, $structure) {
+        return $enrollments->map(function (Enrollment $enrollment) use ($class, $chosen, $offerOf, $structure, $dropped) {
             $offer = $offerOf($enrollment);
             $groups = $offer['groups']->keys();
             $offered = $offer['optional']->pluck('id')->map(fn ($id) => (int) $id)->all();
@@ -284,6 +371,10 @@ class StudentSubjectService
                 ->map(fn (StudentSubject $row) => ['subject_id' => (int) $row->subject_id, 'group' => $row->option_group])
                 ->values()->all();
 
+            // The section's normal subjects, less the ones this student does not take.
+            $core = $offer['core']->pluck('id')->map(fn ($id) => (int) $id);
+            [$not, $normal] = $core->partition(fn (int $id) => isset($dropped[$id][(int) $enrollment->student_id]));
+
             $missing = $groups->reject(fn (string $group) => collect($choices)->contains('group', $group))->values()->all();
 
             return [
@@ -292,6 +383,8 @@ class StudentSubjectService
                 'roll' => $enrollment->roll_no,
                 'choices' => $choices,
                 'offered' => $offered,
+                'normal' => $normal->values()->all(),
+                'dropped' => $not->values()->all(),
                 'missing' => $missing,
                 'done' => $missing === [],
             ];
@@ -300,8 +393,8 @@ class StudentSubjectService
 
     /**
      * The subjects a stream's students take in a class (or one section of
-     * it) this session: the class's core subjects, and the optional ones at
-     * least one of them chose. A subject carries no stream of its own; this
+     * it) this session: the class's core subjects (less one that none of
+     * them takes), and the optional ones at least one of them chose. A subject carries no stream of its own; this
      * is how a Stream filter knows which subjects are the stream's.
      *
      * @return list<int> subject ids
@@ -326,7 +419,10 @@ class StudentSubjectService
             ->map(fn ($id) => (int) $id)
             ->all();
 
+        $dropped = $this->dropped($this->context->sessionId(), $students);
+
         return $offer['core']->pluck('id')->map(fn ($id) => (int) $id)
+            ->reject(fn (int $id) => $students->isNotEmpty() && count($dropped[$id] ?? []) >= $students->count())
             ->merge($offer['optional']->pluck('id')->map(fn ($id) => (int) $id)->intersect($chosen))
             ->unique()->values()->all();
     }
@@ -374,8 +470,8 @@ class StudentSubjectService
     }
 
     /**
-     * Everything one student studies: the class's core subjects plus what
-     * they chose. What a report card, a marksheet and a TC ask for.
+     * Everything one student studies: the class's core subjects, less any
+     * they do not take, plus what they chose. What a report card, a marksheet and a TC ask for.
      *
      * @return Collection<int, Subject>
      */
@@ -400,7 +496,10 @@ class StudentSubjectService
             ->where('student_id', $enrollment->student_id)
             ->pluck('subject_id');
 
+        $dropped = $this->dropped((int) $enrollment->academic_session_id, [$enrollment->student_id]);
+
         return $offer['core']
+            ->reject(fn (Subject $s) => isset($dropped[$s->id]))
             ->concat($offer['optional']->whereIn('id', $chosen))
             ->sortBy([['sort_order', 'asc'], ['name', 'asc']])
             ->values();

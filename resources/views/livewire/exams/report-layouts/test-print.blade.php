@@ -13,16 +13,16 @@
         @else
             <div class="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
                 <div wire:key="tp-class-{{ $testClassId }}">
-                    <x-form.select name="testClassId" :label="__('Class')" keyed required wire:model.live="testClassId" :placeholder="__('Pick a class')" :options="$test['classes']" />
+                    <x-form.select name="testClassId" :label="__('Class')" keyed required wire:model.live="testClassId" :placeholder="__('Select class')" :options="$test['classes']" />
                 </div>
                 <div wire:key="tp-section-{{ $testClassId }}-{{ $testSectionId }}">
                     <x-form.select name="testSectionId" :label="__('Section')" keyed required wire:model.live="testSectionId"
-                        :placeholder="$testClassId ? ($test['sections'] === [] ? __('Nobody in this class') : __('Pick a section')) : __('Pick a class first')"
+                        :placeholder="$testClassId ? ($test['sections'] === [] ? __('Nobody in this class') : __('Select section')) : __('Select section')"
                         :disabled="$test['sections'] === []" :options="$test['sections']" />
                 </div>
                 <div wire:key="tp-student-{{ $testClassId }}-{{ $testSectionId }}-{{ $testStudentId }}">
                     <x-form.select name="testStudentId" :label="__('Student')" keyed required wire:model.live="testStudentId"
-                        :placeholder="$testSectionId !== null ? __('Pick a student') : __('Pick a section first')"
+                        :placeholder="$testSectionId !== null ? __('Select student') : __('Select student')"
                         :disabled="$test['students'] === []" :options="$test['students']" />
                 </div>
             </div>
@@ -37,7 +37,7 @@
                     <div wire:key="tp-exam-{{ $slot }}-{{ implode('-', $testExamIds) }}-{{ $testClassId }}">
                         <x-form.select name="testExam{{ $slot }}" :label="__('Exam :n', ['n' => $slot + 1])" keyed :required="$slot === 0"
                             :selected="$testExamIds[$slot] ?? null"
-                            :placeholder="! $testClassId ? __('Pick a class first') : ($open ? ($slot === 0 ? __('Pick an exam') : __('None')) : __('Pick Exam :n first', ['n' => $slot]))"
+                            :placeholder="! $testClassId ? __('Select exam') : ($open ? ($slot === 0 ? __('Select exam') : __('None')) : __('Pick Exam :n first', ['n' => $slot]))"
                             :disabled="! $open || $offer === []"
                             x-on:change="$wire.setTestExam({{ $slot }}, $event.target.value)"
                             :options="$offer" />

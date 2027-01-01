@@ -168,8 +168,8 @@ what you see, not the file.
 ## Things that go wrong
 
 - **"Nobody on this register"** — the class and section chosen have no students
-  on the roll that month, or no class is chosen. Choose a class and section
-  with students. For staff: nobody was on the staff roll that month.
+  enrolled that month, or no class is chosen. Choose a class and section
+  with students. For staff: no staff were enrolled that month.
 - **The class you want is not in the list** — you see only the classes you
   teach. Ask the admin for *See every class* on System → Permissions.
 - **The Sheet button is missing** — it is not offered on a phone. Turn the

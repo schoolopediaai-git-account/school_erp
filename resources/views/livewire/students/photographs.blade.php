@@ -37,7 +37,7 @@
                     :label="__('Section')"
                     :options="$sections"
                     keyed
-                    :placeholder="$class ? __('All sections') : __('Pick a class first')"
+                    :placeholder="$class ? __('All sections') : __('Select section')"
                     :disabled="! $class"
                     class="lg:w-36"
                     wire:model.live="section"

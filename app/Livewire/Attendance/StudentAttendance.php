@@ -262,7 +262,7 @@ class StudentAttendance extends Component
                     [
                         'target' => '[data-guide="declare-holiday"]',
                         'title' => __('Declare holiday'),
-                        'body' => __('School shut for rain or an election? Press Declare holiday to give the whole school the day off. Nobody is marked on it.'),
+                        'body' => __('School holiday for rain or an election? Press Declare holiday to give the whole school the day off. Nobody is marked on it.'),
                     ],
                     [
                         'target' => '[data-guide="holiday-form"]',

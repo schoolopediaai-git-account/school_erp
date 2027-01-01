@@ -391,13 +391,13 @@ abstract class ReportBuilder
             ->all();
     }
 
-    /** "1 Dec 2026". */
+    /** "01/12/2026". */
     protected function day(string $date): string
     {
-        return Carbon::parse($date)->format('j M Y');
+        return Carbon::parse($date)->format('d/m/Y');
     }
 
-    /** "1 Dec 2026 to 11 Dec 2026". */
+    /** "01/12/2026 to 11/12/2026". */
     protected function range(string $from, string $to): string
     {
         return $from === $to ? $this->day($from) : $this->day($from).' '.__('to').' '.$this->day($to);

@@ -216,7 +216,7 @@ it('writes the same rows to Excel, with a total line', function () {
     $lines = iterator_to_array($rows, false);
     expect($headings[0])->toBe('Given on')
         ->and($lines)->toHaveCount(3)
-        ->and($lines[2])->toBe(['01/10/2026', 'P-0001', 'Panchatantra', $this->riya->name(), 'ADM-101', 'V / A', '16/10/2026', '20/10/2026', 4, 'Returned late']);
+        ->and($lines[2])->toBe(['01/10/2026', 'P-0001', 'Panchatantra', $this->riya->name(), 'ADM-101', 'V / A', '16/10/2026', '20/10/2026', 4, 'Returned late', null]);
 });
 
 it('downloads the workbook from the screen', function () {

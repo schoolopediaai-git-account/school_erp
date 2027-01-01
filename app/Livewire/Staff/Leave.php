@@ -382,7 +382,7 @@ class Leave extends Component
                 default => 'staff-leave',
             },
             'guide' => $this->guideSteps(),
-        ])->title(__('Leave'));
+        ])->title(__('Staff leave'));
     }
 
     /**
@@ -403,7 +403,7 @@ class Leave extends Component
         $tabs = [
             'target' => '[data-guide="leave-tabs"]',
             'title' => __('Three tabs'),
-            'body' => __('Applications shows the leave asked for. What is left shows the days each person still has. Kinds of leave lists the leave the school gives.'),
+            'body' => __('Applications shows the leave asked for. Remaining leaves to take shows the days each person still has. Kinds of leave lists the leave the school gives.'),
         ];
 
         if ($this->tab === 'balances') {

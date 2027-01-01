@@ -215,7 +215,7 @@
                     <legend class="t-overline mb-2 text-ink-muted">{{ __('Place in mm, from the top left') }}</legend>
                     @foreach (['x' => __('Left'), 'y' => __('Top'), 'w' => __('Width'), 'h' => __('Height')] as $axis => $axisLabel)
                         <div class="flex flex-col gap-1">
-                            <label for="lay-{{ $axis }}" class="font-mono text-xs tracking-[0.06em] text-ink-muted uppercase">{{ $axisLabel }}</label>
+                            <label for="lay-{{ $axis }}" class="font-mono text-xs tracking-[0.06em] text-ink-muted capitalize">{{ $axisLabel }}</label>
                             <input id="lay-{{ $axis }}" type="number" step="0.5" min="0" x-model.number="f.{{ $axis }}" x-on:change="typed(f)" class="u-input t-num px-0 text-sm" data-axis="{{ $axis }}" />
                         </div>
                     @endforeach
@@ -252,7 +252,7 @@
                                     <span class="text-ink-muted select-none" aria-hidden="true">⋮⋮</span>
                                     <span class="min-w-0 flex-1 truncate">{{ $field['label'] }}</span>
                                     @if ($field['type'] === 'table')
-                                        <span class="font-mono text-xs text-ink-muted uppercase">{{ __('table') }}</span>
+                                        <span class="font-mono text-xs text-ink-muted capitalize">{{ __('table') }}</span>
                                     @endif
                                 </button>
                             </li>
@@ -275,7 +275,7 @@
             <div class="overflow-x-auto border border-line">
                 <table class="w-full min-w-[46rem] text-left text-sm">
                     <thead class="bg-surface-sunk">
-                        <tr class="font-mono text-xs tracking-[0.06em] text-ink-muted uppercase">
+                        <tr class="font-mono text-xs tracking-[0.06em] text-ink-muted capitalize">
                             <th scope="col" class="w-10 px-3 py-2">#</th>
                             <th scope="col" class="px-3 py-2">{{ __('Shows') }}</th>
                             <th scope="col" class="px-3 py-2">{{ __('Value') }}</th>
@@ -428,7 +428,7 @@
                 <div x-show="page === 0 && letterheadMm > 0" x-cloak data-letterhead-band
                     class="pointer-events-none absolute inset-x-0 top-0 flex items-end justify-center border-b border-dashed border-copper bg-copper/10 pb-1"
                     :style="{ height: (letterheadMm * scale) + 'px' }">
-                    <span class="font-mono text-xs tracking-[0.06em] text-copper-text uppercase">{{ __('Space for the school letterhead') }}</span>
+                    <span class="font-mono text-xs tracking-[0.06em] text-copper-text capitalize">{{ __('Space for the school letterhead') }}</span>
                 </div>
 
                 <template x-for="f in pageFields" :key="f.id">
@@ -440,7 +440,7 @@
                         x-on:pointerdown="startMove($event, f)">
                         <template x-if="meta(f.key).type === 'table'">
                             <div class="flex h-full flex-col">
-                                <span class="truncate px-1 font-mono text-xs tracking-[0.06em] text-copper-text uppercase" x-text="title(f)"></span>
+                                <span class="truncate px-1 font-mono text-xs tracking-[0.06em] text-copper-text capitalize" x-text="title(f)"></span>
                                 <div x-show="f.options.header" class="flex border-y border-copper/60 bg-surface-raised/70" :style="{ height: (f.options.row_height * scale) + 'px' }">
                                     <template x-for="(c, i) in columnsOf(f)" :key="i">
                                         <span class="flex min-w-0 flex-1 items-center border-r border-copper/40 px-1 last:border-r-0" :style="{ flexGrow: width(f, i) }">
@@ -452,7 +452,7 @@
                             </div>
                         </template>
                         <template x-if="meta(f.key).type === 'image'">
-                            <span class="flex h-full items-center justify-center px-1 text-center font-mono text-xs tracking-[0.06em] text-copper-text uppercase" x-text="title(f)"></span>
+                            <span class="flex h-full items-center justify-center px-1 text-center font-mono text-xs tracking-[0.06em] text-copper-text capitalize" x-text="title(f)"></span>
                         </template>
                         <template x-if="meta(f.key).type === 'text' || meta(f.key).type === 'label'">
                             <span class="block truncate px-0.5 text-ink" x-text="title(f)"></span>

@@ -403,7 +403,7 @@ it('opens a graded list on screen', function () {
         ->withQueryParams(['exam' => $this->exam->id, 'class' => $this->eight->id, 'section' => $this->a->id, 'subject' => $this->art->id])
         ->test(MarksEntry::class)
         ->assertSee('Type the grade')
-        ->assertSee('Submit grades')
+        ->assertSee('Finalize and Submit')
         ->assertSee('Outstanding');
 });
 
@@ -1055,7 +1055,7 @@ it('shows a typed grade box beside the marks boxes for a marks-or-grade subject'
         ->assertSee('Only students with nothing entered')
         ->assertSee('in the Grade box')
         ->assertDontSeeHtml('<option value="AB">AB · absent</option>')
-        ->assertSee('Submit marks');
+        ->assertSee('Finalize and Submit');
 
     $percent = (bool) $screen->viewData('sheet')['percent'];
     $screen->assertSee($percent ? 'from the total, or type one' : 'or type one instead of marks');
@@ -1122,8 +1122,9 @@ it('keeps a marks-or-grade list to marks only when no grade scale applies', func
         ->assertDontSeeHtml('<option value="AB">');
 });
 
-it('refuses over the API an exam of a session other than the one picked', function () {
-    // Session rule (owner, 2026-12-06): another session's exam is a 404.
+it('reads the school\'s own session over the API, whatever the website has picked', function () {
+    // The app has no session switch (owner, 2026-12-31): it follows the
+    // school's default, and another session's exam is a 404.
     $old = AcademicSession::create([
         'school_id' => $this->school->id, 'name' => '2025-26', 'starts_on' => '2025-04-01', 'ends_on' => '2026-03-31',
     ]);
@@ -1131,8 +1132,12 @@ it('refuses over the API an exam of a session other than the one picked', functi
     app(SchoolContext::class)->forget();
 
     Sanctum::actingAs($this->teacher, ['exam.marks.register', 'exam.marks.register:edit']);
+    $sheet = "/api/v1/marks/sheet?exam={$this->exam->id}&class=VIII&section=A&subject=ENG";
 
-    $this->getJson("/api/v1/marks/sheet?exam={$this->exam->id}&class=VIII&section=A&subject=ENG")->assertNotFound();
+    $this->getJson($sheet)->assertOk();
+
+    DB::table('exams')->where('id', $this->exam->id)->update(['academic_session_id' => $old->id]);
+    $this->getJson($sheet)->assertNotFound();
 });
 
 /**

@@ -135,7 +135,7 @@ it('opens for the admin and turns away a role without it, on the screen and the 
     $this->actingAs($this->admin)->get(route('exams.admit-cards'))
         ->assertOk()
         ->assertSee('Admit cards')
-        ->assertSee('Pick a class first');
+        ->assertSee('Select section');
 
     $guard = User::factory()->create(['role_id' => Role::firstOrCreate(['code' => 'security'], ['name' => 'Security'])->id]);
 
@@ -398,7 +398,7 @@ it('says so when the section has nobody on its roll', function () {
 
     Livewire::actingAs($this->admin)->withQueryParams(['exam' => $this->exam->id, 'class' => $this->eight->id, 'section' => $this->b->id])
         ->test(AdmitCards::class)
-        ->assertSee('No students on the roll of this class and section this session.')
+        ->assertSee('No students enrolled in this class and section this session.')
         ->assertDontSee('Print admit cards');
 });
 

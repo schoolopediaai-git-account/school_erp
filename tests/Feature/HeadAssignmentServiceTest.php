@@ -405,7 +405,7 @@ it('refuses a closed session, a bad amount, no heads, and a bad plan', function 
     // A student not on the roll this session.
     $gone = Student::factory()->create(['school_id' => $this->school->id, 'first_name' => 'Gone', 'last_name' => 'Away']);
     expect($refused(fn () => $this->service->assign($this->session, [$gone->id], [$this->tuition->id => 100], $this->plan->id))->getMessage())
-        ->toBe('Gone Away is not on the roll this session.');
+        ->toBe('Gone Away is not enrolled this session.');
 
     // A closed session.
     $this->session->update(['is_locked' => true]);
@@ -680,7 +680,7 @@ it('refuses a ticked student the head bills nothing, and one not on the roll', f
     expect($result['added'])->toBe(1)
         ->and($result['refused'])->toBe([
             ['student' => 'Asha Test', 'reason' => 'Admission fee is for: New admissions only.'],
-            ['student' => 'Gone Away', 'reason' => 'Not on the roll this session.'],
+            ['student' => 'Gone Away', 'reason' => 'Not enrolled this session.'],
         ])
         ->and(FeeAssignment::where('student_id', $old->id)->count())->toBe(0)
         ->and(FeeAssignment::where('student_id', $new->id)->active()->count())->toBe(1);

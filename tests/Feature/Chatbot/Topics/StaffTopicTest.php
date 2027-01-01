@@ -168,7 +168,7 @@ it('counts the staff, teaching and not', function () {
 
     // The fixture's teacher and clerk, Meena and Suresh.
     expect($reply->matchedKey)->toBe('intent:staff_count')
-        ->and($reply->text)->toContain('4 staff are on the roll: 3 teaching and 1 non-teaching');
+        ->and($reply->text)->toContain('4 staff are enrolled: 3 teaching and 1 non-teaching');
 });
 
 it('gives a teacher her own attendance and nobody else\'s', function () {

@@ -46,7 +46,7 @@
         <x-card :title="__('Select criteria')" tone="raised" :lift="false" aria-label="{{ __('Select criteria') }}">
             <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-12">
                 <div class="lg:col-span-2" wire:key="pick-class-{{ $classId }}">
-                    <x-form.select name="registerClass" :label="__('Class')" keyed :selected="$classId" :placeholder="__('Pick a class')"
+                    <x-form.select name="registerClass" :label="__('Class')" keyed :selected="$classId" :placeholder="__('Select class')"
                         :disabled="$classes->isEmpty()"
                         x-on:change="pick('classId', $event.target.value, $event.target)"
                         :options="$classes->mapWithKeys(fn ($row) => [$row['class']->id => $row['class']->name])->all()" />
@@ -54,7 +54,7 @@
 
                 <div class="lg:col-span-2" wire:key="pick-section-{{ $classId }}-{{ $sectionId }}">
                     <x-form.select name="registerSection" :label="__('Section')" keyed :selected="$sectionId"
-                        :placeholder="$class ? __('Pick a section') : __('Pick a class first')" :disabled="! $class"
+                        :placeholder="$class ? __('Select section') : __('Select section')" :disabled="! $class"
                         x-on:change="pick('sectionId', $event.target.value, $event.target)"
                         :options="$sectionOptions" />
                 </div>
@@ -69,14 +69,14 @@
 
                 <div class="{{ $hasStreams ? 'lg:col-span-3' : 'lg:col-span-4' }}" wire:key="pick-exam-{{ $classId }}-{{ $sectionId }}-{{ $streamId }}-{{ $examId }}">
                     <x-form.select name="registerExam" :label="__('Exam')" keyed :selected="$exam?->id"
-                        :placeholder="$class ? __('Pick an exam') : __('Pick a class first')" :disabled="! $class || $examOptions === []"
+                        :placeholder="$class ? __('Select exam') : __('Select exam')" :disabled="! $class || $examOptions === []"
                         x-on:change="pick('examId', $event.target.value, $event.target)"
                         :options="$examOptions" />
                 </div>
 
                 <div class="{{ $hasStreams ? 'lg:col-span-3' : 'lg:col-span-4' }}" wire:key="pick-part-{{ $classId }}-{{ $examId }}-{{ $partId }}">
                     <x-form.select name="registerPart" :label="__('Marks of')" keyed :selected="$partId"
-                        :placeholder="$exam ? __('Pick which marks') : ($class ? __('Pick an exam first') : __('Pick a class first'))" :disabled="! $exam || $partOptions === []"
+                        :placeholder="$exam ? __('Select marks') : ($class ? __('Select marks') : __('Select marks'))" :disabled="! $exam || $partOptions === []"
                         x-on:change="pick('partId', $event.target.value, $event.target)"
                         :options="$partOptions" />
                 </div>
@@ -91,6 +91,17 @@
             </div>
         </x-card>
 
+        {{-- A new choice takes a moment: say so over what is open, and let
+             nobody type in a list that is about to be replaced. --}}
+        @php $picks = 'classId,sectionId,streamId,examId,partId,statusId'; @endphp
+        <div class="relative">
+            <div wire:loading.flex wire:target="{{ $picks }}" class="absolute inset-x-0 top-4 z-30 justify-center px-4" data-register-loading>
+                <p role="status" class="flex items-center gap-3 border border-line-strong border-t-[3px] border-t-copper bg-surface-raised px-5 py-3 text-body text-ink">
+                    <svg viewBox="0 0 24 24" class="h-5 w-5 shrink-0 animate-spin text-copper motion-reduce:animate-none" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9" /></svg>
+                    {{ __('Loading the marks…') }}
+                </p>
+            </div>
+            <div wire:loading.attr="inert" wire:loading.class="opacity-40" wire:target="{{ $picks }}">
         {{-- ==================================================== empty states --}}
         @if ($classes->isEmpty())
             <div class="flex flex-col items-start gap-2 border-l-[3px] border-l-line-strong bg-surface-sunk px-5 py-5">
@@ -416,5 +427,7 @@
                 @endif
             </section>
         @endif
+            </div>
+        </div>
     @endif
 </div>

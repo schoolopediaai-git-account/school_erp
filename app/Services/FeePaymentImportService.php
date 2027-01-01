@@ -42,12 +42,16 @@ use Throwable;
  *
  * The money goes in through FeeCollectionService::collect() - the counter's
  * own door - so the receipt, its lines, the fee ledger and the accounts
- * voucher are written exactly as at the counter, dated the sheet's day (the
- * clock is wound back to it, as DemoFees does). Two things the counter would
- * do are left out, because this is history, not a choice:
+ * voucher are written exactly as at the counter: dated the sheet's day, but
+ * entered by the person importing, at the moment of the import - so Fee
+ * transactions and Accounts say who brought each payment in and when, and it
+ * is changed or deleted there like any other (owner, 2026-12-30). Two things
+ * the counter would do are left out, because this is history, not a choice:
  *
  *   - no late fee is worked out: the sheet's Fine column is what the school
- *     took, and a row that shows a fine is left out (the import takes none);
+ *     took, and the only fine charged. A late fee the ERP had already put
+ *     on an instalment comes off when the sheet clears that instalment's
+ *     fee (dropLateFees, owner 2026-12-30); one still owing keeps it;
  *   - "Collect fees in order" is not applied: the money goes to the
  *     instalment the row names. A row that leaves an earlier instalment
  *     unpaid comes in with a note saying so.
@@ -1819,14 +1823,12 @@ class FeePaymentImportService
      */
     private function write(array $receipts, User $by, array &$rejected, ?callable $onProgress = null): array
     {
-        $clock = Carbon::getTestNow();
         $previousUser = auth()->user();
         $banks = Ledger::query()->where('kind', Ledger::BANK)->where('is_active', true)->pluck('id');
         // The school's one bank account, as the old-ERP import does; with
         // several, accounts uses the payment mode's own ledger.
         $bankId = $banks->count() === 1 ? (int) $banks->first() : null;
         $written = [];
-        $perDay = [];
 
         $total = count($receipts);
         $onProgress !== null && $onProgress(0, $total, 'write');
@@ -1836,10 +1838,6 @@ class FeePaymentImportService
         try {
             foreach ($receipts as $i => $receipt) {
                 $onProgress !== null && $i > 0 && $onProgress($i, $total, 'write');
-                $n = $perDay[$receipt['date']] = ($perDay[$receipt['date']] ?? 0) + 1;
-                // Office hours that day, a minute apart, so the receipts keep the sheet's order.
-                Carbon::setTestNow(Carbon::parse($receipt['date'])->setTime(10, 0)->addMinutes($n - 1));
-
                 $rows = array_column($receipt['rows'], 'row');
 
                 try {
@@ -1851,10 +1849,12 @@ class FeePaymentImportService
                         }
 
                         if ($receipt['total'] <= 0.004) {
+                            $this->dropLateFees($receipt, null);
+
                             return null;
                         }
 
-                        return $this->collection->collect($receipt['student'], $receipt['total'], [
+                        $made = $this->collection->collect($receipt['student'], $receipt['total'], [
                             'mode_code' => $receipt['mode_code'],
                             'deposit_ledger_id' => $receipt['mode_code'] !== 'CASH' ? $bankId : null,
                             'on' => $receipt['date'],
@@ -1869,6 +1869,10 @@ class FeePaymentImportService
                             'fine_for' => $this->sheetFines($receipt['rows']),
                             'in_order' => false,
                         ]);
+
+                        $this->dropLateFees($receipt, $made);
+
+                        return $made;
                     });
                 } catch (Throwable $e) {
                     foreach ($receipt['rows'] as $row) {
@@ -1899,7 +1903,6 @@ class FeePaymentImportService
                 $written[] = $receipt;
             }
         } finally {
-            Carbon::setTestNow($clock);
             $previousUser !== null ? auth()->setUser($previousUser) : auth()->forgetUser();
         }
 
@@ -1909,6 +1912,31 @@ class FeePaymentImportService
     }
 
     // -------------------------------------------------------------- helpers
+
+    /**
+     * Take the unpaid late fee off every line this receipt's rows touched
+     * whose fee is now cleared: the ERP charged it before it knew of the
+     * payment (owner, 2026-12-30). The fine the sheet shows is paid by the
+     * receipt, so it stays.
+     *
+     * @param  array<string, mixed>  $receipt
+     */
+    private function dropLateFees(array $receipt, ?FeeReceipt $made): void
+    {
+        $ids = [];
+
+        foreach ($receipt['rows'] as $row) {
+            array_push($ids, ...array_keys($row['taken']));
+        }
+
+        if ($made !== null) {
+            array_push($ids, ...$made->lines()->pluck('fee_demand_id')->filter()->all());
+        }
+
+        foreach (FeeDemand::query()->whereKey(array_unique($ids))->get() as $demand) {
+            $this->calculator->dropUnpaidFineOnCleared($demand);
+        }
+    }
 
     /**
      * The late fee a receipt's rows say was paid, by the line it was posted

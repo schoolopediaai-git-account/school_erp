@@ -1,5 +1,14 @@
 {{-- The filters of Fee collection and Fee transactions. --}}
 <x-filter-card :hint="$mode !== '' && $show !== 'receipts' ? __('Payment mode narrows receipts only - relief has no mode.') : null">
+    {{-- Fee transactions only: the day of the payment, or the day it was entered. --}}
+    @isset($dates)
+        <x-filter-card.field>
+            <x-form.select
+                name="dateBy" :label="__('Search dates by')" wire:model.live="dateBy"
+                :options="$dates" :keyed="true" required dusk="filter-date-by"
+            />
+        </x-filter-card.field>
+    @endisset
     <x-filter-card.field date>
         <x-form.date name="from" :label="__('From')" :value="$from" range="any" required wire:model.live="from" />
     </x-filter-card.field>
@@ -23,7 +32,7 @@
         <x-form.select
             name="section" :label="__('Section')" wire:model.live="section"
             :options="$sections"
-            :placeholder="$class ? __('All sections') : __('Pick a class first')"
+            :placeholder="$class ? __('All sections') : __('Select section')"
             :disabled="! $class"
         />
     </x-filter-card.field>

@@ -23,20 +23,46 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * It opens on payments alone; relief, which is no transaction, shows when
  * Show asks for it. There are no cards here to narrow the list by. The page
  * and its Delete are permissions of their own.
+ *
+ * From and To are the day of the payment, or the day it was entered, so old
+ * payments imported today are found under today (owner, 2026-12-30).
  */
 class FeeTransactionReport extends FeeCollectionReport
 {
     #[Url]
     public string $show = FeeCollectionReportService::SHOW_RECEIPTS;
 
+    /** Which day From and To are about (FeeCollectionReportService::DATES). */
+    #[Url]
+    public string $dateBy = FeeCollectionReportService::BY_PAYMENT;
+
     public function mount(): void
     {
         parent::mount();
+
+        $this->dateBy = $this->validDateBy($this->dateBy);
 
         $this->card = '';
     }
 
     public function pickCard(string $card): void {}
+
+    public function updatedDateBy(): void
+    {
+        $this->dateBy = $this->validDateBy($this->dateBy);
+        $this->resetPage();
+    }
+
+    public function clearFilters(): void
+    {
+        $this->reset('dateBy');
+        parent::clearFilters();
+    }
+
+    private function validDateBy(string $dateBy): string
+    {
+        return array_key_exists($dateBy, FeeCollectionReportService::DATES) ? $dateBy : FeeCollectionReportService::BY_PAYMENT;
+    }
 
     protected function pageAbility(): string
     {
@@ -69,7 +95,7 @@ class FeeTransactionReport extends FeeCollectionReport
     /** @return array<string, mixed> */
     private function transactionFilters(): array
     {
-        return ['card' => null] + $this->filters();
+        return ['card' => null, 'date_by' => $this->dateBy] + $this->filters();
     }
 
     #[Layout('components.layouts.app')]
@@ -88,6 +114,7 @@ class FeeTransactionReport extends FeeCollectionReport
             'totals' => $reports->listTotals($filters),
             'relief' => $this->show !== FeeCollectionReportService::SHOW_RECEIPTS ? $reports->reliefSummary($filters) : null,
             'shows' => array_map(fn (string $label) => __($label), FeeCollectionReportService::SHOWS),
+            'dates' => array_map(fn (string $label) => __($label), FeeCollectionReportService::DATES),
             'classes' => app(ClassSectionOptions::class)->classes(),
             'sections' => app(ClassSectionOptions::class)->sections($this->class),
             'modes' => app(LookupCatalogue::class)->options('payment_mode'),

@@ -1,6 +1,6 @@
 ---
 module: M17
-title: Leave — applying, approving, and what each person has left
+title: Staff leave — applying, approving, and what each person has left
 roles: [super_admin, admin, principal, coordinator]
 abilities: [leave.manage]
 screens:
@@ -19,7 +19,7 @@ keywords:
 audience: office, principal
 ---
 
-# Leave
+# Staff Leave
 
 One screen for the whole of staff leave, in three tabs: the **applications**
 waiting on somebody, **what is left** for each person, and the **kinds of
@@ -48,7 +48,7 @@ earned, maternity, leave without pay.
 
 ## 2. Give everybody the year
 
-Under **What is left**, **Give everybody the year** hands each person on the
+Under **Remaining leaves to take**, **Give everybody the year** hands each person on the
 roll the days each kind says. It only fills in what is missing, so it is safe
 to press twice, and it leaves alone anybody whose figure the office has
 already changed.
@@ -132,8 +132,8 @@ person, all on the same password as the admin:
 - Leave is per session. A new session starts everybody at nothing until the
   year is given again; **carries forward** is recorded against a kind of leave
   but carrying the figures over is not automatic yet.
-- Student leave is separate and not built yet — a student away is marked
-  absent on the student register.
+- **Student Leave** is a page of its own, under Academics: parents send the
+  requests from the app and the class teacher answers them.
 
 ## When something does not work
 

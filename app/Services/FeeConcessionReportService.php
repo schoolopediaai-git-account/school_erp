@@ -90,6 +90,9 @@ class FeeConcessionReportService
 
     private const CHUNK = 500;
 
+    /** When an entry was typed in, as its row shows it ('given_at'); value_date is the day it counts from. */
+    public const ENTERED_AT = 'COALESCE(fee_ledger_entries.posted_at, fee_ledger_entries.created_at)';
+
     public function __construct(private readonly SchoolContext $context) {}
 
     // ---------------------------------------------------------------- lists
@@ -637,8 +640,11 @@ class FeeConcessionReportService
             // The government's RTE shortfall is not relief anybody gave.
             ->where(fn (Builder $q) => $q->whereNull('fee_ledger_entries.reference_type')
                 ->orWhere('fee_ledger_entries.reference_type', '!=', FeeLedgerEntry::REF_RTE_SHORTFALL))
-            ->whereNull('fee_ledger_entries.reversal_of_id')
-            ->whereBetween('fee_ledger_entries.value_date', [$filters['from'], $filters['to']]);
+            ->whereNull('fee_ledger_entries.reversal_of_id');
+
+        $filters['date_by'] === FeeCollectionReportService::BY_ENTRY
+            ? $query->whereRaw('DATE('.self::ENTERED_AT.') BETWEEN ? AND ?', [$filters['from'], $filters['to']])
+            : $query->whereBetween('fee_ledger_entries.value_date', [$filters['from'], $filters['to']]);
 
         if (! $withReversed) {
             $query->whereNotExists($this->reversalOf());
@@ -776,6 +782,8 @@ class FeeConcessionReportService
         return [
             'from' => $from,
             'to' => $to,
+            // Fee transactions can go by the day an entry was typed in.
+            'date_by' => ($filters['date_by'] ?? null) === FeeCollectionReportService::BY_ENTRY ? FeeCollectionReportService::BY_ENTRY : FeeCollectionReportService::BY_PAYMENT,
             'class_id' => filled($filters['class_id'] ?? null) ? (int) $filters['class_id'] : null,
             'section_id' => filled($filters['section_id'] ?? null) ? (int) $filters['section_id'] : null,
             // A kind that does not exist is no filter rather than an error.

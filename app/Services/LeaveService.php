@@ -329,7 +329,7 @@ class LeaveService
         $half = in_array($data['half_day'] ?? null, LeaveRequest::HALVES, true) ? $data['half_day'] : null;
 
         if (! in_array($staff->status, ['ACTIVE', 'ON_LEAVE'], true)) {
-            throw new DomainRefusal(__(':name is not on the roll.', ['name' => $staff->fullName()]));
+            throw new DomainRefusal(__(':name is not enrolled.', ['name' => $staff->fullName()]));
         }
 
         if (! $type->is_active) {

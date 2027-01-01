@@ -185,7 +185,7 @@ class Rollover extends Component
 
         if ($count !== null) {
             $this->toast(trans_choice(
-                '{0}Nobody is on the roll for that session.|{1}One student on the list. Nothing has moved yet.|[2,*]:count students on the list. Nothing has moved yet.',
+                '{0}Nobody is enrolled for that session.|{1}One student on the list. Nothing has moved yet.|[2,*]:count students on the list. Nothing has moved yet.',
                 $count,
                 ['count' => $count],
             ));

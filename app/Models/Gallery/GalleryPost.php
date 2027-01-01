@@ -23,6 +23,7 @@ use Illuminate\Support\Carbon;
  * @property ?string $caption
  * @property int $posted_by
  * @property Carbon $posted_at
+ * @property ?Carbon $show_until the last day it shows; null is Lifetime
  * @property int $position the feed order, highest first (dragged on the Gallery page)
  * @property ?Carbon $created_at
  * @property ?Carbon $updated_at
@@ -47,6 +48,7 @@ class GalleryPost extends Model
         return [
             'posted_by' => 'integer',
             'posted_at' => 'date',
+            'show_until' => 'date',
         ];
     }
 
@@ -77,6 +79,34 @@ class GalleryPost extends Model
         if ($to !== null && $to !== '') {
             $query->whereDate('posted_at', '<=', $to);
         }
+    }
+
+    /**
+     * Posts that show today: Lifetime ones, and those whose last day is not over.
+     *
+     * @param  Builder<GalleryPost>  $query
+     */
+    public function scopeShowing(Builder $query): void
+    {
+        $query->where(fn (Builder $q) => $q->whereNull('show_until')->orWhereDate('show_until', '>=', now()->toDateString()));
+    }
+
+    /** @param  Builder<GalleryPost>  $query */
+    public function scopeLifetime(Builder $query): void
+    {
+        $query->whereNull('show_until');
+    }
+
+    /** @param  Builder<GalleryPost>  $query */
+    public function scopeEnded(Builder $query): void
+    {
+        $query->whereDate('show_until', '<', now()->toDateString());
+    }
+
+    /** Its last day is over: only who may post still finds it, under Ended. */
+    public function isEnded(): bool
+    {
+        return $this->show_until !== null && $this->show_until->toDateString() < now()->toDateString();
     }
 
     /** @param  Builder<GalleryPost>  $query */

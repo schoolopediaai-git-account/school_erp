@@ -13,7 +13,7 @@
         ['form.for_parents', __('Parents')],
         ['form.for_students', __('Students')],
     ];
-    $fileInput = 'max-w-full text-body file:mr-3 file:border file:border-line-strong file:bg-transparent file:px-3 file:py-1.5 file:font-mono file:text-sm file:tracking-[0.04em] file:text-ink file:uppercase';
+    $fileInput = 'max-w-full text-body file:mr-3 file:border file:border-line-strong file:bg-transparent file:px-3 file:py-1.5 file:font-mono file:text-sm file:tracking-[0.04em] file:text-ink file:capitalize';
     $zipWords = [
         'notZip' => __('“:name” is not a zip file. Put the game’s HTML file (and its pictures and sounds) in a zip and upload that.'),
         'empty' => __('“:name” is empty.'),

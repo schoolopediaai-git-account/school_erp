@@ -2,7 +2,7 @@
 module: M18
 title: Library — setting it up, books, members, giving and taking back books, late books, fines and counting the books
 roles: [super_admin, admin, principal, librarian, teacher, class_teacher]
-abilities: [library.counter, library.books, library.members, library.overdue, library.reports, library.setup, library.class-late]
+abilities: [library.counter, library.books, library.members, library.overdue, library.reports, library.setup, library.class-late, library.own]
 screens:
   - /library/counter
   - /library/books
@@ -10,6 +10,7 @@ screens:
   - /library/members
   - /library/overdue
   - /library/overdue/my-class
+  - /library/mine
   - /library/reports
   - /library/setup
 keywords:
@@ -108,9 +109,10 @@ members** (often this happens by itself) → **give books**.
    times a book can be given more days (type 0 for never).
 7. Choose **Who can take books**:
    - **Every student of these classes can take books** — when ticked, nobody
-     has to sign up, new admissions too. When unticked, you add students on the
-     Members page.
-   - **Staff can take books too**.
+     has to sign up, new admissions too. When unticked, you add students and
+     staff on the Members page.
+   - **Staff can take books too** — all staff when the box above is ticked,
+     otherwise only the staff you add on the Members page.
    - **Don't give a new book while one is late** — when unticked, the page only
      shows a warning.
 8. Tick **Charge a fine when a book is late** only if the school charges fines
@@ -198,24 +200,28 @@ If the copy is given out to someone, take it back first on **Give / take back
 books**. **Remove** deletes a copy for good. To keep it on record but not use
 it, choose **Remove from library (keep record)** instead.
 
-## Make students members
+## Make students and staff members
 
 <!-- ability: library.members:add -->
 
 If **Every student of these classes can take books** is ticked in Library setup
 (the usual choice), there is nothing to do. Every student of the library's
-classes can take books, new admissions too. Every working staff member can take
-books when **Staff can take books too** is ticked.
+classes can take books, new admissions too. So can every working staff member,
+when **Staff can take books too** is ticked.
 
-When it is not ticked:
+When it is not ticked, **Library → Members** lists the members only. To add
+more:
 
-1. Go to **Library → Members**.
-2. Pick a **Class**, then a **Section**. Everyone who is not yet a member comes
-   ticked.
-3. Untick anyone who should not take books, and press the button to make them
-   members (it says how many).
+1. Go to **Library → Members**, choose **Students** or **Staff**, and press
+   **Add member**. Those who are not members yet show: students with their
+   class, roll number and father's name, staff with their code and post.
+2. Search a name or number. For students you can also pick a **Class** and
+   **Section**.
+3. Press **Add** on one person. Or select several (**Select all** takes the
+   whole filtered list) and press the button at the bottom, which says how
+   many.
 
-You can also make one student a member on the Give / take back books page. When
+You can also make one person a member on the Give / take back books page. When
 you find them, the page asks *… is not a member yet. Make them a member now?*
 Press **Yes, make a member**.
 
@@ -239,11 +245,18 @@ they already have can still be taken back.
 
 <!-- ability: library.counter:add -->
 
-1. Go to **Library → Give / take back books**. **Give a book** is shown first.
-2. **Step 1 — Who is taking the book?** Scan the student's ID card, or type
-   part of the name, the admission number or the employee code. Or pick from a
-   **Class** and **Section**. Their photo, class and the books they have now
-   appear.
+Students and staff are kept separate, each on its own tab at the top of the
+page: **Students** and **Staff**. Under the giving part, each side has its own
+list of the books that are given out now.
+
+1. Go to **Library → Give / take back books** and choose **Students** or
+   **Staff**.
+2. **Step 1.** Scan the ID card, or type part of the name. The admission number
+   works for a student, the employee code for staff. After two letters the
+   matching names drop down under the box; pick one. Or pick a student from a
+   **Class** and **Section**, or a staff member by
+   **Department**, **Designation** or **Role**. **Clear** empties the choice. Their
+   photo and the books they have now appear.
 3. **Step 2 — add the books.** Scan the book's sticker, or type the book number
    or part of the book name, and press **Add**. To give several books, add them
    one after another.
@@ -263,21 +276,34 @@ no new book while one is late.
 
 <!-- ability: library.counter:edit -->
 
-1. Go to **Library → Give / take back books** and choose **Take back**.
-2. Scan or type the book number. You see who has it, since when, and how many
-   days late it is — no need to find the student.
-3. Press **Take it back** (or press Enter again), then scan the next book.
+1. Go to **Library → Give / take back books** and choose **Students** or
+   **Staff**. The list **Books given to students** (or **Books given to
+   staff**) shows every book that is out, the last one given on top.
+2. Find the book. Type the book number, the book name, or the person's name or
+   number in **Find a book to take back**, and the list gets shorter. A scanned
+   book number opens the book at once.
+3. Press **Take back** on its row. A pop-up shows who has the book, since when,
+   and how many days late it is.
+4. **Returned on** is today. If the book came back on an earlier day, pick that
+   day; the late days and the fine are counted up to it.
+5. You can type a **Note**, such as *Page 12 is torn*. It is optional, and shows
+   with the book in **Library → Reports**. If the book is late, write the reason
+   here.
+6. Press **Take back** in the pop-up (or press Enter), then scan the next book.
+   **Cancel** closes it and changes nothing.
 
-If the book is late and the library charges fines, the fine shows before you
-take the book back, and it is added when you do.
+If the book is late and the library charges fines, the fine shows in the pop-up
+before you take the book back, and it is added when you do.
 
 ## Give more days
 
-<!-- ability: library.counter:edit -->
+<!-- ability: library.counter:renew -->
 
-1. On **Library → Give / take back books**, find the student or staff member
-   (or scan the book on **Take back** and press **Give more days instead**).
-2. Under **Books they have now**, press **Give more days** on the book.
+1. On **Library → Give / take back books**, find the book in the list of books
+   given out.
+2. On its row, press **More** and choose **Give more days**. The same button is
+   under **Books they have now** when you have picked the student or staff
+   member.
 
 The new return date is today plus the library's days. A book can be given more
 days only as many times as Library setup allows.
@@ -286,9 +312,9 @@ days only as many times as Library setup allows.
 
 <!-- ability: library.counter:edit -->
 
-1. On **Library → Give / take back books**, choose **Take back** and scan the
-   book.
-2. Press **Damaged** or **Lost** instead of Take it back.
+1. On **Library → Give / take back books**, press **Take back** on the book's
+   row.
+2. Under **How is the book?**, choose **Damaged** or **Lost**.
 3. If the library charges fines, the charge is filled in from the book's
    price. Change it, or type 0 to charge nothing.
 4. Press **Mark damaged** or **Mark lost**.
@@ -303,10 +329,10 @@ is found and put back on the shelf.
 
 Gave the book to the wrong student, or scanned the wrong book?
 
-1. On **Library → Give / take back books**, find the entry (under **Books they
-   have now**, or by scanning the book on **Take back**).
-2. Press **Wrong entry — delete**, type **What was wrong?** (*Wrong student*)
-   and say yes.
+1. On **Library → Give / take back books**, find the book in the list of books
+   given out.
+2. On its row, press **More** and choose **Wrong entry — delete**. Type **What
+   was wrong?** (*Wrong student*) and say yes.
 
 The entry is kept, marked as a mistake, and the book goes back on the shelf.
 The librarian can do this within 24 hours. After that, only the admin can.
@@ -356,6 +382,27 @@ only look; they cannot change anything.
 
 Class teachers are set on **Academics → Class teachers**. A teacher who is not
 the class teacher of any section sees *No class of your own*.
+
+## My library books (staff)
+
+<!-- ability: library.own -->
+
+A member of staff who is a library member can see the books they have taken.
+
+1. Go to **Library → My library books**. On the mobile app, tap **Library
+   Books**.
+2. Each book shows the day it was given and the day to return it. A late book
+   says how many days late it is.
+3. This page is only to look at. To return a book or get more days, go to the
+   library.
+
+The page and the app button show only to library members. The librarian adds
+members on **Library → Members**. Parents see the button on the app only for a
+child who is a library member.
+
+To switch it off for a role, go to **Settings → Permissions** and take off **My
+library books** (staff) or **Library books** (parents, on the **Mobile app**
+tab).
 
 ## The library on the dashboard
 
@@ -413,7 +460,7 @@ How a fine works:
 - **Staff** do not have a fee bill, so they pay their fines in cash at the
   library. Mark it **Paid in cash** on the Give / take back books page.
 
-To remove a fine: <!-- step-ability: library.counter:edit -->
+To remove a fine: <!-- step-ability: library.counter:fine -->
 
 1. On **Library → Give / take back books**, find the student or staff member.
    Their unpaid fines show under **Fines to pay**.

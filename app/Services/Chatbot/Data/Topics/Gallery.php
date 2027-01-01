@@ -72,8 +72,8 @@ final class Gallery extends Topic
     {
         $link = $this->link($ask->user, 'Open Gallery', 'communication.gallery', [], 'gallery.view');
         $since = CarbonImmutable::today()->subDays(30)->toDateString();
-        $recent = GalleryPost::query()->whereDate('posted_at', '>=', $since)->count();
-        $posts = GalleryPost::query()->withCount('media')->newestFirst()->limit(self::LATEST)->get();
+        $recent = GalleryPost::query()->showing()->whereDate('posted_at', '>=', $since)->count();
+        $posts = GalleryPost::query()->showing()->withCount('media')->newestFirst()->limit(self::LATEST)->get();
 
         if ($posts->isEmpty()) {
             return $this->answered($ask, 'Nothing has been posted in the Gallery yet.', [$link]);
@@ -99,8 +99,9 @@ final class Gallery extends Topic
     {
         $link = $this->link($ask->user, 'Open Gallery', 'communication.gallery', [], 'gallery.view');
 
-        // Saves of posts still up - a removed post leaves every list.
+        // Saves of posts still up - a removed or ended post leaves every list.
         $posts = GalleryPost::query()
+            ->showing()
             ->withCount('media')
             ->whereHas('saves', fn ($q) => $q->where('user_id', $ask->user->id))
             ->newestFirst()

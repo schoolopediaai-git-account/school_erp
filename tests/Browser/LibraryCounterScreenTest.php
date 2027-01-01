@@ -78,6 +78,11 @@ it('lends, takes back and lists members at phone, tablet and laptop widths', fun
                 expect($overflow($browser))->toBeLessThanOrEqual(0);
             }
 
+            // Two members of staff instead of a class: their own side.
+            if (! $class) {
+                $browser->resizeViewport(1280, 1000)->click('@people-staff')->waitForText('Or Pick From The Staff List', 10, true)->pause(300);
+            }
+
             // The borrower's admission number, as the ID card's barcode types it.
             $browser->resizeViewport(1280, 1000)
                 ->type('@counter-box', $borrowerId)->keys('@counter-box', '{enter}')
@@ -96,13 +101,12 @@ it('lends, takes back and lists members at phone, tablet and laptop widths', fun
                 expect($overflow($browser))->toBeLessThanOrEqual(0);
             }
 
-            $browser->resizeViewport(1280, 1000)->click('@lend')->waitFor('@recent', 10)->pause(400)
+            $browser->resizeViewport(1280, 1000)->click('@lend')->waitFor('@books-out', 10)->pause(400)
                 ->assertMissing('@borrower-card');
             expect($focused($browser))->toBe('counter-box');
 
-            // Take back: the book number, then Enter again.
-            $browser->click('@mode-return')->pause(500)
-                ->type('@counter-box', $copies[0]->accession_no)->keys('@counter-box', '{enter}')
+            // Take back: the book number in the list's search opens the pop-up.
+            $browser->type('@out-box', $copies[0]->accession_no)->keys('@out-box', '{enter}')
                 ->waitFor('@return-panel', 10)->pause(400)
                 ->assertSee('3 days late');
 
@@ -111,13 +115,13 @@ it('lends, takes back and lists members at phone, tablet and laptop widths', fun
                 expect($overflow($browser))->toBeLessThanOrEqual(0);
             }
 
-            $browser->resizeViewport(1280, 1000)->click('@lost')->waitFor('[role="alertdialog"]', 5)->pause(300)
+            $browser->resizeViewport(1280, 1000)->click('@condition-lost')->pause(700)
                 ->screenshot('library-counter-lost-confirm-1280')
-                ->press(mb_strtoupper('Cancel'))->waitUntilMissing('[role="alertdialog"]', 5)
-                ->keys('@counter-box', '{enter}')
+                ->click('@condition-ok')->pause(700)
+                ->click('@return-panel [wire\\:click="takeBack"]')
                 ->waitUntilMissing('@return-panel', 10)->pause(400)
                 ->assertSee('It was 3 days late.');
-            expect($focused($browser))->toBe('counter-box');
+            expect($focused($browser))->toBe('out-box');
 
             // Members.
             $browser->visit('http://localhost:8001/library/members'.($class ? '' : '?tab=staff&search='.urlencode($borrowerId)))
@@ -143,9 +147,9 @@ it('lends, takes back and lists members at phone, tablet and laptop widths', fun
                 return;
             }
 
-            // A library that does not make members by itself: a class, all ticked.
+            // A library that does not make members by itself: the Add member drawer.
             $library->update(['auto_membership' => false]);
-            $browser->visit('http://localhost:8001/library/members?class='.$class->id)->waitFor('@enrol-bar', 10)->pause(500);
+            $browser->visit('http://localhost:8001/library/members?class='.$class->id)->waitFor('@add-member', 10)->click('@add-member')->waitFor('@add-drawer', 10)->pause(700);
 
             foreach ([360, 1280] as $width) {
                 $browser->resizeViewport($width, 1400)->pause(400)->screenshot("library-members-enrol-{$width}");

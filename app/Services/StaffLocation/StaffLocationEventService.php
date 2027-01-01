@@ -407,7 +407,7 @@ class StaffLocationEventService
         }
 
         if (! in_array($staff->status, self::ON_ROLL, true)) {
-            return $refused(__('This staff member is not on the roll.'));
+            return $refused(__('This staff member is not enrolled.'));
         }
 
         if ($row['is_mock_location']) {

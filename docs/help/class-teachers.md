@@ -45,7 +45,7 @@ Permissions**.
 
 Before you start, the classes, their sections and their subjects must exist
 (**Academics → Classes**, **Academics → Sections**, **Academics → Subjects**),
-and every teacher must be on the staff roll with **Teaching staff** ticked on
+and every teacher must be enrolled as staff with **Teaching staff** ticked on
 their staff record.
 
 ## Choose a section's class teacher and subject teachers
@@ -92,11 +92,11 @@ class teacher is never copied — each section has its own.
   of only one section in a session. The dropdown shows it beforehand: *already
   class teacher of …*. Clear them from the other section first, or pick
   somebody else.
-- **A teacher is missing from the list** — only teaching staff on the roll are
+- **A teacher is missing from the list** — only teaching staff enrolled are
   shown. Open their staff record and tick **Teaching staff**; somebody who has
   left is not offered.
-- **"… is not a teacher on the roll."** — the same reason: the person is not
-  marked as teaching staff, or is no longer on the roll.
+- **"… is not an enrolled teacher."** — the same reason: the person is not
+  marked as teaching staff, or is no longer enrolled.
 - **"This class has no subjects yet."** — give the class its subjects first
   (**Open subjects** takes you to **Academics → Subjects**).
 - **"No classes yet"** — add classes first (**Add classes**).

@@ -34,6 +34,31 @@ class PageActions
     public const QUICK_EDIT = 'quick-edit';
 
     /**
+     * Two jobs on Give / take back books, given apart from taking a book
+     * back (owner, 2026-12-31): more days on a book, and a library fine
+     * removed or marked paid in cash.
+     */
+    public const RENEW = 'renew';
+
+    public const FINE = 'fine';
+
+    /**
+     * What a tick says where "Add", "Edit" and "Delete" would not tell what
+     * it does - the library's pages, in the words on their own buttons.
+     */
+    private const LABELS = [
+        'library.counter:add' => 'Give a book',
+        'library.counter:edit' => 'Take back a book',
+        'library.counter:renew' => 'Give more days',
+        'library.counter:fine' => 'Remove a fine or mark it paid',
+        'library.counter:delete' => 'Delete a wrong entry',
+        'library.books:edit' => 'Edit, and count the books',
+        'library.members:add' => 'Add a member',
+        'library.members:edit' => 'Stop or allow a member',
+        'library.overdue:edit' => 'Send a reminder',
+    ];
+
+    /**
      * Seeing a sensitive field in full rather than masked - not a change, but
      * given the same way, as a tick under the page that holds the record
      * (`students.view:aadhaar`). Only the chatbot reads these so far
@@ -44,7 +69,7 @@ class PageActions
     public const SEE_CONTACT = 'contact';
 
     /** Every action a menu entry may list, in the order they are offered. */
-    public const KNOWN = [self::ADD, self::EDIT, self::QUICK_EDIT, self::DELETE, self::SEE_AADHAAR, self::SEE_CONTACT];
+    public const KNOWN = [self::ADD, self::EDIT, self::QUICK_EDIT, self::RENEW, self::FINE, self::DELETE, self::SEE_AADHAAR, self::SEE_CONTACT];
 
     /**
      * The everyday work that a role keeps by default even though it is not
@@ -66,9 +91,9 @@ class PageActions
         'homework.view:add', 'homework.view:edit', 'homework.view:delete',
         // The librarian's day: lending and taking back, the books and the
         // members, reminding about late books (LIBRARY_PLAN.md §12).
-        'library.counter:add', 'library.counter:edit', 'library.counter:delete',
+        'library.counter:add', 'library.counter:edit', 'library.counter:renew', 'library.counter:fine', 'library.counter:delete',
         'library.books:add', 'library.books:edit', 'library.books:delete',
-        'library.members:add', 'library.members:edit', 'library.members:delete',
+        'library.members:add', 'library.members:edit',
         'library.overdue:edit',
         // The front desk's day: writing an enquiry and its follow ups, a
         // visitor in and out, a complaint and its updates. Removing one
@@ -148,6 +173,10 @@ class PageActions
     /** "students.view:add" -> "Add" */
     public static function actionLabel(string $ability): string
     {
+        if (isset(self::LABELS[$ability])) {
+            return __(self::LABELS[$ability]);
+        }
+
         return match (explode(':', $ability, 2)[1] ?? '') {
             self::ADD => __('Add'),
             self::EDIT => __('Edit'),

@@ -652,7 +652,7 @@
                             </span>
 
                             <x-button size="sm" x-on:click="submit()" x-bind:disabled="doneCount < order.length || hasErrors">
-                                {{ $graded ? __('Submit grades') : __('Submit marks') }}
+                                {{ __('Finalize and Submit') }}
                             </x-button>
                         @endunless
 

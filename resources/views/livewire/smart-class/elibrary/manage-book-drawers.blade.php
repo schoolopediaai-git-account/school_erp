@@ -122,7 +122,7 @@
                 <input id="book-zip" type="file" accept=".zip,application/zip" x-ref="zip" dusk="book-zip"
                     x-on:change="pick($event)" x-bind:disabled="step === 'checking' || step === 'sending'"
                     aria-describedby="book-zip-help"
-                    class="max-w-full text-body file:mr-3 file:border file:border-line-strong file:bg-transparent file:px-3 file:py-1.5 file:font-mono file:text-sm file:tracking-[0.04em] file:text-ink file:uppercase" />
+                    class="max-w-full text-body file:mr-3 file:border file:border-line-strong file:bg-transparent file:px-3 file:py-1.5 file:font-mono file:text-sm file:tracking-[0.04em] file:text-ink file:capitalize" />
                 <p id="book-zip-help" class="font-mono text-sm tracking-[0.06em] text-ink-muted">
                     {{ __('One zip at a time: book.json and WebP pages. Up to :pages pages, each up to :size.', ['pages' => $maxBookPages, 'size' => \App\Services\Chat\ChatFiles::sizeLabel($maxBookPageBytes)]) }}
                 </p>
@@ -158,7 +158,7 @@
                     <div class="flex min-w-0 flex-col gap-2">
                         <label for="book-cover" class="t-overline text-ink-muted">{{ __('Cover photo') }}</label>
                         <input id="book-cover" type="file" x-ref="cover" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
-                            class="max-w-full text-body file:mr-3 file:border file:border-line-strong file:bg-transparent file:px-3 file:py-1.5 file:font-mono file:text-sm file:tracking-[0.04em] file:text-ink file:uppercase" />
+                            class="max-w-full text-body file:mr-3 file:border file:border-line-strong file:bg-transparent file:px-3 file:py-1.5 file:font-mono file:text-sm file:tracking-[0.04em] file:text-ink file:capitalize" />
                         <p class="font-mono text-sm tracking-[0.06em] text-ink-muted">{{ __('Optional. Without one, the zip’s cover.webp is used, or else page 1.') }}</p>
                     </div>
                 </div>

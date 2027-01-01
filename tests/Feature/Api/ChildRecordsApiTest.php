@@ -498,9 +498,9 @@ it('gives a parent what is owed and the receipts, and the receipt PDF', function
         ->assertForbidden()->assertJsonPath('code', 'missing_ability');
     ($this->asParent)();
 
-    // Receipts follow the selected session (POST /sessions/switch), like
-    // the quote and the fee sheet: last year's receipt is not in this year's
-    // list, and this year's is not in last year's.
+    // Receipts follow the school's default session, like the quote and the fee
+    // sheet: last year's receipt is not in this year's list. (The app has no
+    // session switch - AppSessionTest.)
     $lastYear = AcademicSession::create([
         'school_id' => $this->school->id,
         'name' => '2025-26', 'starts_on' => '2025-04-01', 'ends_on' => '2026-03-31', 'is_current' => false,
@@ -512,15 +512,6 @@ it('gives a parent what is owed and the receipts, and the receipt PDF', function
     ]);
     app(SchoolContext::class)->forget();
     expect($this->getJson("/api/v1/students/{$this->riya->id}/fees")->assertOk()->json('data.receipts.*.id'))->toBe([$mine->id]);
-
-    $this->postJson('/api/v1/sessions/switch', ['academic_session_id' => $lastYear->id])->assertOk();
-    app(SchoolContext::class)->forget();
-    $res = $this->getJson("/api/v1/students/{$this->riya->id}/fees")->assertOk();
-    expect($res->json('data.receipts.*.id'))->toBe([$old->id])
-        ->and($res->json('data.receipts.0.session'))->toBe('2025-26');
-
-    $this->postJson('/api/v1/sessions/switch', ['academic_session_id' => null])->assertOk();
-    app(SchoolContext::class)->forget();
 
     // Staff: only with a fee ability.
     Sanctum::actingAs($this->asha, $this->teacherAbilities);

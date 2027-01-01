@@ -464,7 +464,7 @@ class ChatFeed
         })->values()->all();
     }
 
-    /** "Today", "Yesterday", "Monday", "3 Nov 2026" - the line between days. */
+    /** "Today", "Yesterday", "Monday", "03/11/2026" - the line between days. */
     public static function dayLabel(Carbon $at): string
     {
         $day = $at->copy()->startOfDay();
@@ -474,7 +474,7 @@ class ChatFeed
             $day->equalTo($today) => __('Today'),
             $day->equalTo($today->copy()->subDay()) => __('Yesterday'),
             $day->greaterThan($today->copy()->subDays(7)) => __($at->format('l')),
-            default => $at->format('j M Y'),
+            default => $at->format('d/m/Y'),
         };
     }
 

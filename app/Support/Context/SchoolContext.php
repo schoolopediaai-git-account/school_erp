@@ -20,6 +20,10 @@ use App\Models\User;
  * That ordering is the whole point of per-user switching: an accountant can
  * open last year to answer a question without moving the ground under every
  * teacher who is marking today's attendance.
+ *
+ * The mobile app has no session switch (owner, 2026-12-31): a request to
+ * /api/* skips level 1 and always works in the school default, whatever this
+ * user has picked on the website.
  */
 class SchoolContext
 {
@@ -52,7 +56,7 @@ class SchoolContext
             return $this->session = null;
         }
 
-        $chosen = auth()->user()?->academic_session_id;
+        $chosen = request()->is('api/*') ? null : auth()->user()?->academic_session_id;
 
         if ($chosen !== null) {
             // scope-exempt: the id came from this user's own row, and the

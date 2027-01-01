@@ -132,8 +132,7 @@ class HomeworkResource extends JsonResource
             return null;
         }
 
-        // The year only when it is not this one: "Due 2 Jan 2027".
-        $date = $this->due_on->translatedFormat($this->due_on->isSameYear(Carbon::today()) ? 'j M' : 'j M Y');
+        $date = $this->due_on->format('d/m/Y');
 
         return match (true) {
             $days === 0 => __('Due today'),

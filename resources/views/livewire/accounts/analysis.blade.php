@@ -55,7 +55,7 @@
                 <x-form.select name="ledger" :label="__('Ledger')" :options="$options['ledgers']" keyed :placeholder="__('All ledgers')" wire:model.live="ledger" />
                 <x-form.select name="class" :label="__('Class')" :options="$options['classes']" keyed :placeholder="__('All classes')" wire:model.live="class" />
                 <div wire:key="section-{{ $f['class'] ?? 'none' }}">
-                    <x-form.select name="section" :label="__('Section')" :options="$sections" keyed :placeholder="$f['class'] ? __('All sections') : __('Pick a class first')" :disabled="! $f['class']" wire:model.live="section" />
+                    <x-form.select name="section" :label="__('Section')" :options="$sections" keyed :placeholder="$f['class'] ? __('All sections') : __('Select section')" :disabled="! $f['class']" wire:model.live="section" />
                 </div>
                 <div class="sm:col-span-2 lg:col-span-4">
                     <x-form.checkbox name="compare" :label="__('Compare with last year')" wire:model.live="compare" />

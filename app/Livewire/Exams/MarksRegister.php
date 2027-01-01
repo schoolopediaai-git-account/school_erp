@@ -6,6 +6,7 @@ use App\Livewire\Attributes\Can;
 use App\Livewire\Concerns\CompactsHtml;
 use App\Livewire\Concerns\InteractsWithToasts;
 use App\Models\Exam;
+use App\Models\ExamComponent;
 use App\Models\SchoolClass;
 use App\Models\Section;
 use App\Models\User;
@@ -99,8 +100,21 @@ class MarksRegister extends Component implements CompactsHtml
         $this->settle();
     }
 
+    /**
+     * Each exam has its own parts, so the part open now is looked for by its
+     * name in the new exam: Theory of the Half Yearly to Theory of the Annual.
+     */
     public function updatedExamId(): void
     {
+        $title = $this->partId ? ExamComponent::query()->whereKey($this->partId)->value('title') : null;
+
+        $this->memo = [];
+
+        if ($title !== null) {
+            $this->partId = $this->parts()->first(fn (array $part) => $part['id'] === $this->partId
+                || mb_strtolower(trim($part['title'])) === mb_strtolower(trim((string) $title)))['id'] ?? null;
+        }
+
         $this->settle();
     }
 
@@ -239,11 +253,10 @@ class MarksRegister extends Component implements CompactsHtml
                     $grid = $register->grid($exam, $class, $section, $this->partId, auth()->user(), $this->streamId);
                 }
 
-                // A stream this section does not have would show nobody.
-                if ($this->streamId && ! array_key_exists($this->streamId, $grid['streams'])) {
-                    $this->streamId = null;
-                    $grid = $register->grid($exam, $class, $section, $this->partId, auth()->user(), null, $this->statusId);
-                }
+                // (A stream the section does not have is dropped in settle().
+                // One nobody of the picked students is in stays picked and
+                // shows nobody: dropping it here left the dropdown saying
+                // Sci-Bio over the other stream's students.)
             } catch (RuntimeException $e) {
                 $refusal = $e->getMessage();
             }
@@ -347,7 +360,7 @@ class MarksRegister extends Component implements CompactsHtml
 
         $key = 'exams-'.$class->id.'-'.($this->sectionId ?? 'any').'-'.($this->streamId ?? 'all');
 
-        return $this->memo[$key] ??= app(MarkRegisterService::class)->examsFor($this->user(), $class, $this->sectionId, $this->streamId);
+        return $this->memo[$key] ??= app(MarkRegisterService::class)->examsFor($this->user(), $class, $this->sectionId, $this->streamId, $this->byExam());
     }
 
     private function exam(): ?Exam
@@ -358,7 +371,13 @@ class MarksRegister extends Component implements CompactsHtml
     /** @return Collection<int, array{class: SchoolClass, sections: Collection<int, ?Section>}> */
     private function classes(): Collection
     {
-        return $this->memo['classes'] ??= app(MarkRegisterService::class)->classesForUser($this->user());
+        return $this->memo['classes'] ??= app(MarkRegisterService::class)->classesForUser($this->user(), $this->byExam());
+    }
+
+    /** @return array<int, Collection<int, array{class: SchoolClass, sections: Collection<int, ?Section>}>> each exam's classes for this person, read once a request */
+    private function byExam(): array
+    {
+        return $this->memo['by-exam'] ??= app(MarkRegisterService::class)->classesByExam($this->user());
     }
 
     private function user(): User

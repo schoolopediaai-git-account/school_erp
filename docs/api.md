@@ -62,9 +62,8 @@ Authorization: Bearer 1|SyU6IiFosxece02h…
   cannot reach**, rather than discovering it with a 403.
 - `staff` is null for an account with no staff record — an office login, say.
   Anything "mine" (`/timetable/mine`, leave) needs it.
-- `session` (2026-12-06) is the academic session this login works in —
-  their own choice (`POST /sessions/switch`) or the school default; `null`
-  only for a school with no session yet. Show it in the app bar. See
+- `session` is the school's current academic session (never the user's pick
+  on the website); `null` only for a school with no session yet. See
   [Sessions](#sessions-anyone-signed-in).
 - `is_parent` is `true` for a parent's login. **Branch the app on this, never
   on `role`** — a school can rename roles. A member of staff who is also a
@@ -163,44 +162,15 @@ saved the flag is false and every endpoint works again with the same token.
 
 ### Sessions `[anyone signed in]`
 
-The session switch, the same as the web top bar — for staff **and** parents
-(2026-12-06). No ability: every signed-in login works in some session.
+**The app has no session switch** (owner, 2026-12-31). Every request to
+`/api/v1` works in the school's **current** academic session, the one set as
+the default in the ERP, for staff and parents alike. A session the same user
+picks in the website's top bar moves the website only.
 
-**Everything session-bound in the app follows the selected session**: a
-child's fees, dues and receipts, attendance, exams, results, timetable,
-class lists. Switching moves **this login's view only** (it is stored on
-the user, so the website moves with it, and no other user is affected).
-After a switch, reload every session-bound screen you have open.
-
-| | |
-|---|---|
-| `GET /sessions` | the school's sessions, newest first |
-| `POST /sessions/switch` `{"academic_session_id": 7}` | work in session 7 |
-| `POST /sessions/switch` `{"academic_session_id": null}` | follow the school default again |
-
-Both answer the same shape:
-
-```json
-200 OK
-{
-  "data": [
-    { "id": 8, "name": "2026-27", "starts_on": "2026-04-01", "ends_on": "2027-03-31", "is_current": true,  "is_selected": false },
-    { "id": 7, "name": "2025-26", "starts_on": "2025-04-01", "ends_on": "2026-03-31", "is_current": false, "is_selected": true }
-  ],
-  "following_default": false
-}
-```
-
-- `is_current` — the school's default session. `is_selected` — the one this
-  login works in now; exactly one row has it.
-- `following_default` — `true` when the login has made no choice and follows
-  the school default (it then moves on by itself when the school starts a new
-  year). Offer "Follow school default" (`null`) when it is `false`.
-- Dates are `Y-m-d`, the school's own calendar dates (IST).
-- `academic_session_id` must be sent (the key, even as `null`). A session of
-  another school, an unknown id or a non-number is `422 validation_failed`
-  on `academic_session_id`, and nothing changes.
-- `GET /auth/me` carries the selected one as `session: {id, name}`.
+- `GET /sessions` and `POST /sessions/switch` are gone (`404`). An app built
+  before this hides its switch when `GET /sessions` answers `404`.
+- `GET /auth/me` carries the current one as `session: {id, name}`. When the
+  school starts a new year its `id` changes: reload every loaded screen.
 
 ### My own file `[anyone signed in]`
 
@@ -476,10 +446,10 @@ anybody who opens it, and nothing personal.
     },
     "look": { "brand": "copper", "mode": "light", "sizes": { "display": 40, "body": 15, … } },
     "texts": {
-      "title": "Sign in", "lead": "Use the account your school gave you.",
+      "title": "Sign in", "lead": "Please use the login credentials provided by your school.",
       "email": "Email address", "password": "Password", "submit": "Sign in",
       "error_title": "Could not sign in",
-      "help": "Trouble signing in? Ask the school office to reset your password."
+      "help": "Trouble signing in? Contact your school office to reset your login credentials."
     }
   }
 }
@@ -708,8 +678,8 @@ with no accounts company ticked reads every active company added up.
 | `dashboard.figure-students` | Figure: students enrolled | `students.view` | `roll` |
 | `dashboard.figure-attendance` | Figure: student attendance | `attendance.mark` | `attendance` (figures) |
 | `dashboard.figure-staff-attendance` | Figure: staff attendance | `attendance.staff.mark` | `staff` |
-| `dashboard.figure-leave` | Figure: leave requests | — | web only (the app's leave block is `dashboard.leave`) — staff leave only |
-| `dashboard.leave-notes` | Leave notes waiting | `attendance.child-leave`; never a parent's login | `leave_notes` (and a figure on the web dashboard) |
+| `dashboard.figure-leave` | Figure: pending leave approvals | — | web only (the app's leave block is `dashboard.leave`) — staff leave only |
+| `dashboard.leave-notes` | Student leave | `attendance.child-leave`; never a parent's login | `leave_notes` (and a figure on the web dashboard) |
 | `dashboard.attendance-chart` | Attendance by class | `students.view` or `attendance.mark` | web only |
 | `dashboard.to-mark` | Attendance still to mark | `attendance.mark` | `attendance.sections` |
 | `dashboard.fees` | Fee collection | `fees.dues` or `fees.collect` | web only (no API block yet) |
@@ -725,7 +695,7 @@ with no accounts company ticked reads every active company added up.
 | `dashboard.money-vendors` | Money: vendor bills to pay | — (the tick alone) | `money.vendors` |
 | `dashboard.relief-approvals` | Waive off approvals | — (the tick alone; principal + accountant by default, since 2026-12-23) | `relief_approvals`: `{waiting, can_approve}` — waive offs/concessions waiting this session; `can_approve` = may decide them (`/fees/relief-requests`) |
 | `dashboard.admissions` | Recent admissions | `students.all` | `admissions` |
-| `dashboard.leave` | Leave waiting | `leave.approve` | `leave` |
+| `dashboard.leave` | Pending leave approvals | `leave.approve` | `leave` |
 | `dashboard.periods` | Today's periods | `timetable.view` | `periods` |
 | `dashboard.notices` | Notice board | `notices.view` | `notices` |
 | `dashboard.events` | Coming up | `notices.view` | `events` |
@@ -734,7 +704,7 @@ with no accounts company ticked reads every active company added up.
 | `dashboard.children` | My children | a parent's login | none yet — the family dashboard's children |
 | `dashboard.child-today` | Today's attendance (child) | `attendance.child`; a parent's login only | none of its own — the app draws the child's Today card (Present / Absent / Not marked) from the child's attendance. **Not in the parent role's defaults** (2026-12-23): ticked on Permissions to show; a teacher switched to Parent reads the parent role's ticks |
 | `dashboard.child-fees` | My children’s fees | a parent's login; `fees.child`; the Fees module in the licence | none — the parent home's fees figure, read from `GET /students/{id}/fees` |
-| `dashboard.child-homework` | Homework due | a parent's login; `homework.view` | none — the parent home's "Homework due" card, read from `GET /homework/form` and `GET /homework?pending=1` |
+| `dashboard.child-homework` | Homework | a parent's login; `homework.view` | none — the parent home's "Homework" card, read from `GET /homework/form` and `GET /homework?pending=1` |
 | `dashboard.appointments` | Appointments | `frontdesk.appointments` | `appointments` |
 | `dashboard.child-appointments` | My next appointment | a parent's login; `appointments.child` | `child_appointment` |
 | `dashboard.store-waiting` | Store: waiting for you | `inventory.approve` or `inventory.entry`; the Inventory module in the licence | `store_waiting` |
@@ -789,8 +759,8 @@ and sign in again with the new list.
 | `todos` | `dashboard.todos` | `todo.use` | `open`, and up to four of their own |
 | `staff` | `dashboard.figure-staff-attendance` | `attendance.staff.mark` | the staff register today: `total`, `marked`, `pending`, `present`, `absent`, `on_leave`, `percent` |
 | `admissions` | `dashboard.admissions` | `students.all` | `session`, `this_month`, and the last five in `recent` |
-| `leave` | `dashboard.leave` | `leave.approve` | `waiting`, `waiting_days`, `away_today`, and the four oldest in `list`. **Only with `leave.approve`** — the "Leave to decide" card is for the people given Approve leave; `dashboard.leave` alone shows nothing. Open the full list with `GET /leave/approvals` |
-| `leave_notes` | `dashboard.leave-notes` | `attendance.child-leave` | `waiting` — parents' leave notes waiting for **this person's** answer — below |
+| `leave` | `dashboard.leave` | `leave.approve` | `waiting`, `waiting_days`, `away_today`, and the four oldest in `list`. **Only with `leave.approve`** — the "Pending leave approvals" card is for the people given Staff leave; `dashboard.leave` alone shows nothing. Open the full list with `GET /leave/approvals` |
+| `leave_notes` | `dashboard.leave-notes` | `attendance.child-leave` | `waiting` — parents' leave requests waiting for **this person's** answer — below |
 | `money` | any `dashboard.money-*` | see the sections table | collection and expenses from the books — below |
 | `appointments` | `dashboard.appointments` | `frontdesk.appointments` | `waiting` (how many wait for an answer), `today_count`, and `today` — the appointments confirmed for today, by time, each as in *Appointments* |
 | `child_appointment` | `dashboard.child-appointments` | `appointments.child` | the parent's next confirmed appointment (today or later) as in *Appointments*, or `null` |
@@ -835,7 +805,7 @@ module off in the licence the block is `{"total": 0}`.
 }
 ```
 
-**`leave_notes` — parents' leave notes waiting.** Staff only, never on a
+**`leave_notes` — parents' leave requests waiting.** Staff only, never on a
 parent's home. `waiting` is the same number as `counts.PENDING` of
 `GET /child-leave` (no filters): a class teacher counts only the sections they
 are class teacher of, somebody with "See every class" (`students.all` — the
@@ -903,14 +873,14 @@ its card** (table above). Amounts are two-decimal strings.
   may mark the staff register but not decide leave gets the first and not the
   third — each block is the ability that owns its own screen.
 - `admissions.recent[].admitted_label` is written by the server ("Today",
-  "8 Apr"). Do not format a date in a client.
+  "08/04/2026"). Do not format a date in a client.
 
 ### Students `[students.view]`
 
 | | |
 |---|---|
 | `GET /students` | `?q=` name or admission no · `?class=VI` · `?section=A` · `?status=` (left out: LWTC students — left without a TC — unless `?status=LWTC`) · `?per_page=` (max 100) |
-| `GET /students/filters` | what the list may be narrowed by: the classes, and per class the sections, this person may see. Sections belong to an academic session (since 2026-12-05): every class/section list in the API is the sections of the session the person has picked |
+| `GET /students/filters` | what the list may be narrowed by: the classes, and per class the sections, this person may see. Sections belong to an academic session (since 2026-12-05): every class/section list in the API is the sections of the school's current session |
 | `GET /students/{id}` | one student |
 | `GET /students/{id}/subjects` | what this child actually studies: class core **plus** their own optional choices — of the child's own section only (a subject the school teaches in some sections, like Biology in XI Science, is not listed for XI Arts; the same rule narrows `/students/{id}/exams`) |
 | `GET /students/{id}/photo` | the child's photograph (image bytes, private — send the bearer token). A teacher of the class or the child's parent; 404 when none was uploaded |
@@ -1207,7 +1177,7 @@ for correction, is not sent at all.
 
 #### `GET /students/{id}/fees`
 
-Every fee assigned this session (paid ones too), what is still owed, and the receipts — all of the selected session ([Sessions](#sessions-anyone-signed-in)). Amounts are **two-decimal strings**
+Every fee assigned this session (paid ones too), what is still owed, and the receipts — all of the current session ([Sessions](#sessions-anyone-signed-in)). Amounts are **two-decimal strings**
 (`"11374.00"`), never floats — add them exactly; show with `₹` and lakh
 grouping.
 
@@ -1309,10 +1279,9 @@ its `status` is never `OVERDUE`.
   PDF is `403 missing_ability`; paid and due figures stay. Hide the Receipts
   tab and the receipt tags. Always `true` for staff. Missing (older server) =
   `true`.
-- `receipts` — the child's receipts **of the selected session only**
+- `receipts` — the child's receipts **of the current session only**
   (2026-12-06; before, every session), newest first — the same session as
-  `fees` and `dues`. Last year's receipts: switch to last year
-  ([Sessions](#sessions-anyone-signed-in)); each receipt's `session` names
+  `fees` and `dues` ([Sessions](#sessions-anyone-signed-in)); each receipt's `session` names
   its year. A
   cancelled one stays in the list (`status: "CANCELLED"`, `cancelled: true`)
   so the series has no gap; show it struck through, never as paid.
@@ -1800,7 +1769,7 @@ done**, and the teacher who set it gets a notification (see *Done* below).
 later, or with no due date and set in the last 7 days. It is the very rule a
 child's `pending_count` on `GET /homework/form` counts by, so
 `GET /homework?pending=1&student_id=41` lists what that number counts
-(`meta.total` equals it). The parent home's "Homework due" card shows the
+(`meta.total` equals it). The parent home's "Homework" card shows the
 count and the first few of these. Never filter the list for "pending" on the
 phone.
 
@@ -1866,7 +1835,7 @@ GET /homework/12
     "assigned_on": "2026-09-26",
     "due_on": "2026-09-30",
     "due_in_days": 4,
-    "due_label": "Due 30 Sep",
+    "due_label": "Due 30/09/2026",
     "link_url": "https://youtube.com/watch?v=abc",
     "attachment": {
       "name": "fractions.pdf",
@@ -1887,8 +1856,8 @@ GET /homework/12
   may be `null`. A homework with no subject is for the class as a whole.
 - `due_in_days` and `due_label` (2026-10-21) are counted from the **server's**
   today: `due_in_days` is 0 on the due day, 1 tomorrow, negative once past;
-  `due_label` words it — "Due today", "Due tomorrow", "Due 30 Sep", "Was due
-  20 Sep" (the year only when it is not this year: "Due 2 Jan 2027"). Both are
+  `due_label` words it — "Due today", "Due tomorrow", "Due 30/09/2026", "Was due
+  20/09/2026". Both are
   `null` when no due date is set. Show `due_label` as it is; never compare
   `due_on` with the phone's clock.
 - **`attachment.url` lives for thirty minutes.** Open it in the phone's
@@ -2043,11 +2012,11 @@ GET /notifications
       "kind": "homework.done",
       "icon": "check",
       "title": "Homework done: Fractions worksheet",
-      "body": "Tushar Das · Class VI / A · Roll 7 — marked done by Subodh Das on 26 Sep 2026, 14:32",
+      "body": "Tushar Das · Class VI / A · Roll 7 — marked done by Subodh Das on 26/09/2026, 14:32",
       "data": {
         "kind": "homework.done", "icon": "check", "accent": "success",
         "title": "Homework done: Fractions worksheet",
-        "body": "Tushar Das · Class VI / A · Roll 7 — marked done by Subodh Das on 26 Sep 2026, 14:32",
+        "body": "Tushar Das · Class VI / A · Roll 7 — marked done by Subodh Das on 26/09/2026, 14:32",
         "url": "/homework?homework=12",
         "homework_id": 12, "student_id": 41, "student_name": "Tushar Das",
         "class_label": "Class VI / A", "roll_no": "7", "parent_name": "Subodh Das",
@@ -2451,7 +2420,7 @@ GET /admit-cards?student_id=41
       "papers": [
         {
           "subject": "English", "code": "ENG",
-          "exam_on": "2026-12-02", "exam_on_label": "Wed, 2 Dec",
+          "exam_on": "2026-12-02", "exam_on_label": "Wed, 02/12/2026",
           "starts_at": "09:00", "ends_at": "12:00", "time_label": "9:00 am – 12:00 pm",
           "room": "Room 4"
         },
@@ -2544,7 +2513,7 @@ send a part with `typed: false`: it is calculated from the tests it comes from.
 **Each row is saved or refused on its own.** If any row is refused, the answer
 is `422 domain_refusal` with `errors` keyed `rows.<student id>.<part id>` — and
 `data.saved` still lists the rows that were stored. A list someone else teaches
-is `403`. A submitted list refuses changes until a head reopens it on the
+is `403`. A submitted list refuses changes until the principal or super admin reopens it on the
 screen.
 
 A **graded** subject's list has one part, `"grade"`: send a grade on its scale
@@ -2745,7 +2714,7 @@ GET /results/12/filters
 ```
 
 - Only the classes the result covers, in school order; sections are the ones
-  each class runs in the result's session (the session picked in the top bar
+  each class runs in the result's session (the school's current session
   for every result `GET /results` lists), by name.
 - A teacher or class teacher sees only the sections they are class teacher of;
   a class with none of theirs is left out. Every other staff role sees all.
@@ -2886,8 +2855,7 @@ whole-class week, so pick a section (the app opens the first).
 **`GET /leave/approvals`** answers with exactly the same shape as
 `GET /leave/requests` — `{ "data": [ … ] }`, one application per item, not
 paged (one session's applications), waiting first and then by first day, latest
-first. The applications are the session picked in the top bar, as on the web
-Leave page (`LeaveService::requests`). Each item:
+first. The applications are the school's current session's (`LeaveService::requests`). Each item:
 
 ```json
 {
@@ -2909,7 +2877,7 @@ Leave page (`LeaveService::requests`). Each item:
 - **`can_decide`** (on every application, here and on `GET /leave/requests`)
   — show Approve / Refuse only when it is `true`: the application is still
   waiting and the caller holds `leave.approve`. The school does not bar
-  deciding one's own application (the web Leave page does not either).
+  deciding one's own application (the web Staff leave page does not either).
 - **`decision`** — `null` until decided, then `{ "by": "Head", "at": "…ISO…", "note": "…" | null }`.
 - **`attachment.url`** is signed for approvers too (see below).
 
@@ -2952,7 +2920,7 @@ GET /leave/types
 takes the **name only** (60 letters at most) and answers `201` with the new
 kind in `data`, the same shape as in the list; choose it on the form. The kind
 is **unpaid, with no yearly limit** (`is_paid: false`, `days_per_year: null`)
-until the office changes it on the Leave page — `is_paid` or anything else you
+until the office changes it on the Staff leave page — `is_paid` or anything else you
 send is ignored. A name already on the list, in any letter case, answers `200`
 with that kind. One the school has stopped giving → `422` on `name`.
 
@@ -2961,7 +2929,7 @@ chosen `code` as `half_day`; `code: null` is the whole day — send no `half_day
 
 **A document with the leave (optional, one file).** Offer the file box only
 when `attachment.can_attach` is `true` — the school switches it on and off per
-role on Settings → Permissions ("Attach a document to their own leave",
+role on Settings → Permissions ("My leave: attach a document",
 `leave.attach`). The file goes as `attachment` in a multipart
 `POST /leave/requests`. One photo (any of the `photo` types) **up to 2 MB**, or
 one PDF **up to 3 MB** — check against `limits` before uploading, and read
@@ -2977,7 +2945,7 @@ the numbers from there, never your own. The server checks again:
   `attachment`: *"Attach a photo or a PDF."*
 
 Every application carries `attachment` — `null` without a file, otherwise the
-same shape as a child's leave note:
+same shape as a child's leave request:
 
 ```json
 "attachment": { "name": "doctor-note.pdf", "mime": "application/pdf", "bytes": 2621440, "label": "PDF · 2.5 MB", "url": "https://…/leave-files/9?expires=…&signature=…" }
@@ -2990,10 +2958,10 @@ It is given only to the applicant and to those with `leave.manage` or
 
 ### Leave for a child — asking `[attendance.child-leave.ask]`, deciding `[attendance.child-leave]`
 
-A parent sends a leave note for one of their own children; the **class
+A parent sends a leave request for one of their own children; the **class
 teacher** of the child's section approves it or not. Somebody with "See every
 class" (`students.all` — the principal, the admin) decides for every section.
-The web's Attendance → **Leave notes** page is the same list and the same
+The web's Attendance → **Student leave** page is the same list and the same
 rules (`ChildLeaveService`).
 
 | | |
@@ -3049,7 +3017,7 @@ note", `attendance.child-leave.attach`). One photo **up to 2 MB** or one PDF
 checks again:
 
 - a file sent **without the ability** → `403 forbidden`, message *"You are
-  not allowed to attach a document to a leave note. Send the note without it,
+  not allowed to attach a document to a leave request. Send the request without it,
   or ask the school."* Nothing is saved;
 - a photo over 2 MB → `422 domain_refusal` on field `attachment`:
   *"This photo is 3.4 MB. A photo can be at most 2 MB."*; a PDF over 3 MB:
@@ -3419,7 +3387,7 @@ when. Another school's id, or one that was removed, is `404`.
 }
 ```
 
-Every visit is kept with its school, its academic session (the one its date falls in), who wrote it in (`created_by`) and the server's time (`in_at`). A parent's class, section and child (`/sections`, `/students`, and the check on POST) are always the school's **current** session, even when the signed-in user has another session open.
+Every visit is kept with its school, its academic session (the one its date falls in), who wrote it in (`created_by`) and the server's time (`in_at`). A parent's class, section and child (`/sections`, `/students`, and the check on POST) are always the school's **current** session, even when the signed-in user has another session open on the website.
 
 - `visitor_type` is `null` on a visit written before visitor types existed;
   `student` is `null` unless the visitor is a parent. The child's class is
@@ -3431,18 +3399,18 @@ Every visit is kept with its school, its academic session (the one its date fall
   and Front desk → **Visitor report** (`frontdesk.visitors.report`, a web
   page only — not the gate's).
 
-### Library `[staff signed in; a parent: library.child]`
+### Library `[staff: library.own; a parent: library.child]`
 
 A parent needs `library.child` (the "Library books of my children" tick for
-the parent role), or `403 missing_ability`. Staff reading their own are not asked.
+the parent role); staff need `library.own` ("My library books", 2026-12-31 —
+every staff role starts with it). Without it: `403 missing_ability`.
 
 | | |
 |---|---|
 | `GET /library/my-issues` | a parent: **each child**, with the books they have out. Staff: **themself**, with their own |
 | `GET /library/books?q=&library_id=&per_page=` | search the catalogue of the library they borrow from (20 a page, at most 50) |
 
-For staff no ability guards these, like `/payslips`: being the member of
-staff is the permission. A parent gets **all** their children in one call;
+A parent gets **all** their children in one call;
 for one child's screen, pick the entry whose `id` is that child's id (the same
 `id` as in `children` on `/auth/me`) — there is no per-child library route. A parent's role has no library page and does not
 need one. Every lookup is limited to the token's own children (the family the
@@ -3457,7 +3425,7 @@ reports) stays on the web.
   "data": [
     {
       "type": "student", "id": 412, "name": "Riya Das", "member_id": "ADM-101", "class": "V / A",
-      "late_count": 1,
+      "is_member": true, "late_count": 1,
       "issues": [
         {
           "id": 9031, "title": "Panchatantra", "author": "Vishnu Sharma", "book_no": "P-0001",
@@ -3469,7 +3437,7 @@ reports) stays on the web.
         }
       ]
     },
-    { "type": "student", "id": 415, "name": "Arjun Das", "member_id": "ADM-102", "class": "VI / A", "late_count": 0, "issues": [] }
+    { "type": "student", "id": 415, "name": "Arjun Das", "member_id": "ADM-102", "class": "VI / A", "is_member": false, "late_count": 0, "issues": [] }
   ]
 }
 ```
@@ -3477,6 +3445,10 @@ reports) stays on the web.
 - **Every child is listed, with or without books.** An empty `issues` means
   "No library books" under that child's name. A staff token gets one entry,
   `type: "staff"`, `member_id` its employee code and `class: null`.
+- **`is_member`** (2026-12-31): whether this child, or the member of staff, is
+  a member of a school library now. **Show the Library button only when it is
+  true** — for a parent, by the chosen child — or when `issues` still has a
+  book. A member stopped from taking books is still a member.
 - Only books **still out**. Returned, lost-and-settled or cancelled ones are
   not sent. Soonest due first.
 - `days_late` is 0 until the due date has passed; `is_late` is the same fact
@@ -3617,12 +3589,15 @@ not in the list. An **empty list means no Smart class tile at all**.
 { "data": {
   "title": "Smart class",
   "modules": [
-    { "code": "elibrary", "label": "E-library", "status": "ready", "badge": null, "message": null },
-    { "code": "games", "label": "Games", "status": "coming_soon", "badge": "Coming soon",
-      "message": "Games are coming soon. Your school will tell you when the first game is added." },
-    { "code": "quiz", "label": "Quiz", "status": "coming_soon", "badge": "Coming soon", "message": "…" }
+    { "code": "elibrary", "label": "E-library", "status": "ready", "badge": null, "message": null }
   ] } }
 ```
+
+- The whole of Smart class (E-library, Games, Quiz) is **out of the ERP and the
+  app** since 2026-12-30 (ERP config `erp.withdrawn_modules`): `modules` is
+  always empty, every `/elibrary/*` and `/games/*` call answers
+  `403 module_disabled`, and the app draws no Smart class even if an older
+  server lists it. The rest is kept for the day it comes back.
 
 - `status` is `ready` or `coming_soon`. A `coming_soon` tile shows `badge`,
   and on tap `message` — no other buttons. `badge` and `message` are `null`
@@ -3838,6 +3813,10 @@ the push.
 
 ### Games `[games.view]`; a parent `[games.child]`
 
+**Switched off since 2026-12-30** (ERP config `erp.withdrawn_modules`): every
+`/games/*` call answers `403 module_disabled`, for every school. What follows
+is kept for the day it comes back.
+
 Smart class games (2026-11-20): a game is a zip the school uploads (one HTML
 start page plus pictures, sounds, CSS/JS). It is played **in the app only**:
 the app downloads the zip, unzips it on the phone and opens the start page in
@@ -4014,11 +3993,9 @@ approving and cancelling vouchers stays at the desk. Accounts belong to the
 | `GET /accounts/reports/{report}?from&to&ledger` | one account report, in the shape the screen draws `[accounts.reports]` |
 | `GET /accounts/vendors?q` | vendors with what is still owed and the oldest bill's age, paged `[accounts.vendors]` |
 
-**Dates follow the user's academic session** (owner, 2026-12-06), the one
-picked in the top bar or by the app. With no `from`/`to` sent: a report runs
-from the session's first day to today (the whole session when an old one is
-picked); the voucher list shows today (an old session's last day); the
-summary's `as_of` is today (an old session's last day). Any `from`/`to` may
+**Dates follow the school's current academic session**. With no `from`/`to` sent: a report runs
+from the session's first day to today; the voucher list shows today; the
+summary's `as_of` is today (the session's last day once it is over). Any `from`/`to` may
 still be sent, inside or outside the session.
 
 **Money is a two-decimal string** (`"41600.00"`), never a number: add it with
@@ -4662,7 +4639,7 @@ GET /chat/conversations/12/messages?before=291
   website's addresses; on the phone load `GET /chat/files/{id}` (and
   `?thumb=1` for the preview, when `is_image`) with the token.
 - Draw a day line where `day` changes, with `day_label` ("Today",
-  "Yesterday", "Monday", "3 Nov 2026"). Times are on the school's clock (IST).
+  "Yesterday", "Monday", "03/11/2026"). Times are on the school's clock (IST).
 
 #### Sending — no double messages
 
@@ -4894,7 +4871,7 @@ less the people already in the group.
 ### Gallery `[gallery.view]`
 
 The school's photos and YouTube videos, as an Instagram-style feed — the same
-posts as the website's **Communication → Gallery** page. Read and save only:
+posts as the website's **Front desk → Gallery** page. Read and save only:
 posting, editing and removing stay on the website (`gallery.manage`).
 
 **Who.** Every post goes to everybody: parents, students and staff all have
@@ -4923,6 +4900,10 @@ hide the tab and return to Home; do **not** draw the full-screen licence page
 A removed post (or an id that never existed) is `404 not_found` on save and
 unsave — drop it from the list. A removed post never appears in either list.
 
+A post can have a last day (set on the website, since 2026-12-30). After it the
+post is in neither list and save / unsave answer `404`, like a removed one. The
+app needs no change.
+
 **`GET /gallery?from=2026-11-01&to=2026-11-30`**
 
 ```json
@@ -4944,14 +4925,16 @@ unsave — drop it from the list. A removed post never appears in either list.
           "url": "https://school.example/storage/gallery/2026/11/9b1c...e2.webp",
           "thumb_url": "https://school.example/storage/gallery/2026/11/9b1c...e2_thumb.webp",
           "width": 1600, "height": 1067,
-          "youtube_id": null, "youtube_url": null
+          "youtube_id": null, "youtube_url": null,
+          "player_id": null
         },
         {
           "id": 102, "type": "image",
           "url": "https://school.example/storage/gallery/2026/11/4f0a...7c.webp",
           "thumb_url": "https://school.example/storage/gallery/2026/11/4f0a...7c_thumb.webp",
           "width": 1200, "height": 1600,
-          "youtube_id": null, "youtube_url": null
+          "youtube_id": null, "youtube_url": null,
+          "player_id": null
         }
       ]
     },
@@ -4971,7 +4954,8 @@ unsave — drop it from the list. A removed post never appears in either list.
           "thumb_url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
           "width": null, "height": null,
           "youtube_id": "dQw4w9WgXcQ",
-          "youtube_url": "https://youtu.be/dQw4w9WgXcQ"
+          "youtube_url": "https://youtu.be/dQw4w9WgXcQ",
+          "player_id": "dQw4w9WgXcQ"
         }
       ]
     }
@@ -4981,7 +4965,7 @@ unsave — drop it from the list. A removed post never appears in either list.
 }
 ```
 
-- `kind` — `photos` (1 to 10 images) or `video` (one YouTube video).
+- `kind` — `photos` (1 to 10 images) or `video` (one video: `youtube` or, since 1.52.0, `video` - an MP4).
 - `is_group` — `true` when a post has more than one photo: draw the slider
   with dots and a "2/5" counter. One photo or a video: `false`.
 - `media` — in the order the school put them. Every key is always present
@@ -4994,6 +4978,15 @@ unsave — drop it from the list. A removed post never appears in either list.
     YouTube's own picture. `width` / `height` are the video's shape (a Short
     is tall, e.g. 113 x 200; a normal video wide, e.g. 200 x 113): size the
     player and thumbnail by `width / height`. `null` on older posts: use 16:9.
+  - `video` (since 1.52.0): an MP4, the school's own or on another site.
+    `url` is the file, `thumb_url` a picture of it or `null` (draw
+    plain black), `width` / `height` its shape or `null` (use 16:9). The
+    `youtube_*` keys are `null`.
+  - `player_id` (since 1.52.0): what to put after `/gallery/player/` to play
+    either kind of video (below); `null` for a photo. Without it (an older
+    ERP) use `youtube_id`.
+  - Photos and MP4s may be on the school's media server (Cloudflare R2 or
+    Cloudinary): use `url` / `thumb_url` as given, never build one.
 - Order: the school's own order (set by dragging posts on the website), a new post first. Show the posts in the order given; do not sort them.
 - `title` — optional, may be `null`; up to 150 characters. The event the post is about (photos or video); show it in bold above the caption.
 - `caption` — may be `null`; up to 2,000 characters (show "more" when long).
@@ -5023,6 +5016,7 @@ and add `/gallery/player/{youtube_id}`.
 | | |
 |---|---|
 | `GET /gallery/player/{youtube_id}` | a page with only YouTube's player, full size, no YouTube buttons, no touches. `?mute=1` starts it muted · `?start=` seconds to start from. No token, no cookie, no sign-in. An id that is not 11 letters, digits, `-` or `_` is `404` |
+| `GET /gallery/player/file/{id}/{token}` | the same page for an MP4: `player_id` is `file/{id}/{token}`. Same `?mute=1` and `?start=`, same calls and messages. A wrong token, or a post that was removed or is over, is `404` |
 
 The page starts playing by itself (turn off "tap before sound" in the web
 view). Drive it with JavaScript: `galleryPlayer.play()`, `.pause()`,
@@ -5039,14 +5033,14 @@ channel **`GalleryPlayer`**:
 `state` is YouTube's number: `-1` not started, `0` ended, `1` playing, `2`
 paused, `3` buffering, `5` cued. `time` comes every quarter second while it
 plays. `error` is YouTube's code (`100` removed or private, `101`/`150` the
-owner does not allow it in other apps) or `-2` when YouTube's script could
-not load.
+owner does not allow it in other apps) `-2` when YouTube's script could
+not load, or `-4` when an MP4 could not be played.
 
 ### Reports `[each report its own ability]`
 
 The director view's report screens (`docs/design/director-app-contract.md`
 §2): read only, every figure the web report's own service's, for the
-session the login's session switch gives. One generic screen draws them all.
+school's current session. One generic screen draws them all.
 
 `GET /reports` — the reports this login may open (its token holds the
 ability and the licence leaves it on), in this order. No ability: a login
@@ -5082,7 +5076,7 @@ web page, and comes back in `filters[].value`.
   "data": {
     "key": "fees-collection",
     "title": "Fee collection (date-wise)",
-    "subtitle": "1 Dec 2026 to 11 Dec 2026",
+    "subtitle": "01/12/2026 to 11/12/2026",
     "filters": [
       { "name": "from", "label": "From", "type": "date", "value": "2026-12-01", "required": true, "options": null, "depends_on": null },
       { "name": "class_id", "label": "Class", "type": "select", "value": null, "required": false, "options": [ { "value": "12", "label": "Class 5" } ], "depends_on": null },
@@ -5203,7 +5197,7 @@ always. They also get the bell (`fees.relief.requested`) for each new one.
 Deciding goes through the same service as the website: on approval the relief
 is posted to the student's fees at once (the payment is then taken at the
 counter), and either way the asker hears back on the bell
-(`fees.relief.decided`). Session by the login's selected session (`/sessions`).
+(`fees.relief.decided`). Always the school's current session.
 
 | Method | Path | |
 |---|---|---|

@@ -5,6 +5,7 @@ use App\Models\Library\Library;
 use App\Models\Library\LibraryMember;
 use App\Models\Role;
 use App\Services\Library\LibraryCirculationService;
+use App\Services\Library\LibraryDashboardService;
 use App\Services\Library\LibraryMembershipService;
 use App\Services\PermissionService;
 use App\Support\Access\LibraryScope;
@@ -56,39 +57,109 @@ it('says plainly that students are members automatically, and lists them as memb
         ->assertViewHas('standings', fn ($s) => $s[$riya->id]['standing'] === LibraryMembershipService::STANDING_MEMBER);
 });
 
-it('makes a whole class members, all ticked, leaving out the one unticked', function () {
+it('lists members only, and adds the others from the Add member drawer', function () {
     $library = $this->makeLibrary('Primary Library', 'P', ['V'], [$this->asha], ['auto_membership' => false]);
     $riya = $this->libraryStudent('V', 'Riya');
     $kabir = $this->libraryStudent('V', 'Kabir');
     $meera = $this->libraryStudent('V', 'Meera');
+    app(LibraryMembershipService::class)->memberFor($library, $riya);
     asLibrarian($this);
 
-    Livewire::test(Members::class)
-        ->assertSee('Members are made here')
-        ->assertSee('Pick a class to make all its students members at once.')
-        ->set('class', $this->classes['V']->id)
-        ->assertSee('Make 3 members')
-        ->call('toggleTick', $kabir->id)
-        ->assertSee('Make 2 members')
-        ->call('enrolTicked')
+    $screen = Livewire::test(Members::class)
+        ->assertSee('Riya')
+        ->assertDontSee('Kabir')
+        ->assertDontSee('Meera')
+        ->call('openAdd')
+        ->assertViewHas('toAdd', fn ($p) => $p->pluck('id')->sort()->values()->all() === collect([$kabir->id, $meera->id])->sort()->values()->all())
+        ->call('toggleAll')
+        ->assertSee('Add 2 members')
+        ->call('toggleSelected', $kabir->id)
+        ->assertSee('Add 1 member')
+        ->call('addSelected')
         ->assertDispatched('toast', variant: 'success')
-        ->assertSee('No one is ticked to become a member.');
+        ->assertSet('selected', [])
+        ->assertSet('adding', true)
+        ->assertViewHas('toAdd', fn ($p) => $p->pluck('id')->all() === [$kabir->id]);
 
-    $members = LibraryMember::query()->where('library_id', $library->id)->pluck('student_id')->all();
-    expect($members)->toEqualCanonicalizing([$riya->id, $meera->id]);
+    $screen->call('closeAdd')->assertSee('Meera')->assertDontSee('Kabir');
+
+    expect(LibraryMember::query()->where('library_id', $library->id)->pluck('student_id')->all())->toEqualCanonicalizing([$riya->id, $meera->id]);
 });
 
-it('makes one student a member from their row', function () {
-    $library = $this->makeLibrary('Primary Library', 'P', ['V'], [$this->asha], ['auto_membership' => false]);
-    $riya = $this->libraryStudent('V', 'Riya');
+it('selects the whole filtered list, and only it, in the drawer', function () {
+    $this->makeLibrary('Library', 'L', ['V', 'VI'], [$this->asha], ['auto_membership' => false]);
+    $five = collect(range(1, 23))->map(fn ($n) => $this->libraryStudent('V', 'Five'.$n)->id);
+    $this->libraryStudent('VI', 'Aman');
     asLibrarian($this);
 
     Livewire::test(Members::class)
-        ->assertSee('Not a member')
-        ->call('enrolOne', $riya->id)
-        ->assertDispatched('toast', variant: 'success');
+        ->call('openAdd')
+        ->set('addClass', $this->classes['V']->id)
+        ->call('toggleAll')
+        ->assertSet('selected', fn (array $ids) => collect($ids)->sort()->values()->all() === $five->sort()->values()->all())
+        ->set('addSearch', 'Five2')
+        ->assertSet('selected', []);
+});
 
-    expect(app(LibraryMembershipService::class)->isMember($library, $riya))->toBeTrue();
+it('adds one student from their row, and never one of another library', function () {
+    $library = $this->makeLibrary('Primary Library', 'P', ['V'], [$this->asha], ['auto_membership' => false]);
+    $this->makeLibrary('Senior Library', 'S', ['VI'], []);
+    $riya = $this->libraryStudent('V', 'Riya');
+    $aman = $this->libraryStudent('VI', 'Aman');
+    asLibrarian($this);
+
+    Livewire::test(Members::class)
+        ->call('openAdd')
+        ->call('addOne', $riya->id)
+        ->assertDispatched('toast', variant: 'success')
+        ->call('addOne', $aman->id);
+
+    expect(LibraryMember::query()->where('library_id', $library->id)->pluck('student_id')->all())->toBe([$riya->id]);
+});
+
+it('lists only the staff added, and adds the others from the drawer', function () {
+    $library = $this->makeLibrary('Library', 'L', ['V'], [$this->asha], ['auto_membership' => false]);
+    $kiran = $this->libraryStaff('Kiran', ['employee_code' => 'EMP-55']);
+    $gone = $this->libraryStaff('Leela', ['status' => 'RESIGNED']);
+    $riya = $this->libraryStudent('V', 'Riya');
+    $membership = app(LibraryMembershipService::class);
+    expect($membership->isMember($library, $kiran))->toBeFalse();
+    asLibrarian($this);
+
+    Livewire::test(Members::class)
+        ->call('showTab', 'staff')
+        ->assertDontSee('Kiran')
+        ->assertSeeHtml('dusk="add-member"')
+        ->call('openAdd')
+        ->assertSee('Kiran')
+        ->assertDontSee('Leela')
+        ->assertDontSee('Riya')
+        ->set('addSearch', 'EMP-55')
+        ->call('toggleAll')
+        ->assertSet('selected', [$kiran->id])
+        ->call('addSelected')
+        ->assertDispatched('toast', variant: 'success')
+        ->call('addOne', $gone->id)
+        ->call('closeAdd')
+        ->assertSee('Kiran');
+
+    expect($membership->isMember($library, $kiran))->toBeTrue()
+        ->and(LibraryMember::query()->where('library_id', $library->id)->pluck('staff_id')->all())->toBe([$kiran->id])
+        ->and(app(LibraryDashboardService::class)->figures($library)['staff'])->toBe(1);
+});
+
+it('has no Add member where students are members by themselves, or without the Add action', function () {
+    $library = $this->makeLibrary('Primary Library', 'P', ['V'], [$this->asha]);
+    asLibrarian($this);
+
+    Livewire::test(Members::class)->assertDontSeeHtml('dusk="add-member"')->call('openAdd')->assertSet('adding', false);
+
+    $library->update(['auto_membership' => false]);
+    app(PermissionService::class)->setMany(Role::query()->findOrFail($this->ashaLogin->role_id), ['library.members:add'], false);
+    app(RoleAbilities::class)->forget();
+    asLibrarian($this);
+
+    Livewire::test(Members::class)->assertDontSeeHtml('dusk="add-member"')->call('openAdd')->assertSet('adding', false);
 });
 
 it('blocks with a reason through the dialog, refuses no reason, and unblocks', function () {

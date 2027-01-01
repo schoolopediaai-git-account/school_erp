@@ -51,7 +51,7 @@ class FeeDuesNoticeService
 
             $details = $own->map(fn (array $l) => '- '.__(':head, :instalment (due :date): :amount', [
                 'head' => $l['head'], 'instalment' => $l['instalment'],
-                'date' => $l['due_date']->format('d M Y'), 'amount' => Money::rupees($l['balance']),
+                'date' => $l['due_date']->format('d/m/Y'), 'amount' => Money::rupees($l['balance']),
             ]).($l['fine'] > 0.004 ? ' '.__('(late fee :amount included)', ['amount' => Money::rupees($l['fine'])]) : ''));
 
             return [

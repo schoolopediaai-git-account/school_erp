@@ -41,7 +41,7 @@ fill them in without opening each record.
   **Gaps in all** at the bottom adds up every missing detail of a class.
 - Pick a **Class**, and then a **Section**, to count only those students.
 
-Only students **on the roll** are counted: enrolled this session and active.
+Only students **enrolled** are counted: enrolled this session and active.
 A student who has left with a TC, is marked inactive, or has been removed
 from the register is not counted.
 

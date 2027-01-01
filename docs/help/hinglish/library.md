@@ -2,7 +2,7 @@
 module: M18
 title: Library — setting it up, books, members, giving and taking back books, late books, fines and counting the books
 roles: [super_admin, admin, principal, librarian, teacher, class_teacher]
-abilities: [library.counter, library.books, library.members, library.overdue, library.reports, library.setup, library.class-late]
+abilities: [library.counter, library.books, library.members, library.overdue, library.reports, library.setup, library.class-late, library.own]
 screens:
   - /library/counter
   - /library/books
@@ -10,6 +10,7 @@ screens:
   - /library/members
   - /library/overdue
   - /library/overdue/my-class
+  - /library/mine
   - /library/reports
   - /library/setup
 keywords:
@@ -103,8 +104,9 @@ Kaam is kram mein karein: **library jodein → kitabein jodein → students ko m
    (days)**), aur kitab ko kitni baar aur din mil sakte hain (kabhi nahi ke liye 0 likhein).
 7. **Who can take books** chunein:
    - **Every student of these classes can take books** — tick ho to kisi ko sign up nahi karna,
-     naye admission bhi. Tick na ho to aap Members page par students jodte hain.
-   - **Staff can take books too**.
+     naye admission bhi. Tick na ho to aap Members page par students aur staff jodte hain.
+   - **Staff can take books too** — upar wala tick ho to saara staff, nahi to sirf wo staff jise
+     aap Members page par jodte hain.
    - **Don't give a new book while one is late** — tick na ho to page sirf warning dikhata hai.
 8. **Charge a fine when a book is late** par tabhi tick lagayein jab school fine leta hai (neeche
    *Late fines* dekhein).
@@ -183,22 +185,24 @@ Agar copy kisi ko di hui hai, to pehle **Give / take back books** par use wapas 
 copy ko hamesha ke liye mita deta hai. Record mein rakhni hai par use nahi karni, to uski jagah
 **Remove from library (keep record)** chunein.
 
-## Students ko member banayein
+## Students aur staff ko member banayein
 
 <!-- ability: library.members:add -->
 
 Agar Library setup mein **Every student of these classes can take books** par tick hai (aam
 choice), to kuch nahi karna. Library ki classes ka har student kitab le sakta hai, naye admission
-bhi. **Staff can take books too** par tick ho to har kaam karne wala staff kitab le sakta hai.
+bhi. **Staff can take books too** par bhi tick ho to har kaam karne wala staff kitab le sakta hai.
 
-Jab tick nahi hai:
+Jab tick nahi hai, to **Library → Members** par sirf members dikhte hain. Aur jodne ke liye:
 
-1. **Library → Members** kholein.
-2. **Class** chunein, phir **Section**. Jo abhi member nahi hain wo tick ke saath aate hain.
-3. Jise kitab nahi leni chahiye uska tick hatayein, aur unhe member banane ka button dabayein (wo
-   batata hai kitne).
+1. **Library → Members** kholein, **Students** ya **Staff** chunein aur **Add member** dabayein. Jo
+   abhi member nahi hain wo dikhte hain: students class, roll number aur pita ke naam ke saath,
+   staff apne code aur post ke saath.
+2. Naam ya number se dhoondein. Students ke liye **Class** aur **Section** bhi chun sakte hain.
+3. Ek vyakti par **Add** dabayein. Ya kai log chunein (**Select all** poori filter ki hui list
+   chun leta hai) aur neeche wala button dabayein, jo batata hai kitne.
 
-Aap Give / take back books page par bhi ek student ko member bana sakte hain. Unhe dhoondne par
+Aap Give / take back books page par bhi ek vyakti ko member bana sakte hain. Unhe dhoondne par
 page poochhta hai *… is not a member yet. Make them a member now?* **Yes, make a member** dabayein.
 
 Jab student doosri library wali class mein jaata hai, to wo apne aap us library ka member ban
@@ -221,10 +225,14 @@ wo phir bhi wapas li ja sakti hain.
 
 <!-- ability: library.counter:add -->
 
-1. **Library → Give / take back books** kholein. Pehle **Give a book** dikhta hai.
-2. **Step 1 — Who is taking the book?** Student ka ID card scan karein, ya naam ka hissa,
-   admission number ya employee code likhein. Ya **Class** aur **Section** se chunein. Unki photo,
-   class aur abhi unke paas ki kitabein dikhti hain.
+Student aur staff alag-alag hain, page ke upar apne tab par: **Students** aur **Staff**. Kitab dene
+wale hisse ke neeche dono ki apni list hai — abhi kaun si kitabein di hui hain.
+
+1. **Library → Give / take back books** kholein aur **Students** ya **Staff** chunein.
+2. **Step 1.** ID card scan karein, ya naam ka hissa likhein. Student ke liye admission number aur
+   staff ke liye employee code bhi chalta hai. Do akshar likhte hi milte naam box ke neeche aate
+   hain; ek chunein. Ya student ko **Class** aur **Section** se, aur staff
+   ko **Department**, **Designation** ya **Role** se chunein. **Clear** se chunaav hat jaata hai. Unki photo aur abhi unke paas ki kitabein dikhti hain.
 3. **Step 2 — add the books.** Kitab ka sticker scan karein, ya book number ya kitab ke naam ka
    hissa likhein, aur **Add** dabayein. Kai kitabein dene ke liye ek ke baad ek jodein.
 4. **Return by** dekhein — ye library ke niyam se bharta hai. Aap ise badal sakte hain.
@@ -240,21 +248,29 @@ na dene ke liye set ho.
 
 <!-- ability: library.counter:edit -->
 
-1. **Library → Give / take back books** kholein aur **Take back** chunein.
-2. Book number scan karein ya likhein. Aapko dikhta hai kiske paas hai, kab se, aur kitne din late
-   hai — student dhoondne ki zaroorat nahi.
-3. **Take it back** dabayein (ya Enter phir dabayein), phir agli kitab scan karein.
+1. **Library → Give / take back books** kholein aur **Students** ya **Staff** chunein. **Books given
+   to students** (ya **Books given to staff**) list mein har di hui kitab dikhti hai, sabse nayi upar.
+2. Kitab dhoondein. **Find a book to take back** mein book number, kitab ka naam, ya vyakti ka naam ya
+   number likhein; list chhoti hoti jaati hai. Book number scan karte hi kitab khul jaati hai.
+3. Us row par **Take back** dabayein. Pop-up mein dikhta hai kitab kiske paas hai, kab se, aur kitne
+   din late hai.
+4. **Returned on** mein aaj ki date hoti hai. Kitab pehle kisi din aayi thi to wo din chunein; late
+   din aur fine usi din tak gine jaate hain.
+5. Chahein to **Note** likhein, jaise *Page 12 is torn*. Ye zaroori nahi hai, aur **Library →
+   Reports** mein kitab ke saath dikhta hai. Kitab late ho to uski wajah yahin likhein.
+6. Pop-up mein **Take back** dabayein (ya Enter), phir agli kitab scan karein. **Cancel** se pop-up
+   band hota hai aur kuch nahi badalta.
 
-Agar kitab late hai aur library fine leti hai, to wapas lene se pehle fine dikhta hai, aur wapas
-lene par jud jaata hai.
+Agar kitab late hai aur library fine leti hai, to wapas lene se pehle pop-up mein fine dikhta hai, aur
+wapas lene par jud jaata hai.
 
 ## Aur din dein
 
-<!-- ability: library.counter:edit -->
+<!-- ability: library.counter:renew -->
 
-1. **Library → Give / take back books** par student ya staff dhoondein (ya **Take back** par kitab
-   scan karein aur **Give more days instead** dabayein).
-2. **Books they have now** ke neeche kitab par **Give more days** dabayein.
+1. **Library → Give / take back books** par di hui kitabon ki list mein kitab dhoondein.
+2. Us row par **More** dabayein aur **Give more days** chunein. Student ya staff chunne par yahi button
+   **Books they have now** ke neeche bhi hai.
 
 Nayi wapsi date aaj plus library ke din hoti hai. Kitab ko utni hi baar aur din mil sakte hain
 jitni Library setup allow karta hai.
@@ -263,8 +279,8 @@ jitni Library setup allow karta hai.
 
 <!-- ability: library.counter:edit -->
 
-1. **Library → Give / take back books** par **Take back** chunein aur kitab scan karein.
-2. Take it back ki jagah **Damaged** ya **Lost** dabayein.
+1. **Library → Give / take back books** par kitab ki row par **Take back** dabayein.
+2. **How is the book?** ke neeche **Damaged** ya **Lost** chunein.
 3. Agar library fine leti hai, to charge kitab ke price se bhar jaata hai. Use badlein, ya kuch na
    lene ke liye 0 likhein.
 4. **Mark damaged** ya **Mark lost** dabayein.
@@ -278,9 +294,9 @@ rakhi jaaye. Khoyi kitab kisi ko nahi di ja sakti jab tak mil kar shelf par wapa
 
 Galat student ko kitab de di, ya galat kitab scan kar di?
 
-1. **Library → Give / take back books** par entry dhoondein (**Books they have now** ke neeche, ya
-   **Take back** par kitab scan karke).
-2. **Wrong entry — delete** dabayein, **What was wrong?** likhein (*Wrong student*) aur haan kahein.
+1. **Library → Give / take back books** par di hui kitabon ki list mein kitab dhoondein.
+2. Us row par **More** dabayein aur **Wrong entry — delete** chunein. **What was wrong?** likhein
+   (*Wrong student*) aur haan kahein.
 
 Entry galti ke roop mein mark hokar rakhi jaati hai, aur kitab shelf par wapas chali jaati hai.
 Librarian ye 24 ghante ke andar kar sakta hai. Uske baad sirf admin kar sakta hai.
@@ -324,6 +340,24 @@ badal nahi sakte.
 
 Class teachers **Academics → Class teachers** par set hote hain. Jo teacher kisi section ka class
 teacher nahi, use *No class of your own* dikhta hai.
+
+## My library books (staff)
+
+<!-- ability: library.own -->
+
+Jo staff library ka member hai, wo apni li hui kitabein dekh sakta hai.
+
+1. **Library → My library books** kholein. Mobile app par **Library Books** dabayein.
+2. Har kitab ke saath di gayi tareekh aur wapas karne ki tareekh dikhti hai. Late kitab par
+   likha hota hai ki kitne din late hai.
+3. Ye page sirf dekhne ke liye hai. Kitab wapas karne ya aur din lene ke liye library jayein.
+
+Ye page aur app ka button sirf library members ko dikhta hai. Members librarian **Library →
+Members** par jodta hai. Parents ko app par button sirf us bachche ke liye dikhta hai jo library
+ka member hai.
+
+Kisi role ke liye band karna ho to **Settings → Permissions** par **My library books** (staff) ya
+**Library books** (parents, **Mobile app** tab) ka tick hata dein.
 
 ## Dashboard par library
 
@@ -377,7 +411,7 @@ Fine kaise kaam karta hai:
 - **Staff** ka fee bill nahi hota, isliye wo library mein cash mein fine bharte hain. Give / take
   back books page par ise **Paid in cash** mark karein.
 
-Fine hatane ke liye: <!-- step-ability: library.counter:edit -->
+Fine hatane ke liye: <!-- step-ability: library.counter:fine -->
 
 1. **Library → Give / take back books** par student ya staff dhoondein. Unke bina bhare fine
    **Fines to pay** ke neeche dikhte hain.

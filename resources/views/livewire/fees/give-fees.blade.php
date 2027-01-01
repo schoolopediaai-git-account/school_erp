@@ -60,7 +60,7 @@
 
         {{-- ================================================ filters --}}
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5" data-guide="give-filters">
-            <x-form.select name="pickClass" :label="__('Class')" :options="$classOptions" keyed :placeholder="__('Pick a class')" wire:model.live="pickClass" dusk="pick-class" />
+            <x-form.select name="pickClass" :label="__('Class')" :options="$classOptions" keyed :placeholder="__('Select class')" wire:model.live="pickClass" dusk="pick-class" />
             <x-form.select name="section" :label="__('Section')" :options="$sections" keyed :placeholder="__('All sections')" wire:model.live="section" :disabled="$class === null" />
             <x-form.select name="category" :label="__('Category')" :options="$categories" keyed :placeholder="__('All categories')" wire:model.live="category" :disabled="$class === null" dusk="filter-category" />
             <x-form.select name="house" :label="__('House')" :options="$houses" keyed :placeholder="__('All houses')" wire:model.live="house" :disabled="$class === null" dusk="filter-house" />

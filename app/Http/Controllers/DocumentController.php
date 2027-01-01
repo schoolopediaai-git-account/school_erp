@@ -97,7 +97,7 @@ class DocumentController extends Controller
      * Any origin may read it (CORS): the app's web build draws images on a
      * canvas, which needs that header, and nothing here is private anyway.
      */
-    public function publicFile(string $path): StreamedResponse
+    public function publicFile(string $path): StreamedResponse|BinaryFileResponse
     {
         // Flysystem normalises the path, but a traversal attempt should be a
         // refusal rather than something we hand to the filesystem and hope.
@@ -106,6 +106,16 @@ class DocumentController extends Controller
         $disk = Storage::disk('public');
 
         abort_unless($disk->exists($path), 404);
+
+        // A video is asked for in parts: an iPhone plays it no other way, and
+        // moving forward needs it everywhere.
+        if (str_ends_with(strtolower($path), '.mp4')) {
+            return response()->file($disk->path($path), [
+                'Content-Type' => 'video/mp4',
+                'Cache-Control' => 'public, max-age=3600',
+                'Access-Control-Allow-Origin' => '*',
+            ]);
+        }
 
         return $disk->response($path, basename($path), [
             'Content-Type' => $disk->mimeType($path) ?: 'application/octet-stream',

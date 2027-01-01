@@ -66,7 +66,7 @@
                     accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png,image/webp"
                     aria-label="{{ __('Notice document') }}"
                     aria-describedby="notice-attachment-helper"
-                    class="max-w-full text-body file:mr-3 file:border file:border-line-strong file:bg-transparent file:px-3 file:py-1.5 file:font-mono file:text-sm file:tracking-[0.04em] file:text-ink file:uppercase"
+                    class="max-w-full text-body file:mr-3 file:border file:border-line-strong file:bg-transparent file:px-3 file:py-1.5 file:font-mono file:text-sm file:tracking-[0.04em] file:text-ink file:capitalize"
                 />
                 <p id="notice-attachment-helper" class="font-mono text-sm tracking-[0.06em] text-ink-muted">
                     {{ $editing?->hasAttachment() ? __('Choosing a file replaces the one above.') : __('PDF, Word or a photo, up to 10 MB.') }}

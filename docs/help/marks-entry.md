@@ -79,10 +79,10 @@ the result that is typed in — *Notebook out of 10*, *Term exam out of 80*.
 
 ## 3. Submit
 
-When every student has every box, **Submit marks**. The list is locked. **Next:
+When every student has every box, press **Finalize and Submit**. The list is locked. **Next:
 Science · VIII A ›** takes you straight to your next unfinished list.
 
-A submitted list can be **reopened** by the principal or a head (*Reopen*) if a mark
+A submitted list can be **reopened** only by the principal or the super admin (*Reopen*) if a mark
 must change. **Why reopen?** has to be filled in; the teacher then submits it again.
 
 ## Closing the whole exam
@@ -110,7 +110,8 @@ edit or delete this log.
 ## Worth knowing
 
 - **Optional subjects** list only the students who chose them (Academics →
-  Optional subjects).
+  Optional subjects). A **normal subject** taken off one student there leaves
+  that student out of its list too.
 - **A subject graded directly** (Art, say) has one **Grade** box a student. Type
   a grade on its scale — upper or lower case — and **AB** for absent (A may be a
   grade, so A alone is not absent here). The grades and what they mean are shown

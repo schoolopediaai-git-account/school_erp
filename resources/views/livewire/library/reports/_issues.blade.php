@@ -54,6 +54,9 @@
                     <td class="t-num px-2.5 py-3 text-right whitespace-nowrap" data-label="{{ __('Days late') }}">{{ $row['days_late'] ?: '—' }}</td>
                     <td class="px-4 py-3 md:pr-6" data-label="{{ __('Status') }}">
                         <span class="t-overline inline-block w-fit px-2 py-0.5 whitespace-nowrap {{ $tones[$row['state']] ?? '' }}">{{ $row['state_label'] }}</span>
+                        @if ($row['note'] !== '')
+                            <span class="mt-1 block max-w-64 text-sm text-ink-soft">{{ $row['note'] }}</span>
+                        @endif
                     </td>
                 </tr>
             @endforeach

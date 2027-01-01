@@ -22,15 +22,14 @@ use Laravel\Sanctum\Exceptions\MissingAbilityException;
  * each child has out and when they are due back; staff see their own. Both
  * may search the catalogue of the library they borrow from.
  *
- * **No ability, on purpose** - like /payslips. A parent's role carries no
- * library page, and being the parent (ParentScope) or the member of staff is
- * the permission: every lookup is limited to the token's own children or own
+ * Being the parent (ParentScope) or the member of staff is the first
+ * permission: every lookup is limited to the token's own children or own
  * staff record, so there is no id to tamper with. The librarian's pages stay
  * on the web behind library.*.
  *
- * A parent also needs the "Library books of my children" tick for the parent
- * role (library.child, Settings -> Permissions): without it
- * `403 missing_ability`. Staff reading their own books are not asked.
+ * Then the tick on Settings -> Permissions: "Library books of my children"
+ * (library.child) for a parent, "My library books" (library.own) for staff.
+ * Without it `403 missing_ability`.
  *
  * With the library switched off in the licence the whole of it is a plain
  * 403 `forbidden`, as payslips do for payroll.
@@ -88,8 +87,10 @@ class LibraryController extends Controller
             throw new AuthorizationException(__('The library is not part of this school’s licence.'));
         }
 
-        if (app(TeachingScope::class)->isParent($user) && ! $user->tokenCan(Abilities::CHILD_LIBRARY)) {
-            throw new MissingAbilityException([Abilities::CHILD_LIBRARY]);
+        $needs = app(TeachingScope::class)->isParent($user) ? Abilities::CHILD_LIBRARY : Abilities::OWN_LIBRARY;
+
+        if (! $user->tokenCan($needs)) {
+            throw new MissingAbilityException([$needs]);
         }
 
         return $user;

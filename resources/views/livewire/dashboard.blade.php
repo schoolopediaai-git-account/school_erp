@@ -185,11 +185,11 @@
             // 2026-12-13). Notes only: these tiles open other pages, there is
             // no list on the dashboard for them to narrow.
             $statNotes = [
-                'dashboard.figure-students' => __('Students on the roll this session.'),
+                'dashboard.figure-students' => __('Students enrolled this session.'),
                 'dashboard.figure-attendance' => $range === 'today' ? __('Share of students marked present today.') : __('Average share of students present on the days marked.'),
                 'dashboard.figure-staff-attendance' => $range === 'today' ? __('Share of staff marked present today.') : __('Average share of staff present on the days marked.'),
                 'dashboard.figure-leave' => __('Staff leave applications waiting for a decision.'),
-                'dashboard.leave-notes' => __('Parents’ leave notes waiting for your answer.'),
+                'dashboard.leave-notes' => __('Leave requests from parents waiting for your answer.'),
                 'dashboard.figure-enquiries' => __('Admission enquiries with a follow-up call due today.'),
             ];
         @endphp
@@ -442,7 +442,7 @@
 
             <div class="flex flex-wrap items-baseline gap-x-8 gap-y-2 border-t border-line-soft pt-4 pb-6">
                 @if ($attendance === [])
-                    <p class="text-sm text-ink-muted">{{ __('Nobody is on the roll this session yet.') }}</p>
+                    <p class="text-sm text-ink-muted">{{ __('Nobody is enrolled this session yet.') }}</p>
                 @elseif ($average !== null)
                     <p class="text-sm text-ink-muted">{{ __('Average') }} <span class="t-num font-medium text-ink">{{ number_format($average, 1) }}%</span></p>
                     <p class="text-sm text-ink-muted">{{ __('Best') }} <span class="t-num font-medium text-ink">{{ $best['code'] }} {{ number_format($best['percent'], 1) }}%</span></p>
@@ -676,7 +676,7 @@
             @if (! $schoolOpen)
                 <p class="text-sm text-ink-muted">{{ __('The school is shut today.') }}</p>
             @elseif ($sections === [])
-                <p class="text-sm text-ink-muted">{{ __('No section has students on the roll yet.') }}</p>
+                <p class="text-sm text-ink-muted">{{ __('No section has students enrolled yet.') }}</p>
             @else
                 <ul class="-mx-6 flex flex-col">
                     @foreach ($sections as $row)

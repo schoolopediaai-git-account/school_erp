@@ -2,11 +2,15 @@
 
 use App\Livewire\Academics\OptionalSubjects;
 use App\Models\Enrollment;
+use App\Models\Exam;
+use App\Models\ExamComponent;
+use App\Models\ExamMark;
 use App\Models\Lookup;
 use App\Models\Role;
 use App\Models\SchoolClass;
 use App\Models\Section;
 use App\Models\Student;
+use App\Models\StudentDroppedSubject;
 use App\Models\StudentSubject;
 use App\Models\User;
 use App\Services\AcademicStructureService;
@@ -206,10 +210,10 @@ it('shows a Stream column only where the class has streams this year', function 
 
 it('lists students only once a class and a section are picked', function () {
     Livewire::actingAs($this->user)->test(OptionalSubjects::class)
-        ->assertSee('Pick a class')->assertDontSee('Asha')
+        ->assertSee('Select class')->assertDontSee('Asha')
         ->set('classId', $this->class->id)
         ->assertSet('sectionId', null)
-        ->assertSee('Pick a section')->assertDontSee('Asha')
+        ->assertSee('Select section')->assertDontSee('Asha')
         ->set('sectionId', $this->a->id)
         ->assertSee('Asha')->assertSee('Bhim')->assertDontSee('Chandra')
         // Another class starts with no section.
@@ -247,7 +251,7 @@ it('lists who has which subject, of a section or the whole class', function () {
     Livewire::actingAs($this->user)
         ->withQueryParams(['class' => $this->class->id])
         ->test(OptionalSubjects::class)
-        ->assertSee('Pick a section')
+        ->assertSee('Select section')
         ->call('openTab', 'list')
         // Only those who have one.
         ->assertSee('Asha')->assertSee('Music')->assertDontSee('Bhim')->assertDontSee('Chandra')
@@ -271,4 +275,89 @@ it('shows a viewer the subjects and changes nothing for them', function () {
         ->call('setSubject', $this->bhim->id, $this->music->id, true);
 
     expect(StudentSubject::count())->toBe(1);
+});
+
+// ----------------------------------------------- normal subjects, one student
+
+it('takes a normal subject off one student, and gives it back', function () {
+    $codes = fn (Student $student) => $this->picker->subjectsFor($student->fresh())->pluck('code')->all();
+    expect($codes($this->asha))->toBe(['MATH']);
+
+    $screen = Livewire::actingAs($this->user)
+        ->withQueryParams(['class' => $this->class->id, 'section' => $this->a->id])
+        ->test(OptionalSubjects::class)
+        ->assertSee('Normal subjects')->assertSee('Mathematics')->assertDontSee('Does not take')
+        ->call('setNormal', $this->asha->id, $this->maths->id, false)
+        ->assertSee('Does not take: Mathematics');
+
+    expect($codes($this->asha))->toBe([])
+        ->and($codes($this->bhim))->toBe(['MATH'])
+        ->and(StudentDroppedSubject::sole()->dropped_by)->toBe($this->user->id);
+
+    // Optional here, or a student of another section: nothing happens.
+    $screen->call('setNormal', $this->asha->id, $this->music->id, false)
+        ->call('setNormal', $this->chandra->id, $this->maths->id, false);
+    expect(StudentDroppedSubject::count())->toBe(1);
+
+    $screen->call('setNormal', $this->asha->id, $this->maths->id, true)->assertDontSee('Does not take');
+    expect($codes($this->asha))->toBe(['MATH'])->and(StudentDroppedSubject::count())->toBe(0);
+});
+
+it('asks first when the student already has marks in the subject, and keeps them', function () {
+    $exam = Exam::create(['academic_session_id' => app(SchoolContext::class)->sessionId(), 'name' => 'Half Yearly', 'code' => 'HY', 'kind' => 'TERM']);
+    $part = ExamComponent::create(['exam_id' => $exam->id, 'school_class_id' => $this->class->id, 'title' => 'Written', 'source' => 'WRITTEN', 'marks' => 80]);
+    ExamMark::create(['exam_id' => $exam->id, 'exam_component_id' => $part->id, 'school_class_id' => $this->class->id, 'section_id' => $this->a->id,
+        'subject_id' => $this->maths->id, 'student_id' => $this->asha->id, 'marks' => 40]);
+
+    $screen = Livewire::actingAs($this->user)
+        ->withQueryParams(['class' => $this->class->id, 'section' => $this->a->id])
+        ->test(OptionalSubjects::class)
+        ->call('setNormal', $this->asha->id, $this->maths->id, false)
+        ->assertSee('already has marks in Mathematics');
+    expect(StudentDroppedSubject::count())->toBe(0);
+
+    $screen->call('cancelDrop')->assertDontSee('already has marks');
+    expect(StudentDroppedSubject::count())->toBe(0);
+
+    $screen->call('setNormal', $this->asha->id, $this->maths->id, false)->call('confirmDrop')->assertDontSee('already has marks');
+    expect(StudentDroppedSubject::count())->toBe(1)->and(ExamMark::count())->toBe(1);
+});
+
+it('shows normal subjects of a class that has no optional ones', function () {
+    Livewire::actingAs($this->user)
+        ->withQueryParams(['class' => $this->other->id, 'section' => $this->a->id])
+        ->test(OptionalSubjects::class)
+        ->assertSee('Dev')->assertSee('Mathematics')
+        ->assertSee('This section has no optional subjects.')
+        ->assertDontSee('Choose subjects')
+        ->call('openTab', 'list')
+        ->assertSee('Dev')->assertSee('Mathematics')->assertDontSee('setNormal(', false);
+});
+
+it('lets nobody without the change permission touch normal subjects', function () {
+    $role = Role::where('code', 'vice_principal')->firstOrFail();
+    app(PermissionService::class)->setMany($role, ['academics.optionals', 'students.all'], true);
+    app(PermissionService::class)->setMany($role, ['academics.optionals:edit'], false);
+    app(RoleAbilities::class)->forget();
+
+    Livewire::actingAs(User::factory()->create(['role_id' => $role->id]))
+        ->withQueryParams(['class' => $this->class->id, 'section' => $this->a->id])
+        ->test(OptionalSubjects::class)
+        ->assertSee('Mathematics')->assertDontSee('setNormal(', false)
+        ->call('setNormal', $this->bhim->id, $this->maths->id, false);
+
+    expect(StudentDroppedSubject::count())->toBe(0);
+});
+
+it('forgets who does not take a subject once it is optional or the student changes class', function () {
+    $session = app(SchoolContext::class)->sessionId();
+    $this->picker->setNormal($this->asha, $this->maths, false);
+    $this->picker->setNormal($this->bhim, $this->maths, false);
+
+    Enrollment::where('student_id', $this->bhim->id)->update(['school_class_id' => $this->other->id]);
+    expect($this->picker->dropped($session))->toBe([$this->maths->id => [$this->asha->id => true]]);
+
+    $this->picker->setOptional($this->class, $this->maths, true);
+    expect($this->picker->dropped($session))->toBe([])
+        ->and(fn () => $this->picker->setNormal($this->asha, $this->maths, false))->toThrow(RuntimeException::class, 'not a normal subject in Class VIII');
 });

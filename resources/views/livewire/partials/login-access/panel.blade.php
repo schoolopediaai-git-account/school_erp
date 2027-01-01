@@ -131,8 +131,8 @@
         <p class="text-sm leading-5 text-ink-muted">
             @if ($pagesFor === 'app')
                 {{ $user->role?->isForParents()
-                    ? __('Listed the way a parent’s app is laid out: the bar at the bottom, the tiles on Home, Smart class and the cards on Home.')
-                    : __('Listed the way the staff’s app is laid out: the bar at the bottom, the tiles on Home and the More list, Smart class, Chat and the cards on Home. A screen marked “Soon” is not on the app yet.') }}
+                    ? __('Listed the way a parent’s app is laid out: the bar at the bottom, the tiles on Home and the cards on Home.')
+                    : __('Listed the way the staff’s app is laid out: the bar at the bottom, the tiles on Home and the More list, Chat and the cards on Home. A screen marked “Soon” is not on the app yet.') }}
             @endif
             {{ __('Many ticks work in both places: ticking one on one side ticks it on the other.') }}
         </p>

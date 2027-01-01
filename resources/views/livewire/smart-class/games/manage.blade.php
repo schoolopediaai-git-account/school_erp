@@ -54,13 +54,13 @@
             <div class="w-full sm:w-56">
                 <x-form.select name="class" wire:model.live="class" :label="__('Class')" keyed
                     :options="$classes->mapWithKeys(fn ($c) => [$c->id => $c->name.($c->is_active ? '' : ' ('.__('hidden').')')])->all()"
-                    :placeholder="__('Choose a class')" dusk="pick-class" />
+                    :placeholder="__('Select class')" dusk="pick-class" />
             </div>
         @endunless
         <div class="w-full sm:w-64">
             <x-form.select name="book" wire:model.live="book" :label="__('Book')" keyed
                 :options="$books->mapWithKeys(fn ($b) => [$b->id => $b->name.($b->is_active ? '' : ' ('.__('hidden').')')])->all()"
-                :placeholder="$general || $class ? __('Choose a book') : __('Choose the class first')"
+                :placeholder="$general || $class ? __('Select book') : __('Select book')"
                 :disabled="! $general && ! $class" dusk="pick-book" />
         </div>
         <p class="text-sm text-ink-muted sm:pb-3" wire:loading wire:target="class,book,tab,openChapter">{{ __('Loading…') }}</p>

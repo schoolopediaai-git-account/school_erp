@@ -23,7 +23,7 @@ function directorTicks(): array
 {
     return [
         ...Abilities::ALWAYS,
-        'notices.view', 'chat.use', 'chat.send_files',
+        'notices.view', 'chat.use', 'chat.send_files', 'library.own',
         'fees.dues', 'reports.fees.dues', 'reports.fees.defaulters', 'accounts.dashboard',
         'reports.attendance.staff', 'students.incomplete', 'fees.relief.approve',
         'dashboard.welcome', 'dashboard.quick-services', 'dashboard.notices',

@@ -23,12 +23,12 @@
                         :options="$exams->mapWithKeys(fn ($e) => [$e->id => $e->name])->all()" />
                 </div>
                 <div wire:key="att-class-{{ $examId }}">
-                    <x-form.select name="attendanceClass" :label="__('Class')" keyed :placeholder="__('Pick a class')" wire:model.live="classId"
+                    <x-form.select name="attendanceClass" :label="__('Class')" keyed :placeholder="__('Select class')" wire:model.live="classId"
                         :disabled="$classOptions === []" :options="$classOptions" />
                 </div>
                 <div wire:key="att-section-{{ $examId }}-{{ $classId }}">
                     <x-form.select name="attendanceSection" :label="__('Section')" keyed
-                        :placeholder="$classId ? __('Pick a section') : __('Pick a class first')" wire:model.live="sectionId"
+                        :placeholder="$classId ? __('Select section') : __('Select section')" wire:model.live="sectionId"
                         :disabled="! $classId || $sectionOptions === []" :options="$sectionOptions" />
                 </div>
             </div>

@@ -68,7 +68,7 @@
                         keyed
                         required
                         :options="$sectionOptions"
-                        :placeholder="$sectionOptions ? __('Pick a section') : __('No sections')"
+                        :placeholder="$sectionOptions ? __('Select section') : __('No sections')"
                         :disabled="! $sectionOptions"
                         wire:model.live="section"
                     />
@@ -245,7 +245,7 @@
 
                     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <p class="text-sm text-ink-muted">
-                            {{ __('Somebody missing from the list? Only teaching staff on the roll are shown — tick "Teaching staff" on their staff record.') }}
+                            {{ __('Somebody missing from the list? Only teaching staff enrolled are shown — tick "Teaching staff" on their staff record.') }}
                         </p>
                         <div class="flex shrink-0 flex-wrap gap-2">
                             @if ($canEdit && $manySections && $sheet['subjects']->contains(fn ($r) => $r['teacher']))
@@ -267,7 +267,7 @@
             @else
                 {{-- A new class starts with no section picked: say what to do next. --}}
                 <div class="flex flex-col items-start gap-3 self-start border-l-[3px] border-l-line-strong bg-surface-sunk px-6 py-8" dusk="pick-a-section">
-                    <p class="t-overline text-ink-muted">{{ __('Pick a section') }}</p>
+                    <p class="t-overline text-ink-muted">{{ __('Select section') }}</p>
                     <p class="text-sm text-ink-muted">{{ __('Choose a section of this class to set its class teacher and subject teachers.') }}</p>
                 </div>
             @endif

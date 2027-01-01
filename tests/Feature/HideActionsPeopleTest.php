@@ -291,13 +291,13 @@ it('opens the staff register read-only for a viewer, with no holiday controls', 
         ->assertDontSee('Declare holiday')
         ->assertSee('Nobody has marked the staff register for this day yet.')
         ->assertDontSee('Fill empty')
-        ->assertDontSee('Save the register as shown');
+        ->assertDontSee('Save attendance');
 
     Livewire::actingAs($this->admin)->test(StaffAttendanceScreen::class)
         ->assertSee('Declare holiday')
         ->assertSee('Asha')
         ->assertSee('Fill empty')
-        ->assertSee('Save the register as shown');
+        ->assertSee('Save attendance');
 });
 
 // --------------------------------------------------------------- leave

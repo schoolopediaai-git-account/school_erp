@@ -28,7 +28,7 @@
                 <div class="flex flex-col gap-5">
                     @if ($mode === 'class')
                         <div class="grid gap-4 sm:grid-cols-2">
-                            <x-form.select name="classId" wire:model.live="classId" keyed :label="__('Class')" :placeholder="__('Choose a class')"
+                            <x-form.select name="classId" wire:model.live="classId" keyed :label="__('Class')" :placeholder="__('Select class')"
                                 :options="$classes" />
                             @if ($classId && count($sections) > 0)
                                 <div wire:key="sections-{{ $classId }}">

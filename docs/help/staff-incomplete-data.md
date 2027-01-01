@@ -36,7 +36,7 @@ opening each record.
 - Pick a **Designation**, or **Teaching** / **Non-teaching**, to count only
   those staff.
 
-Only staff **on the roll** are counted: status Active or On leave. Somebody
+Only staff **enrolled** are counted: status Active or On leave. Somebody
 who has resigned, retired or been removed is not counted.
 
 ## Fill in a missing detail

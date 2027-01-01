@@ -952,16 +952,45 @@ class FeeCalculationService
     }
 
     /**
+     * A line whose fee an imported payment cleared: its late fee still unpaid
+     * comes off, the part paid or waived stays (owner, 2026-12-30). The fee
+     * was paid before the ERP; the late fee is only there because the ERP
+     * did not know yet. A line still owing its fee is left as it is.
+     *
+     * @return float what came off
+     */
+    public function dropUnpaidFineOnCleared(FeeDemand $demand, Carbon|string|null $on = null): float
+    {
+        if (! $demand->isOpen() || $this->isCarriedForward($demand) || $this->unpaidFee($demand) > 0.004) {
+            return 0.0;
+        }
+
+        $posted = $this->postedFine($demand);
+        $waived = min($posted, $this->fineWaivedSoFar($demand));
+        // As fineSettled(): a waiver wins, only the rest counts as paid.
+        $keep = Money::paise($waived + min($this->finePaidSoFar($demand), max(0.0, $posted - $waived)));
+        $cut = Money::paise($posted - $keep);
+
+        if ($cut <= 0.004) {
+            return 0.0;
+        }
+
+        $this->cutFineTo($demand, $keep, Carbon::parse($on ?? now()), 'Late fee off: fee was paid before the ERP (old payments import)');
+
+        return $cut;
+    }
+
+    /**
      * Take an open line's late fee down to $keep (what was paid or waived of
      * it): every fine entry reversed, $keep posted again. A Waive fine entry
      * stays as it is - $keep already holds it.
      */
-    private function cutFineTo(FeeDemand $demand, float $keep, Carbon $on): void
+    private function cutFineTo(FeeDemand $demand, float $keep, Carbon $on, string $reason = 'Late fee off: fee cleared with a concession or waiver'): void
     {
         $fines = $demand->entries()->ofType(FeeLedgerEntry::FINE)->whereNull('reversal_of_id')->whereDoesntHave('reversedBy')->get();
 
         foreach ($fines as $entry) {
-            $this->ledger->reverse($entry, 'Late fee off: fee cleared with a concession or waiver');
+            $this->ledger->reverse($entry, $reason);
         }
 
         if ($keep > 0.004) {

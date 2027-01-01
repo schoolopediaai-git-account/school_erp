@@ -62,7 +62,7 @@
                 <x-form.select name="class" :label="__('Class')" :options="$classes" :placeholder="__('All classes')" class="lg:w-36" wire:model.live="class" />
                 {{-- A section belongs to a class, so it waits for one. --}}
                 <x-form.select name="section" :label="__('Section')" :options="$sections" keyed
-                    :placeholder="$class ? __('All sections') : __('Pick a class first')" :disabled="! $class" class="lg:w-36" wire:model.live="section" />
+                    :placeholder="$class ? __('All sections') : __('Select section')" :disabled="! $class" class="lg:w-36" wire:model.live="section" />
             </div>
 
             <div class="flex items-center gap-4 lg:ml-auto lg:pb-1">

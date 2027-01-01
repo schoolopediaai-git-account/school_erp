@@ -174,7 +174,7 @@ it('lists every student on the roll, in class, section and roll order', function
 
 it('narrows by class, then section, and drops the section when the class changes', function () {
     $c = Livewire::test(FeeOverview::class)
-        ->assertSee('Pick a class first')
+        ->assertSee('Select section')
         ->set('class', $this->five->id);
 
     expect(foNames($c))->toBe(['Asha', 'Bina', 'Chetan']);

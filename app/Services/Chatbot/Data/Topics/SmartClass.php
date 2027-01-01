@@ -12,6 +12,7 @@ use App\Services\SmartClass\ElibraryCatalogue;
 use App\Services\SmartClass\ElibraryReport;
 use App\Support\Access\ElibraryScope;
 use App\Support\Chatbot\ChatReply;
+use App\Support\License\LicenseModules;
 use App\Support\SmartClass\SmartClassModules;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -64,7 +65,7 @@ final class SmartClass extends Topic
 
     public function questions(): array
     {
-        return [
+        $questions = [
             // Before elibrary_shelf: "which e-library PDFs were opened most" fits both.
             'elibrary_opened' => [
                 'label' => 'Which E-library PDFs were opened most this month?',
@@ -105,6 +106,12 @@ final class SmartClass extends Topic
                 'properties' => [],
             ],
         ];
+
+        // What is taken out of the ERP (LicenseModules::withdrawn) is not a question any more.
+        return array_filter($questions, fn (array $question) => array_filter(
+            $question['abilities'],
+            fn (string $ability) => ! LicenseModules::isOff($ability, []),
+        ) !== []);
     }
 
     public function answer(Ask $ask): ChatReply

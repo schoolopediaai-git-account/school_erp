@@ -205,6 +205,14 @@ Route::get('/gallery/player/{video}', GalleryPlayerController::class)
     ->withoutMiddleware('web')
     ->name('gallery.player');
 
+// The same page for an MP4 post: the token is GalleryMedia::playerToken().
+Route::get('/gallery/player/file/{media}/{token}', [GalleryPlayerController::class, 'file'])
+    ->whereNumber('media')
+    ->where('token', '[a-f0-9]{32}')
+    ->middleware('throttle:120,1')
+    ->withoutMiddleware('web')
+    ->name('gallery.player.file');
+
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'create'])->name('login');
     Route::post('/login', [LoginController::class, 'store'])->name('login.store');
@@ -594,6 +602,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/overdue', Library\OverdueBooks::class)->middleware('can:library.overdue')->name('overdue');
         // The same page for a class teacher: their own class's late books, read only (§12).
         Route::get('/overdue/my-class', Library\OverdueBooks::class)->middleware('can:library.class-late')->name('class-late');
+        // A member of staff's own books, read only (owner, 2026-12-31).
+        Route::get('/mine', Library\MyBooks::class)->middleware('can:library.own')->name('mine');
         Route::get('/reports', Library\Reports::class)->middleware('can:library.reports')->name('reports');
         Route::get('/setup', Library\LibrarySetup::class)->middleware('can:library.setup')->name('setup');
     });

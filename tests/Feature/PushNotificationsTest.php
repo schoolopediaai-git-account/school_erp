@@ -245,7 +245,7 @@ it('forgets every phone on sign-out everywhere, and when the login is blocked', 
 
 // ---------------------------------------------------------- notification push
 
-it('pushes an approved leave note to every phone of the parent, and still rings the bell', function () {
+it('pushes an approved leave request to every phone of the parent, and still rings the bell', function () {
     pushPhone($this->parent, 'dad-phone');
     pushPhone($this->parent, 'dad-tablet');
     pushPhone($this->raviParent, 'other-family');
@@ -259,7 +259,7 @@ it('pushes an approved leave note to every phone of the parent, and still rings 
     expect($pushes)->toHaveCount(2)
         ->and(collect($pushes)->pluck('token')->sort()->values()->all())->toBe(['dad-phone', 'dad-tablet']);
 
-    expect($pushes[0]['notification'])->toBe(['title' => 'Leave note approved', 'body' => 'Tushar’s leave note was approved.'])
+    expect($pushes[0]['notification'])->toBe(['title' => 'Leave request approved', 'body' => 'Tushar’s leave request was approved.'])
         ->and($pushes[0]['data'])->toBe(['route' => '/more/child-leave', 'type' => 'child-leave.decided', 'id' => (string) $note->id])
         ->and($pushes[0]['android']['priority'])->toBe('high')
         ->and($pushes[0]['android']['notification']['channel_id'])->toBe('erp_default');
@@ -415,7 +415,7 @@ it('sends nothing for the same status again, and a correction when it changes', 
     expect(pushesOfType('attendance')[2]['notification']['body'])->toBe('Tushar was marked on half day on 13/10/2026.');
 });
 
-it('sends no attendance push for a Leave the approved leave note wrote', function () {
+it('sends no attendance push for a Leave the approved leave request wrote', function () {
     pushPhone($this->parent, 'dad-phone');
 
     $note = pushLeaveNote('2026-10-14', '2026-10-14');

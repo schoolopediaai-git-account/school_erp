@@ -173,7 +173,7 @@
                         <input id="content-import-file" type="file" dusk="content-import-file"
                             accept=".json,application/json"
                             wire:model="file"
-                            class="block w-full min-w-0 text-sm text-ink-soft file:mr-4 file:cursor-pointer file:border file:border-line-strong file:bg-surface-raised file:px-3 file:py-2 file:font-mono file:text-xs file:uppercase file:tracking-[0.06em] file:text-ink hover:file:bg-surface-sunk" />
+                            class="block w-full min-w-0 text-sm text-ink-soft file:mr-4 file:cursor-pointer file:border file:border-line-strong file:bg-surface-raised file:px-3 file:py-2 file:font-mono file:text-xs file:capitalize file:tracking-[0.06em] file:text-ink hover:file:bg-surface-sunk" />
                     @endif
 
                     <p class="text-sm text-ink-muted" wire:loading wire:target="file">{{ __('Uploading and checking…') }}</p>

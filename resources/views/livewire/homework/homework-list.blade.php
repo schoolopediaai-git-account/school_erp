@@ -78,7 +78,7 @@
                         :label="__('Section')"
                         :options="$sections"
                         keyed
-                        :placeholder="$class ? __('All sections') : __('Pick a class first')"
+                        :placeholder="$class ? __('All sections') : __('Select section')"
                         :disabled="! $class"
                         class="lg:w-36"
                         wire:model.live="section"
@@ -278,7 +278,7 @@
             </dl>
 
             <section class="flex flex-col gap-3" data-guide="hw-view-what">
-                <h3 class="t-title border-b border-line pb-4 text-xl">{{ __('What to do') }}</h3>
+                <h3 class="t-title border-b border-line pb-4 text-xl">{{ __('Homework details') }}</h3>
                 <p class="text-body leading-6 whitespace-pre-line text-ink-soft">{{ $viewing->description ?: __('Nothing more than the title.') }}</p>
             </section>
 

@@ -202,7 +202,7 @@ it('shows a receipt in fee collection, with the same total as the web report', f
 
     $response = $this->getJson('/api/v1/reports/fees-collection?from=2026-04-01&to=2026-05-31&show=receipts')
         ->assertOk()
-        ->assertJsonPath('data.subtitle', '1 Apr 2026 to 31 May 2026')
+        ->assertJsonPath('data.subtitle', '01/04/2026 to 31/05/2026')
         ->assertJsonPath('data.totals.collected', 16000)
         ->assertJsonPath('data.totals.relief', null)
         ->assertJsonPath('meta.total', 2)
@@ -534,7 +534,7 @@ it('drills the fee summary to a student collection', function () {
 
     [, , $own] = followDrill($this, 'fees-summary', appliedFilters($top), $chandu['drill']);
     expect($own['totals']['collected'])->toEqual($chandu['paid'])
-        ->and($own['subtitle'])->toBe('1 Apr 2026 to 12 May 2026 · Chandu Das');
+        ->and($own['subtitle'])->toBe('01/04/2026 to 12/05/2026 · Chandu Das');
 });
 
 it('drills head-wise students to their collection over the same dates', function () {

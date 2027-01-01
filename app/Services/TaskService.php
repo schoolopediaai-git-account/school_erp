@@ -110,7 +110,7 @@ class TaskService
         $staff = $this->assignees($assigner)->firstWhere('id', $staffId);
 
         if (! $staff) {
-            throw new DomainRefusal(__('Tasks can be given only to staff on the roll who are allowed to be given tasks.'), 'form.assign_to');
+            throw new DomainRefusal(__('Tasks can be given only to staff enrolled who are allowed to be given tasks.'), 'form.assign_to');
         }
 
         $todo = DB::transaction(fn () => Todo::create([

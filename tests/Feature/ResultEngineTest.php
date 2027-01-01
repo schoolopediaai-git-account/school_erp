@@ -9,7 +9,9 @@ use App\Models\AcademicSession;
 use App\Models\BoardProfileVersion;
 use App\Models\ClassTeacher;
 use App\Models\Enrollment;
+use App\Models\Family;
 use App\Models\GradeScale;
+use App\Models\Guardian;
 use App\Models\ReportFile;
 use App\Models\Result;
 use App\Models\ResultSetup;
@@ -32,6 +34,9 @@ use App\Services\ReportCardTemplateService;
 use App\Services\ReportFileService;
 use App\Services\ResultService;
 use App\Services\StudentSubjectService;
+use App\Support\Access\Abilities;
+use App\Support\Access\ParentScope;
+use App\Support\Access\TeachingScope;
 use App\Support\Context\SchoolContext;
 use App\Support\Lookups\LookupCatalogue;
 use App\Support\Printing\Letterhead;
@@ -186,6 +191,19 @@ it('weights the exams, grades, passes and ranks', function () {
         ->and($by['Dev']->rank)->toBe(2)
         ->and($by['Bela']->rank)->toBe(3)
         ->and($by['Dev']->section_rank)->toBe(2);
+});
+
+it('leaves a normal subject a student does not take out of their result and its total', function () {
+    ($this->fillTerm)($this->t1, ['90', '50', '20', '70'], ['80', '60', '25', '70'], ['10', '10', '10', '10'], ['A', 'B', 'C', 'B'], '70');
+    ($this->fillTerm)($this->t2, ['80', '50', '30', '70'], ['90', '60', '20', '70'], ['20', '20', '20', '20'], ['B', 'B', 'C', 'A'], '90');
+    app(StudentSubjectService::class)->setNormal($this->dev, $this->maths, false);
+
+    $this->results->generate(annual(), $this->admin);
+    $by = Result::query()->with('student')->get()->keyBy(fn ($r) => $r->student->first_name);
+
+    expect(collect($by['Dev']->subjects)->pluck('code')->all())->not->toContain('MATH')
+        ->and((float) $by['Dev']->max)->toBe(200.0)
+        ->and(collect($by['Bela']->subjects)->pluck('code')->all())->toContain('MATH');
 });
 
 it('lists the subjects on the marksheet in the order set on Exam subjects, the latest exam’s', function () {
@@ -890,12 +908,12 @@ it('gives a parent their own child’s published results, without the rank, and 
     $setup = annual();
     $this->results->generate($setup, $this->admin);
 
-    $family = \App\Models\Family::create(['school_id' => $this->school->id]);
+    $family = Family::create(['school_id' => $this->school->id]);
     $this->aarav->update(['family_id' => $family->id]);
     $parent = User::factory()->create(['role_id' => Role::firstOrCreate(['code' => 'parent'], ['name' => 'Parent'])->id]);
-    \App\Models\Guardian::create(['school_id' => $this->school->id, 'family_id' => $family->id, 'name' => 'Mr Shah', 'user_id' => $parent->id]);
-    app(\App\Support\Access\ParentScope::class)->forget();
-    Sanctum::actingAs($parent, \App\Support\Access\Abilities::for($parent));
+    Guardian::create(['school_id' => $this->school->id, 'family_id' => $family->id, 'name' => 'Mr Shah', 'user_id' => $parent->id]);
+    app(ParentScope::class)->forget();
+    Sanctum::actingAs($parent, Abilities::for($parent));
 
     // Made but not published: the school has not let anybody see it yet.
     $this->getJson("/api/v1/students/{$this->aarav->id}/results")->assertOk()->assertJsonCount(0, 'data');
@@ -930,7 +948,7 @@ it('gives a parent their own child’s published results, without the rank, and 
     $staffUser = User::factory()->create(['role_id' => Role::firstOrCreate(['code' => 'class_teacher'], ['name' => 'Class teacher'])->id]);
     $staff = Staff::factory()->create(['school_id' => $this->school->id, 'status' => 'ACTIVE', 'user_id' => $staffUser->id]);
     ClassTeacher::create(['school_id' => $this->school->id, 'academic_session_id' => $this->session->id, 'school_class_id' => $this->eight->id, 'section_id' => $this->a->id, 'staff_id' => $staff->id]);
-    app(\App\Support\Access\TeachingScope::class)->forget();
+    app(TeachingScope::class)->forget();
     Sanctum::actingAs($staffUser, ['students.view', 'exams.results']);
 
     $staffView = $this->getJson("/api/v1/students/{$this->bela->id}/results")->assertOk();

@@ -120,7 +120,7 @@ final class ParentIntents
             'en' => 'Nothing is due today.',
         ],
         'fees_total' => [
-            'en' => 'Still to pay this session: :amount.',
+            'en' => 'Total outstanding this session: :amount.',
         ],
         'fees_next' => [
             'en' => 'Next: :label, :amount, due on :date.',

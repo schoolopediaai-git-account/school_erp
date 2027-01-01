@@ -11,6 +11,7 @@ use App\Models\Library\LibraryCopy;
 use App\Models\Library\LibraryFine;
 use App\Models\Library\LibraryIssue;
 use App\Models\Library\LibraryMember;
+use App\Models\Role;
 use App\Models\Staff;
 use App\Models\Student;
 use App\Services\Library\LibraryBookService;
@@ -21,45 +22,58 @@ use App\Services\Library\LibraryMembershipService;
 use App\Support\Academics\ClassSectionOptions;
 use App\Support\Access\LibraryScope;
 use App\Support\Fees\Money;
+use App\Support\Lookups\LookupCatalogue;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Url;
 use Livewire\Component;
+use Livewire\WithPagination;
 
 /**
- * The counter (LIBRARY_PLAN.md §7; L-13): the librarian's main page. Two
- * jobs, one at a time, each with one big box that a barcode scanner types
- * into (the code, then Enter) as well as a person does.
+ * The counter (LIBRARY_PLAN.md §7; L-13): the librarian's main page. The big
+ * box at the top gives books; the list below it holds every book that is
+ * out, and takes them back. A barcode scanner types into either box (the
+ * code, then Enter) as well as a person does.
  *
- *   Lend      - the box first finds the borrower (name, admission number,
+ *   Give      - the box first finds the borrower (name, admission number,
  *               employee code, or the ID card's barcode, which carries the
  *               same number; or pick them from a class), then takes book
  *               numbers or a title into a list, each one checked as it goes
- *               in. "Lend" sends the list in one go.
- *   Take back - the box takes a book number and shows who has it; Enter
- *               again (or the button) takes it back. Damaged and Lost are
- *               buttons beside it.
+ *               in. "Give" sends the list in one go.
+ *   Take back - "Books given out" has one row for each book, with its own
+ *               Take back button (owner, 2026-12-31). It opens a pop-up with
+ *               who has the book, how late it is and the fine, where the book
+ *               is marked good, damaged or lost. A book number scanned into
+ *               the list's search opens the same pop-up.
  *
- * Renew and "Wrong entry" sit on the borrower's books in hand. After every
- * action the box empties and takes the focus again, so the next scan lands
- * in it. All the rules live in LibraryCirculationService and
- * LibraryMembershipService; this screen only asks them and says the answer.
+ * Students and staff are two separate sides (owner, 2026-12-31): each has
+ * its own tab, people and list of books out. Somebody of the other side
+ * typed into the box is answered with a button that opens them there.
+ *
+ * Renew and "Wrong entry" sit on the same rows. After every action the box
+ * just used takes the focus again, so the next scan lands in it. All the
+ * rules live in LibraryCirculationService and LibraryMembershipService; this
+ * screen only asks them and says the answer.
  */
 class Counter extends Component
 {
-    use InteractsWithToasts;
+    use InteractsWithToasts, WithPagination;
 
-    public const MODE_LEND = 'lend';
+    public const PEOPLE_STUDENTS = 'students';
 
-    public const MODE_RETURN = 'return';
+    public const PEOPLE_STAFF = 'staff';
 
-    /** Done just now, kept on the page for reassurance. */
-    private const RECENT = 6;
+    /** Rows of "Books given out" on one page, and the name of its page number. */
+    private const OUT_PER_PAGE = 15;
 
-    #[Url]
-    public string $mode = self::MODE_LEND;
+    private const OUT_PAGE = 'out';
+
+    /** The side being worked on: students or staff. */
+    #[Url(as: 'for')]
+    public string $people = self::PEOPLE_STUDENTS;
 
     /** The borrower, "student:12" or "staff:4" - in the URL so Members can link here. */
     #[Url]
@@ -76,6 +90,13 @@ class Counter extends Component
 
     public ?int $section = null;
 
+    /** Picking a staff member from a department, a designation or a role. */
+    public ?int $department = null;
+
+    public ?int $designation = null;
+
+    public ?int $role = null;
+
     /** Copies in the lending list. @var list<int> */
     public array $basket = [];
 
@@ -85,14 +106,26 @@ class Counter extends Component
     /** Why more than the limit is lent, when it is. */
     public string $overrideReason = '';
 
-    /** A plain sentence under the box: ['kind' => error|warning|info, 'text' => ..., 'copy' => ?int]. @var array<string, mixed>|null */
+    /** A plain sentence under the box: ['kind' => error|warning|info, 'text' => ..., 'copy' => ?int, 'who' => ?string]. @var array<string, mixed>|null */
     public ?array $notice = null;
 
-    /** The copy shown for taking back. */
+    /** The search over the books given out. */
+    public string $find = '';
+
+    /** A plain sentence over that list: ['kind' => ..., 'text' => ..., 'who' => ?string]. @var array<string, mixed>|null */
+    public ?array $outNotice = null;
+
+    /** The copy in the Take back pop-up. */
     public ?int $returning = null;
 
-    /** Damaged or lost, waiting for the confirm. */
-    public ?string $confirmingCondition = null;
+    /** How it came back: good, damaged or lost. */
+    public string $condition = LibraryIssue::CONDITION_OK;
+
+    /** The day the book came back, Y-m-d: today unless it is changed. */
+    public string $returnedOn = '';
+
+    /** Anything to remember about the book coming back. Optional. */
+    public string $returnNote = '';
 
     /** What a damaged or lost copy is charged - the book's price until the librarian changes it. */
     public string $fineAmount = '';
@@ -110,31 +143,38 @@ class Counter extends Component
 
     public string $cancelReason = '';
 
-    /** @var list<array{kind: string, text: string, at: string, fines?: list<int>}> */
-    public array $recent = [];
-
     public function mount(): void
     {
         abort_unless(Gate::allows('library.counter'), 403);
 
-        if (! in_array($this->mode, [self::MODE_LEND, self::MODE_RETURN], true)) {
-            $this->mode = self::MODE_LEND;
+        if ($this->who !== '' && $this->person() === null) {
+            $this->who = '';
         }
 
-        if ($this->who !== '' && $this->person() === null) {
+        if ($this->people !== self::PEOPLE_STAFF) {
+            $this->people = self::PEOPLE_STUDENTS;
+        }
+
+        // A link from Members names the person: open their side.
+        if ($this->who !== '') {
+            $this->people = $this->sideOf($this->who);
+        }
+
+        if ($this->people === self::PEOPLE_STAFF && ! $this->hasStaffSide()) {
+            $this->people = self::PEOPLE_STUDENTS;
             $this->who = '';
         }
 
         $this->dueOn = $this->defaultDue();
     }
 
-    public function switchMode(string $mode): void
+    /** Students or Staff - the other side starts clean. */
+    public function switchPeople(string $people): void
     {
-        $this->mode = $mode === self::MODE_RETURN ? self::MODE_RETURN : self::MODE_LEND;
+        $this->openSide($people === self::PEOPLE_STAFF && $this->hasStaffSide() ? self::PEOPLE_STAFF : self::PEOPLE_STUDENTS);
         $this->term = '';
         $this->searched = '';
         $this->notice = null;
-        $this->returning = null;
         $this->focusBox();
     }
 
@@ -146,13 +186,7 @@ class Counter extends Component
         $this->searched = '';
         $this->notice = null;
 
-        if ($this->library() === null) {
-            return;
-        }
-
-        if ($this->mode === self::MODE_RETURN) {
-            $term === '' ? ($this->returning ? $this->takeBack() : null) : $this->findForReturn($term);
-        } elseif ($term !== '') {
+        if ($this->library() !== null && $term !== '') {
             $this->who === '' ? $this->findBorrower($term) : $this->findBook($term);
         }
 
@@ -171,11 +205,15 @@ class Counter extends Component
             return;
         }
 
+        $this->openSide($this->sideOf($who));
+        $this->who = $who;
+        $this->term = '';
         $this->basket = [];
         $this->overrideReason = '';
         $this->dueOn = $this->defaultDue();
         $this->searched = '';
         $this->notice = null;
+        $this->outNotice = null;
         $this->resetValidation();
         $this->focusBox();
     }
@@ -199,8 +237,23 @@ class Counter extends Component
         $this->section = null;
     }
 
+    /** Class and section back to nothing chosen; the list goes with them. */
+    public function clearClass(): void
+    {
+        $this->class = null;
+        $this->section = null;
+        $this->focusBox();
+    }
+
+    /** The staff filters back to nothing chosen. */
+    public function clearStaffFilters(): void
+    {
+        $this->reset(['department', 'designation', 'role']);
+        $this->focusBox();
+    }
+
     /** A non-member at a library that does not make members by itself: "make a member now?" - yes. */
-    #[Can('library.counter:add')]
+    #[Can('library.members:add')]
     public function makeMember(LibraryMembershipService $membership): void
     {
         $library = $this->library();
@@ -318,58 +371,184 @@ class Counter extends Component
         );
 
         $this->toast($message);
-        $this->remember('lend', $message);
+
+        // The books just given are on top of the list below.
+        $this->find = '';
+        $this->outNotice = null;
+        $this->resetPage(self::OUT_PAGE);
         $this->clearBorrower();
     }
 
     /* ------------------------------------------------------- take back */
 
-    /** Take back the copy on show: fine, or - after the confirm - damaged or lost. */
-    public function takeBack(?string $condition = null, ?LibraryCirculationService $circulation = null): void
+    public function updatedFind(): void
     {
-        if ($this->denies('library.counter:edit')) {
+        $this->outNotice = null;
+        $this->resetPage(self::OUT_PAGE);
+    }
+
+    /**
+     * Enter (or a scan) in the list's search: a book number opens its Take
+     * back pop-up, and so does a name that leaves one book in the list.
+     */
+    public function findOut(): void
+    {
+        $term = trim($this->find);
+        $this->outNotice = null;
+        $this->resetPage(self::OUT_PAGE);
+        $library = $this->library();
+
+        if ($library === null || $term === '') {
             return;
         }
 
-        $circulation ??= app(LibraryCirculationService::class);
-        $condition ??= $this->confirmingCondition ?? LibraryIssue::CONDITION_OK;
-        $this->confirmingCondition = null;
+        $circulation = app(LibraryCirculationService::class);
+        $copy = app(LibraryBookService::class)->findCopy($term);
+
+        if ($copy === null) {
+            $matches = $circulation->openIssues($library, $this->memberType(), $term)->limit(2)->get();
+
+            // Several stay in the list to choose from; none, and the list says so.
+            if ($matches->count() === 1) {
+                $this->showReturn($matches->first()->library_copy_id);
+            }
+
+            return;
+        }
+
+        $this->find = '';
+
+        if ($copy->library_id !== $library->id) {
+            $theirs = $copy->library;
+            $this->outNotice = ['kind' => 'error', 'text' => app(LibraryScope::class)->libraries()->contains('id', $copy->library_id)
+                ? __('Book :no belongs to :library. Switch to it at the top of the page to take it back.', ['no' => $copy->accession_no, 'library' => $theirs?->name])
+                : __('Book :no belongs to :library. Send it to that library.', ['no' => $copy->accession_no, 'library' => $theirs?->name ?? __('another library')])];
+        } elseif ($copy->status !== LibraryCopy::STATUS_ISSUED) {
+            $this->outNotice = ['kind' => 'info', 'text' => __('Book :no was not given out. It is marked “:status”.', ['no' => $copy->accession_no, 'status' => mb_strtolower(LibraryCopy::statusLabel($copy->status))])];
+        } else {
+            // With a student or with staff: the pop-up names who has it.
+            $this->showReturn($copy->id);
+        }
+
+        $this->focusBox('out-box');
+    }
+
+    /** Open the Take back pop-up for a book that is out. */
+    public function showReturn(int $copyId): void
+    {
+        $this->term = '';
+        $this->searched = '';
+        $this->notice = null;
+        $this->outNotice = null;
+        $this->resetCondition();
+        $this->returnNote = '';
+        $this->returnedOn = today()->toDateString();
+        $this->resetValidation(['returnNote', 'returnedOn']);
+        $this->returning = $this->ownCopy($copyId)?->id;
+    }
+
+    public function closeReturn(): void
+    {
+        $this->returning = null;
+        $this->returnNote = '';
+        $this->returnedOn = '';
+        $this->resetValidation(['returnNote', 'returnedOn']);
+        $this->resetCondition();
+        $this->focusBox('out-box');
+    }
+
+    private function resetCondition(): void
+    {
+        $this->condition = LibraryIssue::CONDITION_OK;
+        $this->fineAmount = '';
+        $this->resetValidation('fineAmount');
+    }
+
+    /** Good, damaged or lost - chosen in the pop-up, saved only by its button. */
+    public function chooseCondition(string $condition): void
+    {
+        $this->resetCondition();
+
+        if (! in_array($condition, [LibraryIssue::CONDITION_DAMAGED, LibraryIssue::CONDITION_LOST], true)) {
+            return;
+        }
+
+        $this->condition = $condition;
+
+        // The book's price, ready to change - where this library charges.
+        $copy = $this->ownCopy($this->returning);
+        $open = $copy ? app(LibraryCirculationService::class)->openIssueFor($copy) : null;
+
+        if ($open && $this->library()?->fine_enabled) {
+            $open->setRelation('copy', $copy);
+            $this->fineAmount = app(LibraryFineService::class)->bookPrice($open) ?? '0';
+        }
+    }
+
+    /** The day typed in the pop-up, or null when it is not a date. */
+    private function returnDay(): ?Carbon
+    {
+        return Carbon::canBeCreatedFromFormat($this->returnedOn, 'Y-m-d')
+            ? Carbon::createFromFormat('Y-m-d', $this->returnedOn)->startOfDay()
+            : null;
+    }
+
+    /** Take back the copy in the pop-up, as it was marked there. */
+    #[Can('library.counter:edit')]
+    public function takeBack(LibraryCirculationService $circulation): void
+    {
+        $condition = $this->condition;
         $copy = $this->ownCopy($this->returning);
 
         if ($copy === null) {
-            $this->returning = null;
+            $this->closeReturn();
+
+            return;
+        }
+
+        $this->resetValidation('returnedOn');
+        $day = $this->returnDay();
+
+        if ($day === null) {
+            $this->addError('returnedOn', __('Enter the date as dd/mm/yyyy.'));
 
             return;
         }
 
         $open = $circulation->openIssueFor($copy);
-        $name = $open?->member?->name() ?? '';
+        $holder = $open?->member;
+        $name = $holder?->name() ?? '';
 
         try {
-            $issue = $circulation->return($copy, $condition, $condition === LibraryIssue::CONDITION_OK ? null : $this->fineAmount);
+            $issue = $circulation->return($copy, $condition, $condition === LibraryIssue::CONDITION_OK ? null : $this->fineAmount, $this->returnNote, $day);
         } catch (DomainRefusal $refusal) {
-            // A mistyped amount: the dialog stays open on it.
+            // A mistyped amount: the pop-up stays open on it.
             if ($refusal->field === 'fine_amount') {
-                $this->confirmingCondition = $condition;
                 $this->addError('fineAmount', $refusal->getMessage());
 
                 return;
             }
 
-            $this->notice = ['kind' => 'error', 'text' => $refusal->getMessage()];
-            $this->returning = null;
-            $this->focusBox();
+            if ($refusal->field === 'returned_on') {
+                $this->addError('returnedOn', $refusal->getMessage());
+
+                return;
+            }
+
+            if ($refusal->field === 'return_note') {
+                $this->addError('returnNote', $refusal->getMessage());
+
+                return;
+            }
+
+            $this->closeReturn();
+            $this->outNotice = ['kind' => 'error', 'text' => $refusal->getMessage()];
 
             return;
         }
 
-        $this->fineAmount = '';
-        $this->resetValidation('fineAmount');
-
         $title = $copy->book?->title ?? $copy->accession_no;
-        $late = $issue->due_on->lessThan(Carbon::parse($issue->returned_at)->startOfDay())
-            ? (int) $issue->due_on->diffInDays(Carbon::parse($issue->returned_at)->startOfDay())
-            : 0;
+        $late = app(LibraryFineService::class)->lateDays($issue);
 
         $message = match ($condition) {
             LibraryIssue::CONDITION_DAMAGED => __('Book returned: “:title” (:no) from :name. Marked damaged.', ['title' => $title, 'no' => $copy->accession_no, 'name' => $name]),
@@ -377,21 +556,31 @@ class Counter extends Component
             default => __('Book returned: “:title” (:no) from :name.', ['title' => $title, 'no' => $copy->accession_no, 'name' => $name]),
         };
 
+        $notes = [];
+
         if ($late > 0) {
-            $message .= ' '.trans_choice('{1}It was 1 day late.|[2,*]It was :count days late.', $late, ['count' => $late]);
+            $notes[] = trans_choice('{1}It was 1 day late.|[2,*]It was :count days late.', $late, ['count' => $late]);
         }
 
         /** @var Collection<int, LibraryFine> $fines */
         $fines = $issue->getRelation('fines');
 
         foreach ($fines as $fine) {
-            $message .= ' '.self::fineSentence($fine);
+            $notes[] = self::fineSentence($fine);
         }
 
-        $this->returning = null;
+        $message = trim($message.' '.implode(' ', $notes));
+        $this->closeReturn();
         $this->toast($message);
-        $this->remember($condition === LibraryIssue::CONDITION_OK && $fines->isEmpty() ? 'return' : 'warning', $message, $fines->pluck('id')->map(fn ($id) => (int) $id)->all());
-        $this->focusBox();
+
+        // A fine stays on the page, with the way to it: to take the cash, or to remove it.
+        if ($fines->isNotEmpty() && $holder) {
+            $this->outNotice = [
+                'kind' => 'warning',
+                'text' => $message,
+                'who' => $holder->isStudent() ? 'student:'.$holder->student_id : 'staff:'.$holder->staff_id,
+            ];
+        }
     }
 
     /** "₹12.00 late fine added to the fees." - or, for staff, collect it in cash. */
@@ -408,40 +597,11 @@ class Counter extends Component
             : __(':what — not in the fees, take it in cash.', ['what' => $what]);
     }
 
-    public function confirmCondition(string $condition): void
-    {
-        if ($this->denies('library.counter:edit')) {
-            return;
-        }
-
-        $this->confirmingCondition = in_array($condition, [LibraryIssue::CONDITION_DAMAGED, LibraryIssue::CONDITION_LOST], true) ? $condition : null;
-        $this->resetValidation('fineAmount');
-        $this->fineAmount = '';
-
-        // The book's price, ready to change - where this library charges.
-        $library = $this->library();
-        $copy = $this->ownCopy($this->returning);
-        $open = $copy ? app(LibraryCirculationService::class)->openIssueFor($copy) : null;
-
-        if ($this->confirmingCondition && $library?->fine_enabled && $open) {
-            $open->setRelation('copy', $copy);
-            $this->fineAmount = app(LibraryFineService::class)->bookPrice($open) ?? '0';
-        }
-    }
-
-    public function cancelCondition(): void
-    {
-        $this->confirmingCondition = null;
-        $this->fineAmount = '';
-        $this->resetValidation('fineAmount');
-        $this->focusBox();
-    }
-
     /* ------------------------------------------------------------ fines */
 
     public function askWaive(int $fineId): void
     {
-        if ($this->denies('library.counter:edit') || $this->ownFine($fineId) === null) {
+        if ($this->denies('library.counter:fine') || $this->ownFine($fineId) === null) {
             return;
         }
 
@@ -459,7 +619,7 @@ class Counter extends Component
     }
 
     /** Waive the fine, with the reason: off the student's fees, or off the staff member's account. */
-    #[Can('library.counter:edit')]
+    #[Can('library.counter:fine')]
     public function waiveFine(LibraryFineService $fines): void
     {
         $fine = $this->ownFine($this->waiving);
@@ -491,12 +651,12 @@ class Counter extends Component
 
         $this->closeWaive();
         $this->toast($message);
-        $this->remember('warning', $message);
+        $this->outNotice = null;
     }
 
     public function askCollect(int $fineId): void
     {
-        if ($this->denies('library.counter:edit') || $this->ownFine($fineId) === null) {
+        if ($this->denies('library.counter:fine') || $this->ownFine($fineId) === null) {
             return;
         }
 
@@ -510,7 +670,7 @@ class Counter extends Component
     }
 
     /** A staff member's fine, paid in cash at the library. */
-    #[Can('library.counter:edit')]
+    #[Can('library.counter:fine')]
     public function collectFine(LibraryFineService $fines): void
     {
         $fine = $this->ownFine($this->collecting);
@@ -530,34 +690,13 @@ class Counter extends Component
 
         $message = __(':amount fine paid in cash by :name.', ['amount' => Money::rupees((float) $fine->amount), 'name' => $fine->member?->name() ?? '']);
         $this->toast($message);
-        $this->remember('return', $message);
-        $this->focusBox();
-    }
-
-    /** Show a book out of the library for taking back (from the title search). */
-    public function showReturn(int $copyId): void
-    {
-        $this->term = '';
-        $this->searched = '';
-        $this->notice = null;
-
-        if ($this->ownCopy($copyId) !== null) {
-            $this->mode = self::MODE_RETURN;
-            $this->returning = $copyId;
-        }
-
-        $this->focusBox();
-    }
-
-    public function closeReturn(): void
-    {
-        $this->returning = null;
+        $this->outNotice = null;
         $this->focusBox();
     }
 
     /* ----------------------------------------------- renew, wrong entry */
 
-    #[Can('library.counter:edit')]
+    #[Can('library.counter:renew')]
     public function renew(int $issueId, LibraryCirculationService $circulation): void
     {
         $issue = $this->ownIssue($issueId);
@@ -581,8 +720,8 @@ class Counter extends Component
         ]);
 
         $this->toast($message);
-        $this->remember('renew', $message);
-        $this->focusBox();
+        $this->outNotice = null;
+        $this->focusBox('out-box');
     }
 
     public function confirmCancel(int $issueId, LibraryCirculationService $circulation): void
@@ -646,13 +785,9 @@ class Counter extends Component
             'name' => $issue->member?->name() ?? '',
         ]);
 
-        if ($this->returning === $issue->library_copy_id) {
-            $this->returning = null;
-        }
-
         $this->closeCancel();
+        $this->outNotice = null;
         $this->toast($message);
-        $this->remember('warning', $message);
     }
 
     #[Layout('components.layouts.app')]
@@ -666,9 +801,12 @@ class Counter extends Component
         $overLimit = false;
         $results = collect();
         $classList = collect();
+        $staffList = collect();
+        $staffFilters = ['department' => [], 'designation' => [], 'role' => []];
         $bookResults = collect();
         $suggestions = [];
-        $returnResults = collect();
+        $booksOut = null;
+        $outOther = 0;
         $returnIssue = null;
         $canMakeMember = false;
         $owed = collect();
@@ -676,13 +814,13 @@ class Counter extends Component
         if ($library !== null) {
             $person = $this->person();
 
-            if ($this->mode === self::MODE_LEND && $person !== null) {
+            if ($person !== null) {
                 $borrower = $membership->borrowerFor($library, $person);
                 $member = $this->memberOf($library, $borrower);
                 // "Make a member now?" - only where it would be allowed: a
                 // student of this library's classes (or of none), staff where
                 // staff borrow.
-                $canMakeMember = ! $borrower->isMember && ($person instanceof Staff
+                $canMakeMember = ! $borrower->isMember && Gate::allows('library.members:add') && ($person instanceof Staff
                     ? $library->staff_allowed
                     : in_array($membership->libraryFor($person)?->id, [null, $library->id], true));
                 $inHand = $circulation->booksInHand($member);
@@ -703,9 +841,30 @@ class Counter extends Component
                 }
 
                 $suggestions = $this->suggestions($library, $circulation);
-            } elseif ($this->mode === self::MODE_LEND) {
+            } else {
+                $suggestions = $this->peopleSuggestions($library, $membership);
+
                 if ($this->searched !== '') {
-                    $results = $membership->findBorrower($library, $this->searched);
+                    $results = $membership->findBorrower($library, $this->searched, $this->memberType());
+                } elseif ($this->people === self::PEOPLE_STAFF) {
+                    $staffFilters = $this->staffFilterOptions($library, $membership);
+                    // Nobody is listed until a filter is chosen, as with a class.
+                    $roster = $this->department || $this->designation || $this->role
+                        ? $membership->staffMembers($library)
+                            ->where('status', 'ACTIVE')
+                            ->when($this->department, fn ($q) => $q->where('department_id', $this->department))
+                            ->when($this->designation, fn ($q) => $q->where('designation_id', $this->designation))
+                            ->when($this->role, fn ($q) => $q->where('role_id', $this->role))
+                            ->with('photo')
+                            ->limit(200)
+                            ->get()
+                        : collect();
+                    $standings = $membership->standings($library, $roster);
+                    $staffList = $roster->map(fn (Staff $s) => [
+                        'staff' => $s,
+                        'standing' => $standings[$s->id]['standing'],
+                        'books' => $standings[$s->id]['books'],
+                    ]);
                 } elseif ($this->class) {
                     $roster = $membership->studentRoster($library, $this->class, $this->section)
                         ->with(['currentEnrollment.schoolClass', 'currentEnrollment.section', 'photo'])
@@ -718,21 +877,22 @@ class Counter extends Component
                         'books' => $standings[$s->id]['books'],
                     ]);
                 }
-            } else {
-                if ($this->returning && $copy = $this->ownCopy($this->returning)) {
-                    $returnIssue = $circulation->openIssueFor($copy);
-                    $returnIssue?->load(['copy.book', 'member.student.currentEnrollment.schoolClass', 'member.student.currentEnrollment.section', 'member.student.photo', 'member.staff.photo']);
+            }
 
-                    if ($returnIssue === null) {
-                        $this->returning = null;
-                    }
-                }
+            $booksOut = $this->booksOut($library, $circulation);
 
-                if ($this->searched !== '') {
-                    $returnResults = $circulation->openIssuesByTitle($library, $this->searched);
-                }
+            // Nothing on this side: say when the other one has a match.
+            if ($booksOut->isEmpty() && trim($this->find) !== '') {
+                $outOther = $circulation->openIssues($library, $this->people === self::PEOPLE_STAFF ? LibraryMember::TYPE_STUDENT : LibraryMember::TYPE_STAFF, $this->find)->count();
+            }
 
-                $suggestions = $this->returnSuggestions($library);
+            if ($this->returning && $copy = $this->ownCopy($this->returning)) {
+                $returnIssue = $circulation->openIssueFor($copy);
+                $returnIssue?->load(['copy.book', 'member.student.currentEnrollment.schoolClass', 'member.student.currentEnrollment.section', 'member.student.photo', 'member.staff.photo']);
+            }
+
+            if ($returnIssue === null) {
+                $this->returning = null;
             }
         }
 
@@ -746,17 +906,21 @@ class Counter extends Component
             'overLimit' => $overLimit,
             'results' => $results,
             'classList' => $classList,
+            'staffList' => $staffList,
+            'staffFilters' => $staffFilters,
+            'staffSide' => $this->hasStaffSide(),
             'bookResults' => $bookResults,
             'suggestions' => $suggestions,
             'returnIssue' => $returnIssue,
-            'returnResults' => $returnResults,
+            'booksOut' => $booksOut,
+            'outOther' => $outOther,
             'classes' => $library ? $this->classOptions($library) : [],
             'sections' => $this->sectionOptions(),
             'cancellingIssue' => $this->cancelling ? $this->ownIssue($this->cancelling)?->load(['copy.book', 'member.student', 'member.staff']) : null,
+            'returnLate' => $returnIssue ? app(LibraryFineService::class)->lateDays($returnIssue, $this->returnDay() ?? today()) : 0,
             'finePreview' => $returnIssue ? $this->finePreview($library, $returnIssue) : null,
             'fineEnabled' => (bool) $library?->fine_enabled,
             'owed' => $owed,
-            'recentFines' => $this->recentFines(),
             'waivingFine' => $this->waiving ? $this->ownFine($this->waiving) : null,
             'collectingFine' => $this->collecting ? $this->ownFine($this->collecting) : null,
         ]);
@@ -768,11 +932,11 @@ class Counter extends Component
      */
     private function finePreview(?Library $library, LibraryIssue $issue): ?string
     {
-        if ($library === null || ! $library->fine_enabled || $issue->daysLate() === 0) {
+        if ($library === null || ! $library->fine_enabled) {
             return null;
         }
 
-        $preview = app(LibraryFineService::class)->preview($library, $issue);
+        $preview = app(LibraryFineService::class)->preview($library, $issue, $this->returnDay());
 
         if ($preview['late'] === null) {
             return null;
@@ -785,25 +949,23 @@ class Counter extends Component
         ]);
     }
 
-    /**
-     * The fines charged on this page and still owed, for the Waive link
-     * beside the line in "Done just now".
-     *
-     * @return array<int, LibraryFine> fine id => fine
-     */
-    private function recentFines(): array
+    /** The books this side has now, the last one given on top. */
+    private function booksOut(Library $library, LibraryCirculationService $circulation): LengthAwarePaginator
     {
-        $ids = collect($this->recent)->pluck('fines')->flatten()->filter()->map(fn ($id) => (int) $id)->unique()->values()->all();
-        $library = $this->library();
+        $page = fn (): LengthAwarePaginator => $circulation->openIssues($library, $this->memberType(), $this->find)
+            ->with(['copy.book', 'member.student.currentEnrollment.schoolClass', 'member.student.currentEnrollment.section', 'member.staff'])
+            ->orderByDesc('issued_at')
+            ->orderByDesc('id')
+            ->paginate(self::OUT_PER_PAGE, pageName: self::OUT_PAGE);
+        $rows = $page();
 
-        if ($ids === [] || $library === null) {
-            return [];
+        // The last book of the last page was taken back.
+        if ($rows->isEmpty() && $rows->currentPage() > 1) {
+            $this->resetPage(self::OUT_PAGE);
+            $rows = $page();
         }
 
-        $fines = LibraryFine::query()->where('library_id', $library->id)->whereKey($ids)->whereNull('waived_at')->whereNull('collected_at')->get();
-        $figures = app(LibraryFineService::class)->figures($fines);
-
-        return $fines->filter(fn (LibraryFine $f) => $figures[$f->id]['outstanding'] > 0.004)->keyBy('id')->all();
+        return $rows;
     }
 
     /** A fine of the library being worked in. */
@@ -821,7 +983,7 @@ class Counter extends Component
     private function findBorrower(string $term): void
     {
         $library = $this->library();
-        $found = app(LibraryMembershipService::class)->findBorrower($library, $term);
+        $found = app(LibraryMembershipService::class)->findBorrower($library, $term, $this->memberType());
         $exact = $found->filter(fn (LibraryBorrower $b) => strcasecmp((string) $b->memberId(), $term) === 0);
 
         if ($exact->count() === 1 || $found->count() === 1) {
@@ -849,7 +1011,49 @@ class Counter extends Component
             return;
         }
 
-        $this->notice = ['kind' => 'error', 'text' => __('Nobody found for “:term”. Try part of the name, or the admission number.', ['term' => $term])];
+        if ($this->offerOtherSide($library, $term)) {
+            return;
+        }
+
+        $this->notice = ['kind' => 'error', 'text' => $this->people === self::PEOPLE_STAFF
+            ? __('Nobody found for “:term”. Try part of the name, or the employee code.', ['term' => $term])
+            : __('Nobody found for “:term”. Try part of the name, or the admission number.', ['term' => $term])];
+    }
+
+    /**
+     * Somebody of the other side was typed or scanned here: say so, with a
+     * button that opens them on their own side.
+     */
+    private function offerOtherSide(Library $library, string $term, bool $exactOnly = false): bool
+    {
+        $toStaff = $this->people === self::PEOPLE_STUDENTS;
+        $found = app(LibraryMembershipService::class)
+            ->findBorrower($library, $term, $toStaff ? LibraryMember::TYPE_STAFF : LibraryMember::TYPE_STUDENT);
+        $exact = $found->filter(fn (LibraryBorrower $b) => strcasecmp((string) $b->memberId(), $term) === 0);
+        $found = $exactOnly || $exact->count() === 1 ? $exact : $found;
+
+        if ($found->isEmpty()) {
+            return false;
+        }
+
+        if ($found->count() === 1) {
+            $one = $found->first();
+            $this->notice = [
+                'kind' => 'info',
+                'text' => $toStaff
+                    ? __(':name is a staff member. Open them on the Staff side?', ['name' => $one->name()])
+                    : __(':name is a student. Open them on the Students side?', ['name' => $one->name()]),
+                'who' => $one->type().':'.$one->person->id,
+            ];
+
+            return true;
+        }
+
+        $this->notice = ['kind' => 'info', 'text' => $toStaff
+            ? __('No student found for “:term”, but some staff match. Press Staff at the top to give them a book.', ['term' => $term])
+            : __('No staff found for “:term”, but some students match. Press Students at the top to give them a book.', ['term' => $term])];
+
+        return true;
     }
 
     private function findBook(string $term): void
@@ -865,12 +1069,16 @@ class Counter extends Component
 
         // The next student's card scanned before anything was added: move to them.
         if ($this->basket === []) {
-            $exact = app(LibraryMembershipService::class)->findBorrower($library, $term)
+            $exact = app(LibraryMembershipService::class)->findBorrower($library, $term, $this->memberType())
                 ->filter(fn (LibraryBorrower $b) => strcasecmp((string) $b->memberId(), $term) === 0);
 
             if ($exact->count() === 1) {
                 $this->pick($exact->first()->type().':'.$exact->first()->person->id);
 
+                return;
+            }
+
+            if ($this->offerOtherSide($library, $term, exactOnly: true)) {
                 return;
             }
         }
@@ -913,40 +1121,46 @@ class Counter extends Component
         $this->basket[] = $copy->id;
     }
 
-    private function findForReturn(string $term): void
+    /** The kind of member this side is about. */
+    private function memberType(): string
+    {
+        return $this->people === self::PEOPLE_STAFF ? LibraryMember::TYPE_STAFF : LibraryMember::TYPE_STUDENT;
+    }
+
+    /** The side of a "student:12" / "staff:4". */
+    private function sideOf(string $who): string
+    {
+        return str_starts_with($who, 'staff:') ? self::PEOPLE_STAFF : self::PEOPLE_STUDENTS;
+    }
+
+    /** Staff have a side where they borrow, or where one of them did before it was turned off. */
+    private function hasStaffSide(): bool
     {
         $library = $this->library();
+
+        return $library !== null && ($library->staff_allowed || $library->members()->whereNotNull('staff_id')->exists());
+    }
+
+    /** Move to a side; what was open on the other one is put away. */
+    private function openSide(string $people): void
+    {
+        if ($this->people === $people) {
+            return;
+        }
+
+        $this->people = $people;
+        $this->who = '';
+        $this->basket = [];
+        $this->overrideReason = '';
+        $this->class = null;
+        $this->section = null;
+        $this->reset(['department', 'designation', 'role']);
+        $this->find = '';
+        $this->outNotice = null;
         $this->returning = null;
-        $copy = app(LibraryBookService::class)->findCopy($term);
-
-        if ($copy === null) {
-            if (app(LibraryCirculationService::class)->openIssuesByTitle($library, $term)->isNotEmpty()) {
-                $this->searched = $term;
-
-                return;
-            }
-
-            $this->notice = ['kind' => 'error', 'text' => __('No book with the number “:term” is given out from :library.', ['term' => $term, 'library' => $library->name])];
-
-            return;
-        }
-
-        if ($copy->library_id !== $library->id) {
-            $theirs = $copy->library;
-            $this->notice = ['kind' => 'error', 'text' => app(LibraryScope::class)->libraries()->contains('id', $copy->library_id)
-                ? __('Book :no belongs to :library. Switch to it at the top of the page to take it back.', ['no' => $copy->accession_no, 'library' => $theirs?->name])
-                : __('Book :no belongs to :library. Send it to that library.', ['no' => $copy->accession_no, 'library' => $theirs?->name ?? __('another library')])];
-
-            return;
-        }
-
-        if ($copy->status !== LibraryCopy::STATUS_ISSUED) {
-            $this->notice = ['kind' => 'info', 'text' => __('Book :no was not given out. It is marked “:status”.', ['no' => $copy->accession_no, 'status' => mb_strtolower(LibraryCopy::statusLabel($copy->status))])];
-
-            return;
-        }
-
-        $this->returning = $copy->id;
+        $this->resetPage(self::OUT_PAGE);
+        $this->dueOn = $this->defaultDue();
+        $this->resetValidation();
     }
 
     /**
@@ -991,7 +1205,6 @@ class Counter extends Component
         };
     }
 
-    /** A copy of the library being worked in. */
     /**
      * What drops down under the box while the librarian types a book: copies
      * whose number starts with what was typed, then titles and authors that
@@ -1036,12 +1249,12 @@ class Counter extends Component
     }
 
     /**
-     * The same drop-down on Take back, from the books that are out only: a
-     * book number that starts with what was typed, or a title / author.
+     * The same drop-down while the borrower is being typed: this side's
+     * students or staff whose name or number matches.
      *
-     * @return list<array{type: string, id: int, title: string, detail: string, available: bool}>
+     * @return list<array{type: string, id: string, title: string, detail: string, available: bool}>
      */
-    private function returnSuggestions(Library $library): array
+    private function peopleSuggestions(Library $library, LibraryMembershipService $membership): array
     {
         $term = trim($this->term);
 
@@ -1049,36 +1262,23 @@ class Counter extends Component
             return [];
         }
 
-        return LibraryIssue::query()
-            ->open()
-            ->where('library_id', $library->id)
-            ->where(fn ($q) => $q
-                ->whereHas('copy', fn ($c) => $c->where('accession_no', 'like', addcslashes($term, '%_\\').'%'))
-                ->orWhereHas('copy.book', fn ($b) => $b->search($term)))
-            ->with(['copy.book', 'member.student.currentEnrollment.schoolClass', 'member.student.currentEnrollment.section', 'member.staff'])
-            ->orderBy('due_on')
-            ->limit(8)
-            ->get()
-            ->map(function (LibraryIssue $issue) {
-                $person = $issue->member?->student ?? $issue->member?->staff;
-                $enrolment = $issue->member?->student?->currentEnrollment;
-                $who = trim(($person?->fullName() ?? '—').($enrolment ? ' · '.$enrolment->schoolClass?->name.($enrolment->section ? '-'.$enrolment->section->name : '') : ''));
-                $late = $issue->daysLate();
-
-                return [
-                    'type' => 'issue',
-                    'id' => $issue->library_copy_id,
-                    'title' => $issue->copy->accession_no.' · '.($issue->copy->book?->title ?? '—'),
-                    'detail' => __('With :who', ['who' => $who]).' · '.($late > 0
-                        ? trans_choice('{1}1 day late|[2,*]:count days late', $late)
-                        : __('Return by :date', ['date' => $issue->due_on->format('d/m/Y')])),
-                    'available' => $late <= 0,
-                ];
-            })
+        return $membership->findBorrower($library, $term, $this->memberType())
+            ->map(fn (LibraryBorrower $b) => [
+                'type' => 'person',
+                'id' => $b->type().':'.$b->person->id,
+                'title' => $b->name(),
+                'detail' => collect([
+                    $b->memberId(),
+                    $b->detail(),
+                    $b->isBlocked() ? __('Stopped from taking books') : ($b->isMember ? null : __('Not a member')),
+                ])->filter()->implode(' · '),
+                'available' => $b->isMember && ! $b->isBlocked(),
+            ])
             ->values()
             ->all();
     }
 
+    /** A copy of the library being worked in. */
     private function ownCopy(?int $copyId): ?LibraryCopy
     {
         $library = $this->library();
@@ -1101,17 +1301,32 @@ class Counter extends Component
         return today()->addDays($this->library()->loan_days ?? 15)->toDateString();
     }
 
-    /** @param  list<int>  $fines  fines charged by this action, for their Waive link */
-    private function remember(string $kind, string $text, array $fines = []): void
+    /** The box just used takes the focus again, so the next scan lands in it. */
+    private function focusBox(string $box = 'counter-box'): void
     {
-        array_unshift($this->recent, ['kind' => $kind, 'text' => $text, 'at' => now()->timezone(config('app.display_timezone', 'Asia/Kolkata'))->format('H:i'), 'fines' => $fines]);
-        $this->recent = array_slice($this->recent, 0, self::RECENT);
+        $this->dispatch('counter-focus', box: $box);
     }
 
-    /** The box takes the focus again, so the next scan lands in it. */
-    private function focusBox(): void
+    /**
+     * The departments, designations and roles this library's staff members
+     * have, in the school's order - so no choice opens an empty list by itself.
+     *
+     * @return array{department: array<int, string>, designation: array<int, string>, role: array<int, string>}
+     */
+    private function staffFilterOptions(Library $library, LibraryMembershipService $membership): array
     {
-        $this->dispatch('counter-focus');
+        $held = $membership->staffMembers($library)->where('status', 'ACTIVE')->reorder()->get(['id', 'department_id', 'designation_id', 'role_id']);
+        $catalogue = app(LookupCatalogue::class);
+        $options = fn (string $type, string $column) => collect($catalogue->idsOf($type))
+            ->intersect($held->pluck($column))
+            ->mapWithKeys(fn (int $id) => [$id => (string) $catalogue->label($id)])
+            ->all();
+
+        return [
+            'department' => $options('department', 'department_id'),
+            'designation' => $options('designation', 'designation_id'),
+            'role' => Role::query()->whereKey($held->pluck('role_id')->filter()->unique())->ordered()->pluck('name', 'id')->all(),
+        ];
     }
 
     /** @return array<int, string> the classes this library serves, in school order */

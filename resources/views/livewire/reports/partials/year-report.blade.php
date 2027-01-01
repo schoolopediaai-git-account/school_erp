@@ -136,7 +136,7 @@
 @if ($year['rows'] === [])
     <div class="flex flex-col items-start gap-3 border-l-[3px] border-l-line-strong bg-surface-sunk px-6 py-8">
         <p class="t-overline text-ink-muted">{{ __('Nobody to show') }}</p>
-        <p class="text-body leading-6 text-ink-soft">{{ $isStaff ? __('Nobody is on the staff roll this session.') : __('No section has students on the roll this session.') }}</p>
+        <p class="text-body leading-6 text-ink-soft">{{ $isStaff ? __('No staff enrolled this session.') : __('No section has students enrolled this session.') }}</p>
     </div>
 @else
     {{-- The rows are one white card: find and filter, the key, then the table

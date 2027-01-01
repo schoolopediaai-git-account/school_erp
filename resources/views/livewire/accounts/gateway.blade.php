@@ -104,7 +104,7 @@
                     <p class="text-body text-ink">
                         <span class="t-num">{{ $overview['year']['name'] }}</span>
                         <span @class([
-                            'ml-2 inline-block px-2 py-0.5 font-mono text-[11px] uppercase tracking-[0.06em]',
+                            'ml-2 inline-block px-2 py-0.5 font-mono text-[11px] capitalize tracking-[0.06em]',
                             'bg-success-fill text-success' => ! $overview['year']['closed'],
                             'bg-surface-sunk text-ink-muted' => $overview['year']['closed'],
                         ])>{{ $overview['year']['closed'] ? __('Closed') : __('Open') }}</span>
@@ -114,7 +114,7 @@
                     <p class="t-overline text-ink-muted">{{ __('Current date') }}</p>
                     <p class="t-num text-body text-ink">{{ CarbonImmutable::parse($today)->translatedFormat('l') }}, {{ $date($today) }}</p>
                     @if ($overview['month_locked'])
-                        <p class="font-mono text-[11px] uppercase tracking-[0.06em] text-warning">{{ __('This month is locked.') }}</p>
+                        <p class="font-mono text-[11px] tracking-[0.06em] text-warning">{{ __('This month is locked.') }}</p>
                     @endif
                 </div>
             </div>

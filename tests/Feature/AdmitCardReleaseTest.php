@@ -312,7 +312,7 @@ it('gives a parent nothing until the card is shown, then their own child’s car
         ->and($card['dob'])->toBe('2013-05-04')
         ->and($card['photo_url'])->toBeNull()
         ->and($card['papers'])->toBe([
-            ['subject' => 'English', 'code' => 'ENG', 'exam_on' => '2026-12-02', 'exam_on_label' => 'Wed, 2 Dec', 'starts_at' => '09:00', 'ends_at' => '12:00', 'time_label' => '9:00 am – 12:00 pm', 'room' => 'Room 4'],
+            ['subject' => 'English', 'code' => 'ENG', 'exam_on' => '2026-12-02', 'exam_on_label' => 'Wed, 02/12/2026', 'starts_at' => '09:00', 'ends_at' => '12:00', 'time_label' => '9:00 am – 12:00 pm', 'room' => 'Room 4'],
             ['subject' => 'Science', 'code' => 'SCI', 'exam_on' => null, 'exam_on_label' => null, 'starts_at' => null, 'ends_at' => null, 'time_label' => null, 'room' => null],
         ])
         ->and($card['pdf_url'])->toContain('/admit-card-files/'.$this->exam->id.'/'.$this->aarav->id)->toContain('signature=');

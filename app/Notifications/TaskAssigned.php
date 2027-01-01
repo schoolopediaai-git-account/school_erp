@@ -28,7 +28,7 @@ class TaskAssigned extends Notification
             $this->todo->due_on === null => __('No date'),
             $this->todo->due_on->isToday() => __('Today'),
             $this->todo->due_on->isTomorrow() => __('Tomorrow'),
-            default => $this->todo->due_on->translatedFormat('D, j M'),
+            default => $this->todo->due_on->translatedFormat('D, d/m/Y'),
         };
 
         return [

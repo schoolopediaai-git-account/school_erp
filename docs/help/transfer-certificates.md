@@ -128,7 +128,7 @@ issued. A draft only has **Preview**, and a cancelled TC cannot be printed.
 3. The dialog **Cancel TC no. …?** explains what happens. Write the **Reason**
    (required, at least a few words).
 4. Press **Cancel TC**. A message confirms the TC is cancelled and the student
-   is back on the roll.
+   is enrolled again.
 
 The cancelled TC keeps its number in the register — the number is never given
 to another TC — and it cannot be printed again. The student goes back to the

@@ -1,8 +1,8 @@
 {{--
  | Gallery: New post and Edit post, one drawer. Photos (1 to 10, dragged
  | or moved with the arrows into order; the first is the cover) or one
- | YouTube video (the server finds the video in the link and shows its
- | picture). Description up to 2,000 characters; post date, today at first.
+ | video: a YouTube link (the server finds the video in it and shows its
+ | picture), a link to an MP4, or an MP4 file (resources/js/mp4-picker.js). Description up to 2,000 characters; post date, today at first.
 --}}
 @php
     $isNew = $editingId === 0;
@@ -23,7 +23,7 @@
             <fieldset class="flex flex-col gap-3">
                 <legend class="t-overline pb-3 text-ink-muted">{{ __('What are you posting?') }}</legend>
                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-2" role="radiogroup">
-                    @foreach (['photos' => [__('Photos'), __('1 to :max photos. More than one makes a slider.', ['max' => $maxPhotos])], 'video' => [__('YouTube video'), __('Paste a link. It plays inside the app.')]] as $value => [$title, $note])
+                    @foreach (['photos' => [__('Photos'), __('1 to :max photos. More than one makes a slider.', ['max' => $maxPhotos])], 'video' => [__('Video'), __('A YouTube link, an MP4 link or an MP4 file. It plays inside the app.')]] as $value => [$title, $note])
                         <button type="button" role="radio" aria-checked="{{ $kind === $value ? 'true' : 'false' }}"
                             wire:click="setKind('{{ $value }}')" dusk="gallery-kind-{{ $value }}"
                             @class([
@@ -158,6 +158,25 @@
             </section>
         @else
             {{-- ------------------------------------------------- video --}}
+            @php $from = $form['video_from'] ?? 'youtube'; @endphp
+            <fieldset class="flex flex-col gap-3">
+                <legend class="t-overline pb-3 text-ink-muted">{{ __('Where is the video?') }}</legend>
+                <div class="flex flex-wrap gap-2" role="radiogroup">
+                    @foreach (['youtube' => __('YouTube Link'), 'link' => __('MP4 Link'), 'upload' => __('Upload MP4')] as $value => $name)
+                        <button type="button" role="radio" aria-checked="{{ $from === $value ? 'true' : 'false' }}"
+                            wire:click="setVideoFrom('{{ $value }}')" dusk="gallery-from-{{ $value }}"
+                            @class([
+                                'min-h-11 border px-4 text-body transition-colors duration-200',
+                                'border-copper bg-surface-tint font-medium text-ink' => $from === $value,
+                                'border-line bg-surface-raised text-ink-soft hover:border-copper' => $from !== $value,
+                            ])>{{ $name }}</button>
+                    @endforeach
+                </div>
+            </fieldset>
+
+            @if ($from !== 'youtube')
+                @include('livewire.communication.gallery-form-mp4')
+            @else
             <section class="grid grid-cols-1 gap-6 sm:grid-cols-[minmax(0,1fr)_16rem] sm:items-start">
                 <x-form.field
                     name="form.youtube_url"
@@ -188,6 +207,7 @@
                     </div>
                 </div>
             </section>
+            @endif
         @endif
 
         {{-- ------------------------------------------ description --}}
@@ -213,10 +233,35 @@
         <div class="w-full sm:w-44" wire:key="gallery-date-{{ $editingId }}">
             <x-form.date name="form.posted_at" :label="__('Post date')" :value="$form['posted_at'] ?? null" range="past" required wire:model="form.posted_at" />
         </div>
+
+        {{-- ---------------------------------------- how long it stays --}}
+        @php $keep = $form['keep'] ?? 'lifetime'; @endphp
+        <fieldset class="flex flex-col gap-4">
+            <legend class="t-overline pb-3 text-ink-muted">{{ __('How long should this post stay?') }}</legend>
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2" role="radiogroup">
+                @foreach (['lifetime' => [__('Lifetime'), __('It stays in the Gallery always.')], 'date' => [__('Until a date'), __('After that day it is hidden by itself. It is not deleted.')]] as $value => [$title, $note])
+                    <button type="button" role="radio" aria-checked="{{ $keep === $value ? 'true' : 'false' }}"
+                        wire:click="setKeep('{{ $value }}')" dusk="gallery-keep-{{ $value }}"
+                        @class([
+                            'flex flex-col gap-1 border p-4 text-left transition-colors duration-200',
+                            'border-copper bg-surface-tint' => $keep === $value,
+                            'border-line bg-surface-raised hover:border-copper' => $keep !== $value,
+                        ])>
+                        <span class="text-body font-medium text-ink">{{ $title }}</span>
+                        <span class="text-sm leading-5 text-ink-muted">{{ $note }}</span>
+                    </button>
+                @endforeach
+            </div>
+            @if ($keep === 'date')
+                <div class="w-full sm:w-44" wire:key="gallery-until-{{ $editingId }}">
+                    <x-form.date name="form.show_until" :label="__('Last day')" :value="$form['show_until'] ?? null" range="future" required wire:model="form.show_until" />
+                </div>
+            @endif
+        </fieldset>
     </form>
 
     <x-slot:footer>
-        <x-button type="submit" form="gallery-form" wire:loading.attr="disabled" wire:target="savePost,uploads" dusk="gallery-save-post">
+        <x-button type="submit" form="gallery-form" wire:loading.attr="disabled" wire:target="savePost,uploads,mp4,mp4Poster" dusk="gallery-save-post">
             <span wire:loading.remove wire:target="savePost">{{ $isNew ? __('Post') : __('Save post') }}</span>
             <span wire:loading wire:target="savePost">{{ __('Saving…') }}</span>
         </x-button>

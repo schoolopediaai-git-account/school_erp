@@ -83,6 +83,9 @@ final class LicenseModules
     /** Every module code the License Admin may send, in the admin's order. */
     public const CODES = LicenseState::MODULES;
 
+    /** What config erp.withdrawn_modules starts from: not offered for now (owner, 2026-12-30). */
+    public const WITHDRAWN = ['smart_class', 'smart_elibrary', 'smart_games', 'smart_quiz'];
+
     /** @var array<string, list<string>> module code => ability patterns */
     public const MAP = [
         'students' => ['students.*', 'parents.*'],
@@ -122,7 +125,29 @@ final class LicenseModules
     private const KEPT = ['settings.*', 'todo.*', 'dashboard.*', 'notifications.*'];
 
     /**
-     * The abilities left once the switched-off modules' are taken out.
+     * Modules taken out of the ERP itself: off for every school and everybody,
+     * super admin too, whatever the licence says.
+     *
+     * @return list<string>
+     */
+    public static function withdrawn(): array
+    {
+        return array_values((array) config('erp.withdrawn_modules', self::WITHDRAWN));
+    }
+
+    /**
+     * The modules this ERP offers - what Settings -> Licence lists.
+     *
+     * @return list<string>
+     */
+    public static function offered(): array
+    {
+        return array_values(array_diff(self::CODES, self::withdrawn()));
+    }
+
+    /**
+     * The abilities left once the switched-off modules' (and the withdrawn
+     * ones') are taken out.
      *
      * @param  list<string>  $abilities
      * @param  list<string>  $disabled  module codes that are off
@@ -130,10 +155,6 @@ final class LicenseModules
      */
     public static function strip(array $abilities, array $disabled): array
     {
-        if ($disabled === []) {
-            return $abilities;
-        }
-
         return array_values(array_filter($abilities, fn (string $ability) => ! self::isOff($ability, $disabled)));
     }
 
@@ -144,7 +165,7 @@ final class LicenseModules
             return false;
         }
 
-        foreach ($disabled as $module) {
+        foreach ([...$disabled, ...self::withdrawn()] as $module) {
             $patterns = self::MAP[$module] ?? [];
 
             if ($patterns !== [] && Str::is($patterns, $ability)) {

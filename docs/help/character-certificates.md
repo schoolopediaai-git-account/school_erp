@@ -33,7 +33,7 @@ saved in the list on the same page, to find, change and print again later.
 3. Pick the **Conduct** (Excellent, Very good, Good, Satisfactory — the
    school's own list on **Settings → Lists → Conduct**).
 4. The **Date of leaving** is filled from the student's transfer certificate
-   when there is one. Leave it empty for a student still on the roll.
+   when there is one. Leave it empty for a student still enrolled.
 5. The **Date of issue** is today. Change it if the certificate should carry
    another date (not in the future).
 6. The **Wording** is the usual wording. Change it for this certificate if

@@ -101,7 +101,7 @@
                 </li>
             @empty
                 <li class="px-4 py-8 text-center">
-                    <p class="text-body text-ink">{{ __('You are all caught up.') }}</p>
+                    <p class="text-body text-ink">{{ __('No new notifications') }}</p>
                     <p class="mt-1 text-sm text-ink-muted">{{ __('Notifications you have read are on the Notifications page.') }}</p>
                 </li>
             @endforelse

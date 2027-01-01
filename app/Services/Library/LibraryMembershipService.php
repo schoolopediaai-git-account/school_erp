@@ -10,6 +10,7 @@ use App\Models\Library\LibraryIssue;
 use App\Models\Library\LibraryMember;
 use App\Models\Staff;
 use App\Models\Student;
+use App\Models\User;
 use App\Support\Context\SchoolContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -24,9 +25,10 @@ use Illuminate\Support\Facades\DB;
  *     student of its classes is a member without a row; otherwise a student
  *     is a member once enrolled - a whole class from the Members page, or
  *     one at the counter.
- *   - **Staff.** With the library's staff_allowed on, every active member
- *     of staff may borrow from it - the school decides which library (or
- *     both) staff use by switching it on there.
+ *   - **Staff.** Only where the library's staff_allowed is on. Then the same
+ *     switch decides (owner, 2026-12-31): with auto_membership on every
+ *     active member of staff is a member without a row; with it off they are
+ *     added one by one or together, as students are.
  *
  * Either way the member row is made the first time it is needed - an issue,
  * a block - by memberFor(). A row once made stays: a student promoted into
@@ -62,10 +64,44 @@ class LibraryMembershipService
         }
 
         if ($person instanceof Staff) {
-            return $library->staff_allowed && $person->status === 'ACTIVE';
+            return $this->staffAreAutomatic($library) && $person->status === 'ACTIVE';
         }
 
         return $library->auto_membership && $this->libraryFor($person)?->id === $library->id;
+    }
+
+    /**
+     * Whether they are a member of any active library - what puts the
+     * library button on the app and My library books in the menu. The same
+     * rule as isMember(), over every library: a row of their own, or the
+     * library that takes them automatically.
+     */
+    public function isMemberAnywhere(Student|Staff $person): bool
+    {
+        $hasRow = LibraryMember::query()
+            ->where($person instanceof Student ? 'student_id' : 'staff_id', $person->id)
+            ->whereHas('library', fn ($q) => $q->where('is_active', true))
+            ->exists();
+
+        if ($hasRow) {
+            return true;
+        }
+
+        if ($person instanceof Staff) {
+            return $person->status === 'ACTIVE' && Library::query()
+                ->where('is_active', true)->where('staff_allowed', true)->where('auto_membership', true)
+                ->exists();
+        }
+
+        $library = $this->libraryFor($person);
+
+        return $library !== null && $library->is_active && $library->auto_membership;
+    }
+
+    /** Whether this login's own staff record is a library member. */
+    public function userIsMember(?User $user): bool
+    {
+        return $user?->staff !== null && $this->isMemberAnywhere($user->staff);
     }
 
     /**
@@ -141,6 +177,34 @@ class LibraryMembershipService
         return $made;
     }
 
+    /**
+     * Make these members of staff members, skipping anybody who is one.
+     *
+     * @param  iterable<Staff>  $staff
+     * @return int how many became members
+     */
+    public function enrolStaff(Library $library, iterable $staff): int
+    {
+        return DB::transaction(function () use ($library, $staff) {
+            $made = 0;
+
+            foreach ($staff as $person) {
+                if ($this->rowFor($library, $person) === null) {
+                    $this->memberFor($library, $person);
+                    $made++;
+                }
+            }
+
+            return $made;
+        });
+    }
+
+    /** Whether every active member of staff is a member without being added. */
+    public function staffAreAutomatic(Library $library): bool
+    {
+        return $library->staff_allowed && $library->auto_membership;
+    }
+
     /** Stop a member borrowing, with the reason shown at the counter. */
     public function block(LibraryMember $member, string $reason): LibraryMember
     {
@@ -177,11 +241,12 @@ class LibraryMembershipService
      * employee code. An exact number comes first. Listed: anybody who is a
      * member, has a member row here, or whose number was typed exactly - the
      * last with a note when they cannot borrow here, so a scan of the wrong
-     * card is answered rather than met with nothing.
+     * card is answered rather than met with nothing. $type (LibraryMember::
+     * TYPE_STUDENT / TYPE_STAFF) keeps it to students only or staff only.
      *
      * @return Collection<int, LibraryBorrower>
      */
-    public function findBorrower(Library $library, string $term): Collection
+    public function findBorrower(Library $library, string $term, ?string $type = null): Collection
     {
         $term = trim($term);
 
@@ -194,7 +259,7 @@ class LibraryMembershipService
         $rows = LibraryMember::query()->where('library_id', $library->id);
         $studentRows = (clone $rows)->whereNotNull('student_id')->pluck('student_id')->all();
 
-        $students = Student::query()
+        $students = $type === LibraryMember::TYPE_STAFF ? collect() : Student::query()
             ->search($term)
             ->where('status', 'ACTIVE')
             ->where(function ($q) use ($term, $sessionId, $libraryClasses, $studentRows) {
@@ -211,7 +276,7 @@ class LibraryMembershipService
             ->limit(self::SEARCH_LIMIT)
             ->get();
 
-        $staff = $library->staff_allowed || (clone $rows)->whereNotNull('staff_id')->exists()
+        $staff = $type !== LibraryMember::TYPE_STUDENT && ($library->staff_allowed || (clone $rows)->whereNotNull('staff_id')->exists())
             ? Staff::query()
                 ->search($term)
                 ->where('status', 'ACTIVE')
@@ -247,7 +312,10 @@ class LibraryMembershipService
         foreach ($staff as $person) {
             $member = $members->first(fn (LibraryMember $m) => $m->staff_id === $person->id);
             $member?->setRelation('staff', $person);
-            $found->push(new LibraryBorrower($person, $member !== null || $this->isMember($library, $person), $member));
+            $isMember = $member !== null || $this->isMember($library, $person);
+            $found->push(new LibraryBorrower($person, $isMember, $member, $isMember
+                ? null
+                : __(':name is not a member of :library yet.', ['name' => $person->fullName(), 'library' => $library->name])));
         }
 
         // An exact admission number or employee code first, then by name.
@@ -301,6 +369,76 @@ class LibraryMembershipService
             ->orderBy('first_name')
             ->orderBy('last_name')
             ->orderBy('id');
+    }
+
+    /**
+     * The library's student members. Where every student of its classes is a
+     * member by itself that is the whole roster, otherwise those with a
+     * member row.
+     *
+     * @return Builder<Student>
+     */
+    public function studentMembers(Library $library, ?int $classId = null, ?int $sectionId = null, string $term = ''): Builder
+    {
+        return $this->studentRoster($library, $classId, $sectionId, $term)
+            ->when(! $library->auto_membership, fn ($q) => $q->whereIn('id', $this->studentRows($library)));
+    }
+
+    /**
+     * Students of the library's classes who are not members yet - none where
+     * they become members by themselves.
+     *
+     * @return Builder<Student>
+     */
+    public function studentsToAdd(Library $library, ?int $classId = null, ?int $sectionId = null, string $term = ''): Builder
+    {
+        return $this->studentRoster($library, $classId, $sectionId, $term)
+            ->when($library->auto_membership, fn ($q) => $q->whereRaw('1 = 0'))
+            ->whereNotIn('id', $this->studentRows($library));
+    }
+
+    /**
+     * The library's staff members: every active one where they are members by
+     * themselves, otherwise those with a member row.
+     *
+     * @return Builder<Staff>
+     */
+    public function staffMembers(Library $library, string $term = ''): Builder
+    {
+        return $this->staffRoster($library, $term)
+            ->when(! $this->staffAreAutomatic($library), fn ($q) => $q->whereIn('id', $this->staffRows($library)));
+    }
+
+    /**
+     * Active staff who are not members yet - none where they need no adding,
+     * or cannot borrow.
+     *
+     * @return Builder<Staff>
+     */
+    public function staffToAdd(Library $library, string $term = ''): Builder
+    {
+        return $this->staffRoster($library, $term)
+            ->where('status', 'ACTIVE')
+            ->when($library->auto_membership || ! $library->staff_allowed, fn ($q) => $q->whereRaw('1 = 0'))
+            ->whereNotIn('id', $this->staffRows($library));
+    }
+
+    /** @return Builder<LibraryMember> ids of the staff with a member row here */
+    private function staffRows(Library $library): Builder
+    {
+        return LibraryMember::query()
+            ->where('library_id', $library->id)
+            ->whereNotNull('staff_id')
+            ->select('staff_id');
+    }
+
+    /** @return Builder<LibraryMember> ids of the students with a member row here */
+    private function studentRows(Library $library): Builder
+    {
+        return LibraryMember::query()
+            ->where('library_id', $library->id)
+            ->whereNotNull('student_id')
+            ->select('student_id');
     }
 
     /**
@@ -371,7 +509,7 @@ class LibraryMembershipService
             if ($row !== null) {
                 $standing = $row->isBlocked() ? self::STANDING_BLOCKED : self::STANDING_MEMBER;
             } elseif ($person instanceof Staff) {
-                $standing = $library->staff_allowed && $person->status === 'ACTIVE' ? self::STANDING_MEMBER : self::STANDING_NOT_MEMBER;
+                $standing = $this->staffAreAutomatic($library) && $person->status === 'ACTIVE' ? self::STANDING_MEMBER : self::STANDING_NOT_MEMBER;
             } else {
                 $classId = $person->currentEnrollment?->school_class_id;
                 $standing = $library->auto_membership && $classId !== null && isset($libraryClasses[(int) $classId])
@@ -412,7 +550,9 @@ class LibraryMembershipService
 
         if ($person instanceof Staff) {
             return new LibraryBorrower($person, false, null, $library->staff_allowed
-                ? __(':name is not working here any more.', ['name' => $person->fullName()])
+                ? ($person->status === 'ACTIVE'
+                    ? __(':name is not a member of :library yet.', ['name' => $person->fullName(), 'library' => $library->name])
+                    : __(':name is not working here any more.', ['name' => $person->fullName()]))
                 : __('Staff cannot take books from :library. Turn this on in Library setup first.', ['library' => $library->name]));
         }
 

@@ -1,6 +1,6 @@
 ---
 module: M01
-title: For parents — your child's attendance, homework, notices, fees and leave notes
+title: For parents — your child's attendance, homework, notices, fees and leave
 roles: [parent]
 abilities: [students.view, homework.view, notices.view, "attendance.child-leave.ask", dashboard.view]
 screens:
@@ -22,6 +22,7 @@ keywords:
   - fees
   - pending fees
   - leave note
+  - leave request
   - sick leave
   - change password
   - bachche ki attendance
@@ -40,7 +41,7 @@ children** — the ones linked to your Parent ID at the school. You never see
 another family's child.
 
 You can use the School ERP on the web, or the **school app** on your phone. The
-app has a few pages the web does not: **Fees** and **Leave notes**.
+app has a few pages the web does not: **Fees** and **Student Leave**.
 
 You can also ask the **school assistant** (the robot button at the top of the
 screen): "Riya ki attendance", "fees kitni baki hai", "aaj ka homework",
@@ -87,15 +88,15 @@ screen): "Riya ki attendance", "fees kitni baki hai", "aaj ka homework",
 5. Fees are paid at the school's fee counter. The app shows what is due; it
    does not take payments.
 
-## Send a leave note for my child
+## Send a leave request for my child
 <!-- ability: attendance.child-leave.ask -->
 
-1. Open the **school app** and press **Leave notes**.
-2. Press **WRITE A LEAVE NOTE**.
+1. Open the **school app** and press **Student Leave**.
+2. Press **Leave Application**.
 3. Choose the child, and the **From** and **To** dates.
 4. Under **REASON**, write why — for example, "Riya has fever."
-5. If you have a doctor's note, press **ADD A PHOTO** and take a picture of it.
-6. Press **SEND TO SCHOOL**. The class teacher sees it and approves or refuses
+5. If you have a doctor's note, press **Add Photo or PDF** and take a picture of it.
+6. Press **Submit**. The class teacher sees it and approves or refuses
    it; you see the answer on the same page.
 
 ## Change my password

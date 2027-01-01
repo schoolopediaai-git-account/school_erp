@@ -34,7 +34,7 @@
                     </div>
                     <div class="w-full sm:w-44">
                         <x-form.select name="sectionId" :label="__('Section')" :options="$sections" keyed
-                            :placeholder="$classId ? __('All sections') : __('Pick a class first')" :disabled="! $classId" wire:model.live="sectionId" />
+                            :placeholder="$classId ? __('All sections') : __('Select section')" :disabled="! $classId" wire:model.live="sectionId" />
                     </div>
                     <div class="w-full sm:w-36">
                         <x-form.select name="below" :label="__('Below')" :options="[60 => '60%', 65 => '65%', 70 => '70%', 75 => '75%', 80 => '80%', 85 => '85%', 90 => '90%']" keyed wire:model.live="below" />
@@ -143,7 +143,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="5" class="px-6 py-6 text-ink-muted">{{ __('No section has students on the roll yet.') }}</td></tr>
+                        <tr><td colspan="5" class="px-6 py-6 text-ink-muted">{{ __('No section has students enrolled yet.') }}</td></tr>
                     @endforelse
                 </tbody>
             </table>

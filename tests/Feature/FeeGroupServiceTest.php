@@ -479,7 +479,7 @@ it('refuses a student not on the roll, a group that is not ready, an unknown gro
 
     $result = $this->service->syncGroup($this->session, $group->id, [$asha->id, $gone->id], [$asha->id, $gone->id]);
     expect($result['added'])->toBe(1)
-        ->and($result['refused'])->toBe([['student' => 'Gone Away', 'reason' => 'Not on the roll this session.']]);
+        ->and($result['refused'])->toBe([['student' => 'Gone Away', 'reason' => 'Not enrolled this session.']]);
 
     $empty = $this->service->saveGroup(['name' => 'EMPTY']);
     $refusal = fgRefusal(fn () => $this->service->syncGroup($this->session, $empty->id, [$asha->id], [$asha->id]));

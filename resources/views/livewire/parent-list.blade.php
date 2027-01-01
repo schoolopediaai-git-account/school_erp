@@ -175,7 +175,7 @@
                                 wire:model="photos.FATHER"
                                 accept=".jpg,.jpeg,.png,.webp,.gif,.bmp,.avif"
                                 aria-label="{{ __('Father\'s photograph') }}"
-                                class="max-w-full text-body file:mr-3 file:border file:border-line-strong file:bg-transparent file:px-3 file:py-1.5 file:font-mono file:text-sm file:tracking-[0.04em] file:text-ink file:uppercase"
+                                class="max-w-full text-body file:mr-3 file:border file:border-line-strong file:bg-transparent file:px-3 file:py-1.5 file:font-mono file:text-sm file:tracking-[0.04em] file:text-ink file:capitalize"
                             />
                             <p class="font-mono text-sm tracking-[0.06em] text-ink-muted" wire:loading wire:target="photos.FATHER">{{ __('Reading file…') }}</p>
                             @error('photos.FATHER')
@@ -213,7 +213,7 @@
                                 wire:model="photos.MOTHER"
                                 accept=".jpg,.jpeg,.png,.webp,.gif,.bmp,.avif"
                                 aria-label="{{ __('Mother\'s photograph') }}"
-                                class="max-w-full text-body file:mr-3 file:border file:border-line-strong file:bg-transparent file:px-3 file:py-1.5 file:font-mono file:text-sm file:tracking-[0.04em] file:text-ink file:uppercase"
+                                class="max-w-full text-body file:mr-3 file:border file:border-line-strong file:bg-transparent file:px-3 file:py-1.5 file:font-mono file:text-sm file:tracking-[0.04em] file:text-ink file:capitalize"
                             />
                             <p class="font-mono text-sm tracking-[0.06em] text-ink-muted" wire:loading wire:target="photos.MOTHER">{{ __('Reading file…') }}</p>
                             @error('photos.MOTHER')

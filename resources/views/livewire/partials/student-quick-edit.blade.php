@@ -51,7 +51,7 @@
                 :label="__('Section')"
                 :options="$quickSections"
                 keyed
-                :placeholder="empty($quick['school_class_id']) ? __('Pick a class first') : __('No section')"
+                :placeholder="empty($quick['school_class_id']) ? __('Select section') : __('No section')"
                 :disabled="empty($quick['school_class_id'])"
                 :helper="! empty($quick['school_class_id']) && empty($quickSections) ? __('This class has no sections yet. Give it sections in Settings.') : null"
                 wire:model="quick.section_id"

@@ -2,7 +2,7 @@
 module: SmartClass
 title: For parents — the E-library on the mobile app
 roles: [parent]
-abilities: [elibrary.child, games.child, quiz.child]
+abilities: [elibrary.child]
 keywords:
   - e-library
   - elibrary
@@ -19,8 +19,6 @@ keywords:
   - chapter notes
   - topic
   - choose class
-  - games
-  - quiz
 audience: parent
 ---
 
@@ -54,13 +52,6 @@ phone. Tap it to open that topic or book.
 
 You see only the PDFs the school has ticked for **Parents**. Download and print
 show only if the school allows them.
-
-## Games and Quiz
-
-<!-- ability: games.child -->
-
-**Games** and **Quiz** show **Coming soon**. There is nothing to open yet. The
-school will tell you when the first game or quiz is added.
 
 ## Things that go wrong
 

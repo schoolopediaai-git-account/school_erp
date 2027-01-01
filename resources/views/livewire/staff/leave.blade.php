@@ -1,6 +1,6 @@
 <div class="flex flex-col gap-5 sm:gap-8">
     <x-page-header
-        :title="__('Leave')"
+        :title="__('Staff leave')"
         :subtitle="__('Applications waiting on a decision, what each person has left, and the kinds of leave the school gives. Approving a leave marks the register itself.')"
     >
         {{-- Applying is the page's Add; deciding, taking back and changing a
@@ -52,7 +52,7 @@
             :href="route('staff.leave', ['tab' => 'types'])"
             :picked="$tab === 'types'"
             :note="__('Types of leave in use, like casual or sick leave.')"
-            :meta="trans_choice('{0}Nobody on the roll|{1}Given to 1 person on the roll|[2,*]:count people on the roll may take them', $people->count(), ['count' => $people->count()])"
+            :meta="trans_choice('{0}Nobody enrolled|{1}Given to 1 person enrolled|[2,*]:count people enrolled may take them', $people->count(), ['count' => $people->count()])"
         />
     </div>
 
@@ -64,7 +64,7 @@
     <nav class="-mb-px flex overflow-x-auto border-b border-line [scrollbar-width:none]" aria-label="{{ __('What to show') }}" data-guide="leave-tabs">
         @foreach ([
             'requests' => [__('Applications'), __('Applications')],
-            'balances' => [__('What is left'), __('Balances')],
+            'balances' => [__('Remaining leaves to take'), __('Balances')],
             'types' => [__('Kinds of leave'), __('Kinds')],
         ] as $key => $labels)
             <button

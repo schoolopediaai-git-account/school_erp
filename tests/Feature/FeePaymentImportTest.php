@@ -7,6 +7,7 @@ use App\Models\Enrollment;
 use App\Models\FeeBillingRule;
 use App\Models\FeeDemand;
 use App\Models\FeeFineRule;
+use App\Models\FeeHead;
 use App\Models\FeeLedgerEntry;
 use App\Models\FeePlan;
 use App\Models\FeePreviousYearDue;
@@ -17,6 +18,9 @@ use App\Models\SchoolClass;
 use App\Models\Student;
 use App\Models\User;
 use App\Services\FeeCalculationService;
+use App\Services\FeeCollectionReportService;
+use App\Services\FeeCollectionService;
+use App\Services\FeeEntryRemovalService;
 use App\Services\FeeLedgerService;
 use App\Services\FeePaymentImportService;
 use App\Services\FeeStructureService;
@@ -24,6 +28,7 @@ use App\Support\Context\SchoolContext;
 use App\Support\Fees\FeeRules;
 use App\Support\Imports\Sheet;
 use App\Support\Lookups\LookupCatalogue;
+use Illuminate\Support\Facades\DB;
 
 /*
 | A school's sheet of fees already taken, brought in as receipts through the
@@ -333,10 +338,100 @@ it('never puts more on an instalment than its assigned fee, even with a late fee
     $paid = FeeDemand::where('student_id', $this->sidharth->id)->orderBy('due_date')->get()
         ->map(fn (FeeDemand $d) => app(FeeCalculationService::class)->paidSoFar($d))->all();
 
-    // 5,400 on April-June (its late fee stays for the school), 300 on July-Sept - no advance.
+    // 5,400 on April-June, 300 on July-Sept - no advance.
     expect(collect($result['imported'])->pluck('row')->all())->toBe([2])
         ->and($paid)->toBe([5400.0, 300.0, 0.0, 0.0])
         ->and((float) FeeReceipt::where('student_id', $this->sidharth->id)->sole()->advance_amount)->toBe(0.0);
+});
+
+it('says who imported a payment and when, on the receipt, the discount and the voucher, and lets it be deleted like any other (owner, 2026-12-30)', function () {
+    $this->travelTo('2026-12-30 16:20:00');
+    $this->file = feePaymentsFullBook([
+        /* 2 */ ['889923', 'Sidharth Yadav', '15/07/2026', '2026-27', 'Instalment Fee', '1st Instalment (April-June)', 5000, '', '', 400, 'cash', 'Settled'],
+    ]);
+    $this->import->import($this->import->read($this->file), true, $this->admin);
+
+    $receipt = FeeReceipt::sole();
+    $voucher = Voucher::where('source_key', FeePoster::receiptKey($receipt->id))->sole();
+    $discount = FeeLedgerEntry::where('type', FeeLedgerEntry::WAIVER)->sole();
+
+    // Dated the sheet's day, entered now by the person importing.
+    expect($receipt->receipt_date->toDateString())->toBe('2026-07-15')
+        ->and($receipt->created_at->format('Y-m-d H:i'))->toBe('2026-12-30 16:20')
+        ->and($receipt->collected_by)->toBe($this->admin->id)
+        ->and($voucher->voucher_date->toDateString())->toBe('2026-07-15')
+        ->and($voucher->created_at->format('Y-m-d H:i'))->toBe('2026-12-30 16:20')
+        ->and($voucher->created_by)->toBe($this->admin->id)
+        ->and($discount->value_date->toDateString())->toBe('2026-07-15')
+        ->and($discount->posted_at->format('Y-m-d H:i'))->toBe('2026-12-30 16:20')
+        ->and($discount->created_by)->toBe($this->admin->id);
+
+    // It is on Fee transactions, and Delete there takes it out of Accounts too.
+    $lines = app(FeeCollectionReportService::class);
+    $filters = ['from' => '2026-07-15', 'to' => '2026-07-15', 'show' => 'both'];
+    expect($lines->lines($filters)->get())->toHaveCount(2);
+
+    $removal = app(FeeEntryRemovalService::class);
+    $removal->receipt($receipt, 'Wrong entry', $this->admin);
+    $removal->relief($discount, 'Wrong entry', $this->admin);
+
+    expect(FeeReceipt::count())->toBe(0)
+        ->and(Voucher::where('source_key', FeePoster::receiptKey($receipt->id))->count())->toBe(0)
+        ->and($lines->lines($filters)->get())->toHaveCount(0)
+        ->and((float) FeeLedgerEntry::where('type', FeeLedgerEntry::WAIVER)->sum('amount'))->toBe(0.0);
+});
+
+it('takes off the late fee the ERP had charged once the sheet clears the fee, and only then (owner, 2026-12-30)', function () {
+    $calc = app(FeeCalculationService::class);
+    $ledger = app(FeeLedgerService::class);
+    [$q1, $q2, $q3] = FeeDemand::where('student_id', $this->sidharth->id)->orderBy('due_date')->get()->all();
+    [$k1, $k2] = FeeDemand::where('student_id', $this->kartik->id)->orderBy('due_date')->get()->all();
+
+    // The ERP charged these before the old payments came in.
+    foreach ([$q1, $q2, $q3, $k1, $k2] as $demand) {
+        $ledger->fine($demand, 200, '2026-12-04', 'Late fee');
+        $ledger->fine($demand, 100, '2026-12-23', 'Late fee');
+    }
+
+    $this->file = feePaymentsFullBook([
+        // Cleared by money alone, by money + discount in two receipts, by discount alone.
+        /* 2 */ ['889923', 'Sidharth Yadav', '15/07/2026', '2026-27', 'Instalment Fee', '1st Instalment (April-June)', 5400, '', '', '', 'cash', ''],
+        /* 3 */ ['889923', 'Sidharth Yadav', '16/07/2026', '2026-27', 'Instalment Fee', '2nd Instalment (July-Sept)', 5000, '', '', '', 'cash', ''],
+        /* 4 */ ['889923', 'Sidharth Yadav', '17/07/2026', '2026-27', 'Instalment Fee', '2nd Instalment (July-Sept)', '', '', '', 400, '', 'Settled'],
+        /* 5 */ ['889923', 'Sidharth Yadav', '17/07/2026', '2026-27', 'Instalment Fee', '3rd Instalment (Oct-Dec)', '', '', '', 5400, '', 'Settled'],
+        // Cleared with a fine of its own on the sheet; and a fee still owing.
+        /* 6 */ ['889924', 'Kartik Sharma', '15/07/2026', '2026-27', 'Instalment Fee', '1st Instalment (April-June)', 5400, 50, '', '', 'cash', ''],
+        /* 7 */ ['889924', 'Kartik Sharma', '16/07/2026', '2026-27', 'Instalment Fee', '2nd Instalment (July-Sept)', 1000, '', '', '', 'cash', ''],
+    ]);
+    $sheet = $this->import->read($this->file);
+
+    // Check changes nothing.
+    $this->import->import($sheet, false, $this->admin);
+    expect($calc->postedFine($q1))->toBe(300.0);
+
+    $result = $this->import->import($sheet, true, $this->admin);
+
+    expect(reasons($result))->toBe([]);
+
+    foreach ([$q1, $q2, $q3] as $demand) {
+        expect($calc->postedFine($demand))->toBe(0.0)->and($demand->fresh()->balance())->toBe(0.0);
+    }
+
+    // The sheet's own 50 stays, paid; the unpaid 300 is off.
+    expect($calc->postedFine($k1))->toBe(50.0)
+        ->and($calc->finePaidSoFar($k1))->toBe(50.0)
+        ->and($k1->fresh()->balance())->toBe(0.0)
+        // Fee still owing: its late fee stays.
+        ->and($calc->postedFine($k2))->toBe(300.0)
+        ->and($k2->fresh()->balance())->toBe(4700.0);
+
+    // Undone today, not on the sheet's day; and no later run puts it back.
+    $undone = FeeLedgerEntry::where('fee_demand_id', $q1->id)->where('type', 'reversal')->get();
+    expect($undone)->toHaveCount(2)
+        ->and($undone[0]->value_date->toDateString())->toBe(now()->toDateString());
+
+    $calc->refresh($this->sidharth, '2026-12-31', $this->session->id);
+    expect($calc->postedFine($q1))->toBe(0.0)->and($calc->postedFine($q2))->toBe(0.0);
 });
 
 it('brings a corrected sheet in again by admission number, deleting what the earlier import wrote for its students (owner, 2026-11-25)', function () {
@@ -356,7 +451,7 @@ it('brings a corrected sheet in again by admission number, deleting what the ear
     expect($old)->toHaveCount(2)->and($oldVouchers)->toHaveCount(2);
 
     // A receipt taken at the counter afterwards: never touched.
-    $counter = app(\App\Services\FeeCollectionService::class)->collect($this->sidharth, 500, ['mode_code' => 'CASH', 'on' => '2026-08-01', 'fines' => false]);
+    $counter = app(FeeCollectionService::class)->collect($this->sidharth, 500, ['mode_code' => 'CASH', 'on' => '2026-08-01', 'fines' => false]);
 
     // The corrected sheet: Sidharth's April-June was 5,000, and no July row. Kartik is not in it.
     $this->file = feePaymentsFullBook([
@@ -380,7 +475,7 @@ it('brings a corrected sheet in again by admission number, deleting what the ear
     // The earlier import is gone outright - receipts, lines, ledger, vouchers, the discount.
     expect(collect($result['imported'])->pluck('row')->all())->toBe([2])
         ->and(FeeReceipt::whereKey($old)->count())->toBe(0)
-        ->and(\Illuminate\Support\Facades\DB::table('fee_receipt_lines')->whereIn('fee_receipt_id', $old)->count())->toBe(0)
+        ->and(DB::table('fee_receipt_lines')->whereIn('fee_receipt_id', $old)->count())->toBe(0)
         ->and(Voucher::whereKey($oldVouchers)->count())->toBe(0)
         ->and(FeeLedgerEntry::where('student_id', $this->sidharth->id)->where('reason', 'like', '%(Fee payments sheet row %')->count())->toBe(0)
         // April-June: the corrected 5,000; July-Sept keeps only the counter's 500 (taken when April-June was full).
@@ -533,7 +628,7 @@ it('leaves out a row whose Fee Category is a fee the ERP does not have, never pu
 });
 
 it('finds a fee head whose name only adds a note in brackets, like the session (Barrage, 2026-11-20)', function () {
-    \App\Models\FeeHead::where('code', 'TUI')->update(['name' => 'Tuition Fee (2026-27)']);
+    FeeHead::where('code', 'TUI')->update(['name' => 'Tuition Fee (2026-27)']);
 
     $this->file = feePaymentsBook([
         /* 2 */ ['889923', 'Sidharth Yadav', '15/07/2026', '2026-27', 'Tuition Fee', '1st Instalment (April-June)', 1000, '', 'cash'],

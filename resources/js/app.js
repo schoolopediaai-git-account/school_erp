@@ -10,6 +10,7 @@ import clockPicker from './clock-picker';
 import rowActions from './row-actions';
 import guide from './guide';
 import textEdit from './text-edit';
+import watchTitleCase from './title-case';
 import formDraft, { forgetOtherDrafts } from './form-draft';
 import layoutDesigner from './layout-designer';
 import chart from './charts';
@@ -30,6 +31,7 @@ import elibraryBookUpload from './elibrary-book-upload';
 import gameZipCheck from './game-zip-check';
 // Drag to reorder (Gallery posts and a post's photos).
 import sortGrid from './sort-grid';
+import mp4Picker from './mp4-picker';
 
 // The app's own confirm dialog for everything that used window.confirm().
 window.appConfirm = appConfirm;
@@ -56,6 +58,9 @@ imageFallback(document.querySelector('meta[name="image-placeholder"]')?.content)
 // dormant unless the page says the mode is on.
 textEdit();
 
+// Menu names, buttons, headings and labels in Title Case; sentences as written.
+watchTitleCase();
+
 // A form draft lives only as long as its page is open: any other page drops it.
 forgetOtherDrafts();
 document.addEventListener('livewire:navigated', forgetOtherDrafts);
@@ -65,6 +70,7 @@ document.addEventListener('livewire:navigated', forgetOtherDrafts);
 document.addEventListener('alpine:init', () => {
     window.Alpine.data('datePicker', datePicker);
     window.Alpine.data('sortGrid', sortGrid);
+    window.Alpine.data('mp4Picker', mp4Picker);
     window.Alpine.data('searchableSelect', searchableSelect);
     window.Alpine.data('attendanceGrid', attendanceGrid);
     window.Alpine.data('marksGrid', marksGrid);

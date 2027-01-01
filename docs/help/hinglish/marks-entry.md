@@ -110,7 +110,8 @@ edit ya delete nahi kar sakta.
 ## Jaanne laayak
 
 - **Optional subjects** sirf un students ki list dikhate hain jinhone unhe chuna (Academics →
-  Optional subjects).
+  Optional subjects). Wahan kisi ek student se hataya gaya **normal subject** bhi us
+  student ko uski list se hata deta hai.
 - **Seedha grade wale subject** (jaise Art) mein har student ka ek **Grade** box hota hai. Uske scale ka
   grade type karein — bade ya chhote akshar — aur absent ke liye **AB** (A ek
   grade ho sakta hai, isliye yahan sirf A absent nahi hai). Grades aur unka matlab list ke

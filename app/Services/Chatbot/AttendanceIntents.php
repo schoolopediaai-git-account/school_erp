@@ -294,7 +294,7 @@ final class AttendanceIntents
     private function rolls(User $user, Slots $slots)
     {
         $rows = $this->narrow(
-            Enrollment::query()->onRoll($this->context->sessionId()), // on the roll (owner, 2026-11-24)
+            Enrollment::query()->onRoll($this->context->sessionId()), // enrolled (owner, 2026-11-24)
             $user,
             $slots,
         )->select('school_class_id', 'section_id')->distinct()->get();

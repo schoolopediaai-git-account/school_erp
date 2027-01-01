@@ -98,12 +98,19 @@ it('is off when the licence does not name it - an older file or answer never swi
     expect(app(License::class)->current()->hasModule('gallery'))->toBeTrue();
 });
 
-it('boxes both ticks together as Gallery on the permission screens, for staff and parents', function () {
+it('lists both ticks together under Front desk on the permission screens, as in the menu', function () {
     $staff = Abilities::catalogue(false);
     $parents = Abilities::catalogue(true);
 
-    expect(collect($staff['Gallery'] ?? [])->pluck('ability')->all())->toEqualCanonicalizing(['gallery.view', 'gallery.manage'])
-        ->and(collect($parents['Gallery'] ?? [])->pluck('ability')->all())->toContain('gallery.view');
+    $desk = collect($staff['Front desk'])->pluck('ability')->values();
+    $at = $desk->search('gallery.view');
+
+    expect($at)->not->toBeFalse()
+        ->and($desk[$at + 1])->toBe('gallery.manage')
+        ->and(collect($staff['Front desk'])->firstWhere('ability', 'gallery.manage')['inside'])->toBe('Gallery')
+        ->and(collect($parents['Front desk'])->pluck('ability'))->toContain('gallery.view')
+        ->and($staff)->not->toHaveKey('Gallery')
+        ->and($parents)->not->toHaveKey('Gallery');
 });
 
 it('grants the abilities to roles the school already edited, and to signed-in phones, once', function () {

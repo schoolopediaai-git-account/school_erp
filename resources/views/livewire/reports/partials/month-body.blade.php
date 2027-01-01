@@ -26,7 +26,7 @@
 @if ($register['rows'] === [])
     <div class="flex flex-col items-start gap-3 border-l-[3px] border-l-line-strong bg-surface-sunk px-6 py-8">
         <p class="t-overline text-ink-muted">{{ __('Nobody on this register') }}</p>
-        <p class="text-body leading-6 text-ink-soft">{{ $isStaff ? __('Nobody was on the staff roll this month.') : __('Choose a class and section with students on the roll.') }}</p>
+        <p class="text-body leading-6 text-ink-soft">{{ $isStaff ? __('No staff enrolled this month.') : __('Choose a class and section with students enrolled.') }}</p>
     </div>
 @elseif ($view === 'calendar')
     @include('livewire.reports.partials.month-calendar')

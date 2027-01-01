@@ -50,7 +50,7 @@
         <x-card :lift="false" :title="__('Staff register')" tone="raised" accent="copper">
             <div class="flex flex-col gap-5">
                 <p class="-mt-2 text-sm text-ink-muted">
-                    {{ trans_choice('{0}Nobody on the staff roll|{1}1 person on the roll|[2,*]:count people on the roll', $roster->count(), ['count' => $roster->count()]) }}
+                    {{ trans_choice('{0}No staff enrolled|{1}1 staff enrolled|[2,*]:count staff enrolled', $roster->count(), ['count' => $roster->count()]) }}
                     · {{ ! $canMark
                         ? ($alreadyMarked ? __('marked') : __('not marked yet'))
                         : ($alreadyMarked ? __('marked earlier, you are editing') : __('everybody starts present')) }}
@@ -180,7 +180,7 @@
 
         @if ($roster->isNotEmpty())
             @unless ($readOnly)
-                @include('livewire.attendance.partials.save-bar', ['readyLabel' => __('Save the register as shown')])
+                @include('livewire.attendance.partials.save-bar', ['readyLabel' => __('Save attendance')])
             @endunless
         @endif
     </section>

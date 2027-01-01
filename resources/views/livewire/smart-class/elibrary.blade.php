@@ -27,7 +27,7 @@
     <x-card tone="raised" accent="copper" :lift="false">
         <div class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
             @unless ($general)
-                <x-form.select name="classId" wire:model.live="classId" keyed :label="__('Class')" :placeholder="__('Choose a class')"
+                <x-form.select name="classId" wire:model.live="classId" keyed :label="__('Class')" :placeholder="__('Select class')"
                     :options="collect($picker['options'])->pluck('label', 'id')->all()" dusk="class" />
             @endunless
 
@@ -69,7 +69,7 @@
             {{-- Search: the titles on this tab (and this class) that have the words. --}}
             @if (! $general && $currentClassId === null)
                 <div class="flex flex-col items-start gap-3 border border-line bg-surface-alt px-6 py-10">
-                    <p class="t-overline text-ink-muted">{{ __('Choose a class first') }}</p>
+                    <p class="t-overline text-ink-muted">{{ __('Select class') }}</p>
                     <p class="max-w-xl text-lead leading-7 text-ink-soft">{{ __('Pick a class above to search its books.') }}</p>
                 </div>
             @elseif ($results->isEmpty())
@@ -98,7 +98,7 @@
             @endif
         @elseif (! $general && $currentClassId === null)
             <div class="flex flex-col items-start gap-3 border border-line bg-surface-alt px-6 py-10">
-                <p class="t-overline text-ink-muted">{{ $picker['options'] === [] ? __('No class yet') : __('Choose a class') }}</p>
+                <p class="t-overline text-ink-muted">{{ $picker['options'] === [] ? __('No class yet') : __('Select class') }}</p>
                 <p class="max-w-xl text-lead leading-7 text-ink-soft">
                     {{ $picker['options'] === []
                         ? __('The school has not added any E-library class yet. General books are open to everybody - see the General books tab.')

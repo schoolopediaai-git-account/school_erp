@@ -55,7 +55,7 @@
                     :label="__('Section')"
                     :options="$sections"
                     keyed
-                    :placeholder="$class ? __('All sections') : __('Pick a class first')"
+                    :placeholder="$class ? __('All sections') : __('Select section')"
                     :disabled="! $class"
                     class="sm:w-40"
                     wire:model.live="section"
@@ -64,7 +64,7 @@
 
             <div class="flex items-center gap-4 sm:ml-auto sm:pb-1">
                 <p class="t-overline text-ink-muted" wire:loading.remove wire:target="class,section">
-                    {{ trans_choice('{0}No students on the roll|{1}1 student on the roll|[2,*]:count students on the roll', $rollTotal, ['count' => $rollTotal]) }}
+                    {{ trans_choice('{0}No students enrolled|{1}1 student enrolled|[2,*]:count students enrolled', $rollTotal, ['count' => $rollTotal]) }}
                 </p>
                 <p class="t-overline text-ink-muted" wire:loading wire:target="class,section">{{ __('Counting…') }}</p>
 

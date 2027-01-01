@@ -19,7 +19,7 @@
         <x-filter-card.field wide><x-form.field name="search" :label="__('Search')" wire:model.live.debounce.400ms="search" placeholder="{{ __('Name, admission or receipt no.') }}" /></x-filter-card.field>
         <x-filter-card.field><x-form.select name="class" :label="__('Class')" wire:model.live="class" :options="$classes" :placeholder="__('All classes')" /></x-filter-card.field>
         <x-filter-card.field>
-            <x-form.select name="section" :label="__('Section')" wire:model.live="section" :options="$sections" :placeholder="$class ? __('All sections') : __('Pick a class first')" :disabled="! $class" />
+            <x-form.select name="section" :label="__('Section')" wire:model.live="section" :options="$sections" :placeholder="$class ? __('All sections') : __('Select section')" :disabled="! $class" />
         </x-filter-card.field>
         <x-filter-card.field><x-form.select name="mode" :label="__('Payment mode')" wire:model.live="mode" :options="$modes" :keyed="true" :placeholder="__('Every mode')" /></x-filter-card.field>
         @if ($companies !== [])

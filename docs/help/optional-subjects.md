@@ -1,12 +1,15 @@
 ---
 module: M04
-title: Optional subjects — what a class offers and what each student chose
+title: Optional subjects — each student's normal and optional subjects
 roles: [super_admin, admin, principal, coordinator, class_teacher]
 abilities: [academics.optionals]
 screens:
   - /academics/optional-subjects
 keywords:
   - optional subject
+  - normal subject
+  - change subject of one student
+  - does not take
   - elective
   - third language
   - skill subject
@@ -17,71 +20,71 @@ audience: office, teacher
 
 # Optional subjects
 
-Some subjects are taken by the whole class; others the student picks. This
-screen holds both halves: **what a class offers**, and **what each student in
-a section chose**.
+This page shows, student by student, which subjects they take:
+
+- **Normal subjects** — every student of the section takes these.
+- **Optional subjects** — only the students who choose them (XI and XII). In a
+  class with no optional subjects this column does not show.
 
 ## 1. Pick the class and section
 
-At the top: **Class** and **Section**, side by side. Each class says where it
-stands in the list itself — *Class VIII — 6 still to choose*, *Nursery — no
-options* — so you can see which class needs you before you open it, and the
-chip beside the pickers repeats it for the class you are on.
+Choose **Class**, then **Section**. The students show below with their roll
+number, admission number and stream.
 
-**Section** narrows everything below to one section; *All sections* shows the
-whole class with the section beside each name.
+## 2. Change one student's normal subjects
 
-## 2. Say what the class offers
+Every student has all the normal subjects of the section to start with.
 
-With the class picked, use **Set up the options**.
+1. Open the dropdown under **Normal subjects** beside the student.
+2. **Untick** the subject this student does not take. It saves at once, and
+   *Does not take: …* shows under their subjects.
+3. **Tick** it again to give it back.
 
-- **Tick a subject** the students choose rather than all take. Untick it and
-  it goes back to being a core subject for everybody.
-- **Give two or more subjects the same group name** — *Third language*,
-  *Skill subject* — and they become one choice: each student takes **exactly
-  one** of them. Start typing and the names already used are suggested.
-- **Leave the group blank** and the subject stands on its own: a plain yes or
-  no for each student, like an extra music class.
+If the student already has marks in that subject, the page asks first. The
+marks are not deleted: they stop showing, and come back when you tick it again.
 
-Taking a subject off the optional list removes the choices made against it,
-because everybody takes it now. Renaming a group moves the choices with it.
+A subject that is not taught in the section is not in the list. Add it to the
+section on **Subjects** first.
 
-## 3. Record what each student chose
+## 3. Give optional subjects
 
-Under **Who chose what**:
+Open the dropdown under **Optional subjects** and tick one or more. Where
+subjects are one choice (*Only one from Third language*), the new one takes the
+place of the old one.
 
-- Each student is a row. A group shows as buttons — tap one and it is saved;
-  tapping the other replaces it, because it is the same decision. A
-  stand-alone optional subject is a tick box.
-- **Still to choose** lists only the students with a pick outstanding, and a
-  row waiting on one is tinted amber.
-- **Give the rest** (beside each subject) hands that subject to everybody in
-  the chosen section who has not picked yet — the usual "the rest take
-  Sanskrit" decision. It never changes a student who has already chosen.
-- The count beside each subject shows how the class has split.
+To make a subject optional, press **Subjects**, edit it and pick *Optional
+subject*.
 
-Core subjects are not listed against students: a student's subjects are the
-class's core list plus what they chose here, which is what the record drawer,
-report cards and certificates read.
+## 4. Assigned list
 
-## Where else it shows
+The students who have an optional subject, and which. Leave **Section** empty to
+see the whole class. Nothing can be changed here.
 
-- **Students → tap a student:** the panel lists their optional subjects under
-  *School*.
-- A class's own subject list, marks scheme and periods stay on **Subjects**
-  and **Timetable setup**.
+## What follows it
 
-## Worth knowing
+A subject a student does not take is left out for that student in:
 
-The timetable does not yet run two option subjects in the same period as
-parallel groups — a group is planned as one slot under the subject the class
-already had. That arrives with the routine builder.
+- **Marks register** and **Marks entry** — no box, and nobody waits for it; the
+  same in the app
+- **Results, report cards and exam sheets** — not listed and not in the total
+- **Admit cards**
+- **Transfer certificates**, and the student's own page
+
+A result that was already made does not change by itself: make it again.
+
+The choice is for the session picked at the top. A new session starts with
+every normal subject for everybody.
+
+## Who can change it
+
+**Settings → Permissions → Optional subjects**: with only the page selected a
+person can look; with **Edit** they can change normal and optional subjects.
 
 ## When something does not work
 
 | What you see | What it means | What to do |
 |---|---|---|
-| "A student takes one subject from Third language" | Two subjects of one group were sent together | Pick one; the other is dropped automatically |
-| "… is not optional in Class VIII" | The subject is core there, or not on that class | Set it up above, or add it on Subjects |
-| "… is not enrolled in a class this session" | The student has no active enrolment | Enrol them first |
-| "Choose one section first" | *Give the rest* needs to know which section | Pick a section, then use it |
+| "… is not a normal subject in …" | It is optional there, or not taught in the section | Refresh the page, or check it on Subjects |
+| "… is not optional in …" | The subject is a normal one there | Edit it on Subjects |
+| "… is not enrolled in a class this session" | The student has no active class this session | Put them in a class first |
+| No dropdown, only names | You do not have **Edit** | Ask for it on Permissions |

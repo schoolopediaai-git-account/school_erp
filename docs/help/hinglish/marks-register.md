@@ -37,7 +37,9 @@ Register ke teen tabs hain: **Register**, **Summary** aur **Log**.
 ## 1. Register — marks type karna
 
 **Exam**, **Class**, **Section** aur **Marks of** (result ka
-hissa) chunein. Chaaron chunne par grid khulta hai.
+hissa) chunein. Chaaron chunne par grid khulta hai. Naya choice khulne tak
+*Loading the marks…* dikhta hai. Exam badalne par wahi *Marks of* rehta hai, agar naye
+exam mein us naam ka hissa hai.
 
 | Column | Ye kya hai |
 |---|---|

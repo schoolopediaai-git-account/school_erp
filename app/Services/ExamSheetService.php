@@ -398,6 +398,13 @@ class ExamSheetService
             ->groupBy('subject_id')
             ->map(fn (Collection $rows) => $rows->pluck('student_id')->map(fn ($id) => (int) $id)->flip());
 
+        // A normal subject some students do not take is, on this sheet, one
+        // chosen by the others: the same dash, the same shorter list.
+        foreach (app(StudentSubjectService::class)->dropped((int) $session->id, $ids) as $subjectId => $who) {
+            $optional[] = $subjectId;
+            $chosen->put($subjectId, $ids->reject(fn (int $id) => isset($who[$id]))->flip());
+        }
+
         $subjects = $papers->flatten(1)
             ->unique('subject_id')
             ->sortBy(fn (ExamSubject $p) => [
@@ -425,6 +432,7 @@ class ExamSheetService
                 'either' => $p->subject->takesEitherMarksOrGrade(),
                 // Its marks go into the total (false: graded, or marks or grade).
                 'in_total' => $p->subject->countsInTotal(),
+                // Not everybody on this sheet takes it.
                 'optional' => in_array((int) $p->subject_id, $optional, true),
                 'decides_pass' => $p->subject->decidesPass(),
             ])

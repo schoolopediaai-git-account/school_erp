@@ -20,6 +20,9 @@ use Tests\TestCase;
 
 pest()->extend(TestCase::class)
     ->use(ReusesTestDatabase::class)
+    // Smart class is out of the ERP (config erp.withdrawn_modules) but its code
+    // stays, so its tests run with it on. WithdrawnModulesTest checks it is off.
+    ->beforeEach(fn () => config(['erp.withdrawn_modules' => []]))
     ->in('Feature');
 
 /*

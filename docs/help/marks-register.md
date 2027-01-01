@@ -37,7 +37,9 @@ The register has three tabs: **Register**, **Summary** and **Log**.
 ## 1. Register — typing the marks
 
 Pick the **Exam**, the **Class**, the **Section** and **Marks of** (the part of
-the result). The grid opens once all four are chosen.
+the result). The grid opens once all four are chosen. *Loading the marks…* shows
+while a new choice opens. Changing the exam keeps the same *Marks of* when the
+new exam has a part of that name.
 
 | Column | What it is |
 |---|---|

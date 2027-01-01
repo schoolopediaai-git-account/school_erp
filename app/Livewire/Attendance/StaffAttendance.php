@@ -144,7 +144,7 @@ class StaffAttendance extends Component
             ...(Gate::allows('settings.holidays:add') ? [[
                 'target' => '[data-guide="declare-holiday"]',
                 'title' => __('Declare holiday'),
-                'body' => __('School shut for rain or an election? Press Declare holiday, type the reason and press Make it a holiday. Nobody is marked on it.'),
+                'body' => __('School holiday for rain or an election? Press Declare holiday, type the reason and press Make it a holiday. Nobody is marked on it.'),
             ]] : []),
             ...(Gate::allows('settings.holidays:delete') ? [[
                 'target' => '[data-guide="not-holiday"]',
@@ -180,7 +180,7 @@ class StaffAttendance extends Component
                 [
                     'target' => '[data-guide="save-bar"]',
                     'title' => __('It saves by itself'),
-                    'body' => __('Every change saves a moment after you tap. If everybody is present, press Save the register as shown. If saving fails, press Retry.'),
+                    'body' => __('Every change saves a moment after you tap. If everybody is present, press Save attendance. If saving fails, press Retry.'),
                 ],
             ] : [
                 [

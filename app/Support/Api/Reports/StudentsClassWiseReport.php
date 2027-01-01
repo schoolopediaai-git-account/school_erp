@@ -158,7 +158,7 @@ final class StudentsClassWiseReport extends ReportBuilder
                 [$this->column('group', __('Group'), 'text', true), $this->column('students', __('Students'), 'number')],
                 $rows,
                 ['students' => (int) $row['total']],
-                __('No students on the roll for these filters.'),
+                __('No students enrolled for these filters.'),
                 $this->onePage(count($rows)),
             );
         }
@@ -189,7 +189,7 @@ final class StudentsClassWiseReport extends ReportBuilder
             $columnList,
             $rows,
             $totals + ['total' => $grand],
-            __('No students on the roll for these filters.'),
+            __('No students enrolled for these filters.'),
             $this->onePage(count($rows)),
         );
     }

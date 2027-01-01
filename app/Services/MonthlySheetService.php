@@ -72,7 +72,7 @@ class MonthlySheetService
             ->values();
 
         if ($enrolments->isEmpty()) {
-            throw new DomainRefusal(__('Nobody is on the roll of :where this session.', ['where' => $class->name.($section ? ' '.$section->name : '')]));
+            throw new DomainRefusal(__('Nobody is enrolled in :where this session.', ['where' => $class->name.($section ? ' '.$section->name : '')]));
         }
 
         // A page a section - the whole class picked is every section.
@@ -223,7 +223,11 @@ class MonthlySheetService
             ->unique()
             ->all();
 
+        // A normal subject nobody on the sheet takes has no column either.
+        $dropped = app(StudentSubjectService::class)->dropped((int) $session->id, $rows->pluck('student_id'));
+
         return collect($this->classSubjects($session, $class))
+            ->reject(fn (Subject $s) => $rows->isNotEmpty() && count($dropped[$s->id] ?? []) >= $rows->count())
             ->filter(fn (Subject $s) => $picked === [] || in_array($s->id, $picked, true))
             ->filter(fn (Subject $s) => $this->structure->teaches($class->id, $sectionId, $s->id, $session->id))
             ->filter(fn (Subject $s) => ! in_array($s->id, $optional, true) || in_array($s->id, $chosen, true))

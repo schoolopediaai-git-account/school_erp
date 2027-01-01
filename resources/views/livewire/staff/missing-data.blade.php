@@ -16,8 +16,8 @@
     <x-page-header
         :title="__('Missing data: :detail', ['detail' => $columnLabel])"
         :subtitle="$readOnly
-            ? __('Staff on the roll who do not have this detail. You can only read the list. To fill it in you need Edit on Staff incomplete data.')
-            : __('Staff on the roll who do not have this detail. Each entry saves by itself when you move to the next. A saved row turns green and stays until you open the page again.')"
+            ? __('Enrolled staff who do not have this detail. You can only read the list. To fill it in you need Edit on Staff incomplete data.')
+            : __('Enrolled staff who do not have this detail. Each entry saves by itself when you move to the next. A saved row turns green and stays until you open the page again.')"
     >
         <x-slot:actions>
             <x-button @click="$dispatch('guide-start')" variant="ghost" size="sm" dusk="show-me-how">{{ __('Show me how') }}</x-button>
@@ -177,7 +177,7 @@
                                                     wire:model="photos.{{ $id }}"
                                                     accept=".jpg,.jpeg,.png,.webp,.gif,.bmp,.avif"
                                                     aria-label="{{ __('Photograph of :name', ['name' => $person->fullName()]) }}"
-                                                    class="max-w-full text-body file:mr-3 file:border file:border-line-strong file:bg-transparent file:px-3 file:py-1.5 file:font-mono file:text-sm file:tracking-[0.04em] file:text-ink file:uppercase"
+                                                    class="max-w-full text-body file:mr-3 file:border file:border-line-strong file:bg-transparent file:px-3 file:py-1.5 file:font-mono file:text-sm file:tracking-[0.04em] file:text-ink file:capitalize"
                                                 />
                                                 <p class="font-mono text-sm tracking-[0.06em] text-ink-muted" wire:loading wire:target="photos.{{ $id }}">{{ __('Uploading…') }}</p>
                                                 @error("photos.{$id}")

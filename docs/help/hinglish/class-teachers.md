@@ -87,7 +87,7 @@ Class teacher kabhi copy nahi hota — har section ka apna hota hai.
   Pehle unhe doosre section se hatayein, ya kisi aur ko chunein.
 - **List mein teacher nahi hai** — sirf roll par maujood teaching staff dikhte hain. Unka staff
   record kholein aur **Teaching staff** par tick lagayein; jo chhod chuka hai wo nahi dikhta.
-- **"… is not a teacher on the roll."** — wahi kaaran: wo vyakti teaching staff mark nahi hai,
+- **"… is not an enrolled teacher."** — wahi kaaran: wo vyakti teaching staff mark nahi hai,
   ya ab roll par nahi hai.
 - **"This class has no subjects yet."** — pehle class ko subjects dein (**Open subjects** aapko
   **Academics → Subjects** par le jaata hai).

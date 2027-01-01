@@ -43,7 +43,7 @@
         <x-stat
             :label="__('Outstanding now')"
             :value="Money::rupees($quote['total'])"
-            :note="__('Fees still to pay this session, late fee included.')"
+            :note="__('Total outstanding this session, late fee included.')"
             :href="$linkable ? match (true) {
                 Gate::allows('fees.collect:add') => $counter('collect'),
                 Gate::allows('fees.collect') => $counter('details'),

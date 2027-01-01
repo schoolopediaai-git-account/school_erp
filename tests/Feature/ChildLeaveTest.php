@@ -33,7 +33,7 @@ use Laravel\Sanctum\Sanctum;
 use Livewire\Livewire;
 
 /*
-| Leave for a child: a parent sends a leave note from the app, the class
+| Leave for a child: a parent sends a leave request from the app, the class
 | teacher of the child's section approves or refuses it, and an approved note
 | puts the child on Leave in the register. Every rule is ChildLeaveService's;
 | the screen and /api/v1/child-leave repeat none of them.
@@ -135,7 +135,7 @@ it('takes a parent’s note for their own child, counts school days only, and te
 
     $response = $this->postJson('/api/v1/child-leave', [
         'student_id' => $this->tushar->id, 'from_date' => '2026-10-10', 'to_date' => '2026-10-13', 'reason' => 'Fever, the doctor said rest.',
-    ])->assertCreated()->assertJsonPath('message', 'Leave note sent. The class teacher will decide it.');
+    ])->assertCreated()->assertJsonPath('message', 'Leave request sent. The class teacher will decide it.');
 
     // Saturday, Monday, Tuesday - the Sunday between does not count.
     expect($response->json('data'))->toMatchArray([
@@ -148,7 +148,7 @@ it('takes a parent’s note for their own child, counts school days only, and te
     $notice = $this->asha->notifications()->sole();
     expect($notice->type)->toBe(ChildLeaveAsked::class)
         ->and($notice->data['kind'])->toBe('child-leave.asked')
-        ->and($notice->data['title'])->toBe('Leave note for Tushar Das')
+        ->and($notice->data['title'])->toBe('Leave request for Tushar Das')
         ->and($notice->data['url'])->toBe('/attendance/leave-notes?note='.$response->json('data.id'))
         ->and(DatabaseNotification::query()->count())->toBe(1);
 });
@@ -245,7 +245,7 @@ it('refuses a file from a parent the school has not allowed to attach, with a 40
         'attachment' => UploadedFile::fake()->create('doctor-note.pdf', 100, 'application/pdf'),
     ], ['Accept' => 'application/json'])
         ->assertForbidden()
-        ->assertJsonPath('message', 'You are not allowed to attach a document to a leave note. Send the note without it, or ask the school.');
+        ->assertJsonPath('message', 'You are not allowed to attach a document to a leave request. Send the request without it, or ask the school.');
 
     expect(ChildLeaveRequest::count())->toBe(0);
 
@@ -506,7 +506,7 @@ function childLeaveTile(User $user): ?string
         return null;
     }
 
-    preg_match('/data-section="dashboard\.leave-notes".*?Leave notes from parents.*?>\s*([0-9,]+)\s*</s', $html, $m);
+    preg_match('/data-section="dashboard\.leave-notes".*?Student leave.*?>\s*([0-9,]+)\s*</s', $html, $m);
 
     return $m[1] ?? 'drawn, unread';
 }
@@ -587,7 +587,7 @@ it('shows the same count as a figure on the web dashboard, with the staff Leave 
     app(RoleAbilities::class)->forget();
     app(TeachingScope::class)->forget();
     $principalHtml = Livewire::actingAs(childLeavePrincipal())->test(Dashboard::class)->html();
-    expect(preg_match('/data-section="dashboard\.figure-leave".*?Leave requests.*?>\s*0\s*</s', $principalHtml))->toBe(1);
+    expect(preg_match('/data-section="dashboard\.figure-leave".*?Pending leave approvals.*?>\s*0\s*</s', $principalHtml))->toBe(1);
 
     // A parent's dashboard is the family one: no such figure.
     expect(childLeaveTile($this->parent))->toBeNull();

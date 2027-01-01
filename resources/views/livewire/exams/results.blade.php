@@ -121,7 +121,7 @@
                         </div>
                         @if (count($sections) > 1 || $mustPickSection)
                             <div class="sm:w-48" wire:key="tab-section-{{ $setup->id }}-{{ $classId }}">
-                                <x-form.select name="sectionId" :label="__('Section')" keyed wire:model.live="sectionId" :placeholder="$mustPickSection ? __('Choose a section') : __('All sections')"
+                                <x-form.select name="sectionId" :label="__('Section')" keyed wire:model.live="sectionId" :placeholder="$mustPickSection ? __('Select section') : __('All sections')"
                                     :options="collect($sections)->all()" />
                             </div>
                         @endif

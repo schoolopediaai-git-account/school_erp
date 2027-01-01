@@ -58,12 +58,12 @@
             @elseif ($kind === Complaint::STUDENT)
                 {{-- Class, then its section, then the student: never one combined list. --}}
                 <div class="grid grid-cols-1 gap-6 sm:grid-cols-2" wire:key="student-pick">
-                    <x-form.select name="pickClass" :label="__('Class')" :options="$classes" keyed :placeholder="__('Choose the class')" wire:model.live="pickClass" />
+                    <x-form.select name="pickClass" :label="__('Class')" :options="$classes" keyed :placeholder="__('Select class')" wire:model.live="pickClass" />
                     <x-form.select name="pickSection" :label="__('Section')" :options="$pickSections" keyed
-                        :placeholder="$pickClass ? __('Choose the section') : __('Pick a class first')" :disabled="! $pickClass" wire:model.live="pickSection" />
+                        :placeholder="$pickClass ? __('Select section') : __('Select section')" :disabled="! $pickClass" wire:model.live="pickSection" />
                     <div class="sm:col-span-2">
                         <x-form.select name="form.complainant_id" :label="__('Student')" :options="$pickStudents" keyed required
-                            :placeholder="$pickSection ? __('Choose the student') : __('Pick a section first')" :disabled="! $pickSection" wire:model.live="form.complainant_id" />
+                            :placeholder="$pickSection ? __('Select student') : __('Select student')" :disabled="! $pickSection" wire:model.live="form.complainant_id" />
                     </div>
                 </div>
             @elseif ($kind === Complaint::STAFF)
@@ -104,7 +104,7 @@
                     accept=".pdf,.doc,.docx,image/jpeg,image/png,image/webp,application/pdf"
                     aria-label="{{ __('Photo or file') }}"
                     aria-describedby="complaint-file-helper"
-                    class="max-w-full text-body file:mr-3 file:border file:border-line-strong file:bg-transparent file:px-3 file:py-1.5 file:font-mono file:text-sm file:tracking-[0.04em] file:text-ink file:uppercase"
+                    class="max-w-full text-body file:mr-3 file:border file:border-line-strong file:bg-transparent file:px-3 file:py-1.5 file:font-mono file:text-sm file:tracking-[0.04em] file:text-ink file:capitalize"
                 />
                 <p id="complaint-file-helper" class="font-mono text-sm tracking-[0.06em] text-ink-muted">{{ __('A photo, PDF or Word file, up to 10 MB.') }}</p>
                 <p class="font-mono text-sm tracking-[0.06em] text-ink-muted" wire:loading wire:target="file">{{ __('Reading file…') }}</p>

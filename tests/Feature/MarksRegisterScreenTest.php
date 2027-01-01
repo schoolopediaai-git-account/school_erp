@@ -177,7 +177,7 @@ it('lists the classes before any exam is picked', function () {
         ->assertViewHas('grid', null)
         ->assertViewHas('classes', fn ($rows) => $rows->map(fn ($row) => $row['class']->id)->all() === [$this->eight->id])
         ->assertViewHas('examOptions', [])
-        ->assertSee('Pick a class first');
+        ->assertSee('Select section');
 });
 
 it('walks class, section, exam and part, and keeps them in the address', function () {
@@ -216,6 +216,23 @@ it('walks class, section, exam and part, and keeps them in the address', functio
         ->assertSet('sectionId', null)
         ->assertSet('examId', $this->pt1->id)
         ->assertSet('partId', $this->pt1Paper);
+});
+
+it('stays on the same part when another exam has one of that name', function () {
+    $annual = app(ExamService::class)->saveExam(['name' => 'Annual', 'kind' => 'TERM', 'term' => 2, 'classes' => [$this->eight->id]]);
+    $marks = app(MarkDistributionService::class);
+    $marks->save($annual, [$this->eight->id], [['title' => 'Notebook', 'source' => 'INTERNAL', 'marks' => '5'], ['title' => 'Annual paper', 'source' => 'WRITTEN', 'marks' => '95']]);
+    app(ExamService::class)->savePaper($annual, $this->eight, $this->english, []);
+    $notebook = $marks->components($annual, $this->eight)->firstWhere('title', 'Notebook')->id;
+
+    ($this->open)($this->principal, ['part' => $this->notebook])
+        ->set('examId', $annual->id)
+        ->assertSet('partId', $notebook)
+        ->set('examId', $this->exam->id)
+        ->assertSet('partId', $this->notebook);
+
+    // "Term exam" is not one of the Annual's: nothing is guessed.
+    ($this->open)($this->principal, ['part' => $this->term])->set('examId', $annual->id)->assertSet('partId', null);
 });
 
 it('drops what the address names that the class does not have', function () {
@@ -612,6 +629,16 @@ it('shows the students who left, and never saves a mark of theirs', function () 
 
     $screen->call('saveRows', [$this->bela->id => [$this->english->id => '50']]);
     expect(registerMark($this->exam->id, $this->bela->id, $this->english->id, $this->term))->toBeNull();
+
+    // Bela left from Science. Commerce picked with it shows nobody - never
+    // Bela under a dropdown that says Commerce.
+    [$science, $commerce] = collect(['SCI_T', 'COM_T'])->map(fn ($code) => Lookup::create(['type' => 'stream', 'code' => $code, 'name' => $code])->id)->all();
+    Enrollment::where('student_id', $this->bela->id)->update(['stream_id' => $science]);
+    Enrollment::where('student_id', $this->aarav->id)->update(['stream_id' => $commerce]);
+    ($this->open)($this->principal, ['students' => $tcId])->set('streamId', $commerce)
+        ->assertSet('streamId', $commerce)
+        ->assertViewHas('grid', fn ($grid) => $grid['rows']->isEmpty())
+        ->assertSee('Nobody in this stream is on the list.');
 
     // A status nobody left with goes back to the active students.
     ($this->open)($this->principal, ['students' => 999999])->assertSet('statusId', null);

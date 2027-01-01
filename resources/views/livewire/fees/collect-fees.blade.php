@@ -60,7 +60,7 @@
                         name="section"
                         :label="__('Section')"
                         :options="$sections"
-                        :placeholder="$class ? __('All sections') : __('Pick a class first')"
+                        :placeholder="$class ? __('All sections') : __('Select section')"
                         :disabled="! $class"
                         wire:model.live="section"
                     />

@@ -298,7 +298,10 @@ class Staff extends Model
                 ->orWhere('middle_name', 'like', "%{$term}%")
                 ->orWhere('last_name', 'like', "%{$term}%")
                 ->orWhere('employee_code', 'like', "%{$term}%")
-                ->orWhere('mobile', 'like', "%{$term}%");
+                ->orWhere('mobile', 'like', "%{$term}%")
+                // The whole name typed out, with or without the middle name.
+                ->orWhereRaw("CONCAT_WS(' ', first_name, last_name) LIKE ?", ["%{$term}%"])
+                ->orWhereRaw("CONCAT_WS(' ', first_name, NULLIF(middle_name, ''), last_name) LIKE ?", ["%{$term}%"]);
         });
     }
 }

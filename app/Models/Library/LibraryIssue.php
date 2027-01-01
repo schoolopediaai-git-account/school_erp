@@ -33,6 +33,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $issued_by
  * @property int|null $returned_by
  * @property string|null $return_condition
+ * @property string|null $return_note
  * @property string|null $override_reason
  * @property Carbon|null $cancelled_at
  * @property int|null $cancelled_by

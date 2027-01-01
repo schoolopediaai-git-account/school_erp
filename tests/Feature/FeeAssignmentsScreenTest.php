@@ -287,7 +287,7 @@ it('narrows by class and then section, and a new class drops the section', funct
     $screen = Livewire::test(FeeAssignments::class)
         ->set('group', $this->junior->id)
         ->assertViewHas('sections', [])
-        ->assertSee('Pick a class first')
+        ->assertSee('Select section')
         ->set('class', $this->five->id)
         ->assertViewHas('sections', [$this->a->id => 'A', $this->b->id => 'B']);
     expect(faIds($screen))->toBe([$asha->id, $bala->id]);

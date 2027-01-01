@@ -467,7 +467,7 @@ class LibraryReportService
      * What a lending says in the register and the histories.
      *
      * @param  array<int, string>  $classes  issue id => "VI / A" (classLabels())
-     * @return array{issued_on: Carbon, book_no: string, title: string, borrower: string, member_id: string, class: string, due_on: Carbon, returned_on: ?Carbon, days_late: int, state: string, state_label: string}
+     * @return array{issued_on: Carbon, book_no: string, title: string, borrower: string, member_id: string, class: string, due_on: Carbon, returned_on: ?Carbon, days_late: int, state: string, state_label: string, note: string}
      */
     public function issueRow(LibraryIssue $issue, array $classes = []): array
     {
@@ -499,6 +499,7 @@ class LibraryReportService
             'days_late' => $daysLate,
             'state' => $state,
             'state_label' => self::stateLabel($state),
+            'note' => (string) $issue->return_note,
         ];
     }
 
@@ -637,7 +638,7 @@ class LibraryReportService
 
     /**
      * A workbook's sheet name with the picked tile in it, kept to Excel's 31
-     * characters: "Fines — Still to pay", or the tile's name alone.
+     * characters: "Fines — Outstanding", or the tile's name alone.
      */
     public static function sheetTitle(string $title, ?string $card): string
     {
@@ -857,18 +858,18 @@ class LibraryReportService
                 default => __('Who had this book'),
             }, [
                 __('Given on'), __('Book number'), __('Title'), __('Student or staff'), __('Admission / employee no.'), __('Class'),
-                __('Return by'), __('Returned on'), __('Days late'), __('Status'),
+                __('Return by'), __('Returned on'), __('Days late'), __('Status'), __('Note'),
             ], $this->issueLines($this->issueQueryFor($report, $library, $filters))],
             self::REPORT_LOST => [self::sheetTitle(__('Lost and damaged books'), $filters['card_label'] ?? null), [
                 __('Book number'), __('Title'), __('Author'), __('Status'), __('Price'), __('Last with'), __('Admission / employee no.'), __('Reported on'),
             ], $this->lostLines($library, $filters)],
             self::REPORT_FINES => ($filters['group'] ?? self::FINES_EACH) === self::FINES_BY_BORROWER
                 ? [self::sheetTitle(__('Fines by person'), $filters['card_label'] ?? null), [
-                    __('Student or staff'), __('Admission / employee no.'), __('Class'), __('How many'), __('Fine amount'), __('Paid'), __('Fine removed'), __('Still to pay'),
+                    __('Student or staff'), __('Admission / employee no.'), __('Class'), __('How many'), __('Fine amount'), __('Paid'), __('Fine removed'), __('Outstanding'),
                 ], $this->fineBorrowerLines($library, $filters)]
                 : [self::sheetTitle(__('Fines'), $filters['card_label'] ?? null), [
                     __('Fine date'), __('Student or staff'), __('Admission / employee no.'), __('Class'), __('Book number'), __('Title'), __('Fine for'), __('Days late'),
-                    __('Fine amount'), __('Paid'), __('Fine removed'), __('Still to pay'), __('Status'), __('Paid through'),
+                    __('Fine amount'), __('Paid'), __('Fine removed'), __('Outstanding'), __('Status'), __('Paid through'),
                 ], $this->fineLines($library, $filters)],
             default => throw new InvalidArgumentException("Unknown library report [{$report}]."),
         };
@@ -941,7 +942,7 @@ class LibraryReportService
                 yield [
                     $row['issued_on']->format('d/m/Y'), $row['book_no'], $row['title'], $row['borrower'], $row['member_id'],
                     $row['class'], $row['due_on']->format('d/m/Y'), $row['returned_on']?->format('d/m/Y'),
-                    $row['days_late'] ?: null, $row['state_label'],
+                    $row['days_late'] ?: null, $row['state_label'], $row['note'] !== '' ? $row['note'] : null,
                 ];
             }
         }
@@ -1011,11 +1012,12 @@ class LibraryReportService
      * staff member themself. Each borrower once, with or without books.
      * Null when the login is neither a parent nor staff.
      *
-     * @return Collection<int, array{type: string, id: int, name: string, member_id: ?string, class: ?string, issues: Collection<int, LibraryIssue>}>|null
+     * @return Collection<int, array{type: string, id: int, name: string, member_id: ?string, class: ?string, is_member: bool, issues: Collection<int, LibraryIssue>}>|null
      */
     public function openIssuesFor(User $user): ?Collection
     {
         $parents = app(ParentScope::class);
+        $membership = app(LibraryMembershipService::class);
 
         if ($parents->isParent($user)) {
             $classes = $this->childClasses($user)->keyBy('student');
@@ -1031,6 +1033,7 @@ class LibraryReportService
                 'name' => $child->fullName(),
                 'member_id' => $child->admission_no,
                 'class' => $classes->get($child->id)['label'] ?? null,
+                'is_member' => $membership->isMemberAnywhere($child),
                 'issues' => $issues->get($child->id, collect())->values(),
             ])->values();
         }
@@ -1047,6 +1050,7 @@ class LibraryReportService
             'name' => $staff->fullName(),
             'member_id' => $staff->employee_code,
             'class' => null,
+            'is_member' => $membership->isMemberAnywhere($staff),
             'issues' => $this->openIssuesQuery()
                 ->whereHas('member', fn (Builder $m) => $m->where('staff_id', $staff->id))
                 ->get(),

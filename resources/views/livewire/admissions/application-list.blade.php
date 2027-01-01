@@ -44,7 +44,7 @@
             <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-6 lg:w-auto" data-guide="filters">
                 <x-form.select name="class" :label="__('Class')" :options="$classes" :placeholder="__('All classes')" class="lg:w-36" wire:model.live="class" />
                 <x-form.select name="section" :label="__('Section')" :options="$sections" keyed
-                    :placeholder="$class ? __('All sections') : __('Pick a class first')" :disabled="! $class" class="lg:w-36" wire:model.live="section" />
+                    :placeholder="$class ? __('All sections') : __('Select section')" :disabled="! $class" class="lg:w-36" wire:model.live="section" />
                 <x-form.select name="source" :label="__('Source')" :options="$sources" keyed :placeholder="__('All sources')" class="col-span-2 sm:col-span-1 lg:w-44" wire:model.live="source" />
             </div>
 

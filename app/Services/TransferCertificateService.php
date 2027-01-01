@@ -397,7 +397,7 @@ class TransferCertificateService
 
             if ($enrollment->status === 'LEFT' && ! $endedByTc) {
                 $enrollment->update(['status' => 'ACTIVE']);
-                $this->activity->log('student.transferred.undone', sprintf('Put %s back on the roll - status changed from Transferred', $student->fullName()), $enrollment, subjectLabel: $student->fullName());
+                $this->activity->log('student.transferred.undone', sprintf('Enrolled %s again - status changed from Transferred', $student->fullName()), $enrollment, subjectLabel: $student->fullName());
             }
         });
     }

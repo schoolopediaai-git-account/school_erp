@@ -148,7 +148,7 @@ Open their record, set **Status** to Resigned, Retired or Terminated, and give
 the **date of leaving**. The date cannot be before they joined, and it cannot be
 in the future.
 
-Putting somebody back on the roll: set the status to Active and the leaving date
+Enrolling somebody again: set the status to Active and the leaving date
 is cleared for you. A record with both an Active status and a leaving date is
 how payroll ends up paying a teacher who resigned in March.
 

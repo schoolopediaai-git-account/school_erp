@@ -25,7 +25,7 @@
                 :options="$classes"
                 keyed
                 required
-                :placeholder="__('Choose the class')"
+                :placeholder="__('Select class')"
                 wire:model.live="form.school_class_id"
             />
 
@@ -35,7 +35,7 @@
                 :options="$formSections"
                 keyed
                 required
-                :placeholder="empty($form['school_class_id']) ? __('Pick a class first') : __('Choose the section')"
+                :placeholder="empty($form['school_class_id']) ? __('Select section') : __('Select section')"
                 :disabled="empty($form['school_class_id'])"
                 wire:model.live="form.section_id"
             />
@@ -66,7 +66,7 @@
 
             <x-form.textarea
                 name="form.description"
-                :label="__('What to do')"
+                :label="__('Please write homework details')"
                 rows="4"
                 :helper="__('Optional. The questions, the pages, what to bring.')"
                 wire:model="form.description"
@@ -133,7 +133,7 @@
                     accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                     aria-label="{{ __('Homework file') }}"
                     aria-describedby="attachment-helper"
-                    class="max-w-full text-body file:mr-3 file:border file:border-line-strong file:bg-transparent file:px-3 file:py-1.5 file:font-mono file:text-sm file:tracking-[0.04em] file:text-ink file:uppercase"
+                    class="max-w-full text-body file:mr-3 file:border file:border-line-strong file:bg-transparent file:px-3 file:py-1.5 file:font-mono file:text-sm file:tracking-[0.04em] file:text-ink file:capitalize"
                 />
                 <p id="attachment-helper" class="font-mono text-sm tracking-[0.06em] text-ink-muted">
                     {{ $editing?->hasAttachment() ? __('Choosing a file replaces the one above.') : __('PDF or Word, up to 10 MB.') }}

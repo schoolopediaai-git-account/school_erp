@@ -60,7 +60,7 @@ function inventorySaleScreenKit($test, ?int $classId = null, string $name = 'Cla
 it('finds the student by Class, then Section, then the name - two separate dropdowns', function () {
     $screen = Livewire::test(Sale::class)
         ->call('start')
-        ->assertSee('Choose the class first')
+        ->assertSee('Select section')
         ->set('classId', (string) $this->classV->id)
         ->assertSet('sectionId', '')
         ->assertSee('Riya')

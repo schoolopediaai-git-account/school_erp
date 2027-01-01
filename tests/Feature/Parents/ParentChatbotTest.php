@@ -325,7 +325,7 @@ it('gives what is due and the next instalment, per child, without posting a fine
         // Q2 (20 July) is late, with the late fee worked out to today the
         // way the Fees page shows it (11,374 + 1,137); Q3 and Q4 still to come.
         ->and($reply->text)->toContain('Due now: ₹12,511.00, of which ₹12,511.00 is late.')
-        ->and($reply->text)->toContain('Still to pay this session: ₹35,259.00.')
+        ->and($reply->text)->toContain('Total outstanding this session: ₹35,259.00.')
         ->and($reply->text)->toContain('Next: Tuition · Instalment 3, ₹11,374.00, due on 20/10/2026.')
         // Arjun's class has no fee: nothing due.
         ->and($reply->text)->toContain('Arjun Das (VII / A)'."\n".'Nothing is due — every fee of this session is paid.')

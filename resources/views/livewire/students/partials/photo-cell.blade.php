@@ -38,7 +38,7 @@
             @if ($readOnly)
                 <span class="t-overline {{ $has ? 'text-ink-muted' : 'text-error' }}">{{ $has ? __('Recorded') : __('Missing') }}</span>
             @else
-                <label class="t-label cursor-pointer self-start border border-line-strong px-2.5 py-1 font-mono text-sm tracking-[0.04em] text-ink uppercase transition-colors hover:border-copper hover:text-copper-text focus-within:outline-2 focus-within:outline-copper">
+                <label class="t-label cursor-pointer self-start border border-line-strong px-2.5 py-1 font-mono text-sm tracking-[0.04em] text-ink capitalize transition-colors hover:border-copper hover:text-copper-text focus-within:outline-2 focus-within:outline-copper">
                     <span wire:loading.remove wire:target="{{ $key }}">{{ $has ? __('Change') : __('Add') }}</span>
                     <span wire:loading wire:target="{{ $key }}">{{ __('Uploading…') }}</span>
                     <input

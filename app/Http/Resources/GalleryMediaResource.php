@@ -7,7 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * One photo or one YouTube video inside a Gallery post.
+ * One photo or one video (YouTube or MP4) inside a Gallery post.
  *
  *   - `image`: `url` is the resized photo (longest side 1600px), `thumb_url`
  *     the small square one; `width` / `height` are the resized photo's, so
@@ -16,8 +16,15 @@ use Illuminate\Http\Resources\Json\JsonResource;
  *   - `youtube`: `youtube_id` is what the in-app player needs, `youtube_url`
  *     the link the school pasted, `thumb_url` YouTube's own picture.
  *
+ *   - `video`: an MP4, the school's own or on another site. `url` is the file,
+ *     `thumb_url` a frame of it (may be null), `width` / `height` its shape
+ *     (may be null).
+ *
+ * `player_id` is what goes after /gallery/player/ to play either kind of
+ * video in the app; null for a photo.
+ *
  * Every key is always there (null rather than absent), so the app has one
- * parser for both kinds.
+ * parser for every kind.
  *
  * @mixin GalleryMedia
  */
@@ -35,6 +42,7 @@ class GalleryMediaResource extends JsonResource
             'height' => $this->height !== null ? (int) $this->height : null,
             'youtube_id' => $this->youtube_id,
             'youtube_url' => $this->youtube_url,
+            'player_id' => $this->playerId(),
         ];
     }
 }

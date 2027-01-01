@@ -1,6 +1,6 @@
 ---
 module: M01
-title: For parents — your child's attendance, homework, notices, fees and leave notes
+title: For parents — your child's attendance, homework, notices, fees and leave
 roles: [parent]
 abilities: [students.view, homework.view, notices.view, "attendance.child-leave.ask", dashboard.view]
 screens:
@@ -22,6 +22,7 @@ keywords:
   - fees
   - pending fees
   - leave note
+  - leave request
   - sick leave
   - change password
   - bachche ki attendance
@@ -40,7 +41,7 @@ Ye guide **parent ke login** ke liye hai. Aap jo kuch dekhte hain, wo sirf
 jude hain. Kisi doosre parivaar ka bachcha aapko kabhi nahi dikhta.
 
 Aap School ERP web par chala sakte hain, ya phone par **school app** se. App mein
-kuch page aise hain jo web par nahi hain: **Fees** aur **Leave notes**.
+kuch page aise hain jo web par nahi hain: **Fees** aur **Student Leave**.
 
 Aap **school assistant** se bhi pooch sakte hain (screen ke upar robot wala
 button): "Riya ki attendance", "fees kitni baki hai", "aaj ka homework",
@@ -89,15 +90,15 @@ button): "Riya ki attendance", "fees kitni baki hai", "aaj ka homework",
 5. Fees school ke fee counter par jama hoti hai. App sirf baaki fees dikhata
    hai; isse payment nahi hota.
 
-## Bachche ke liye leave note bhejein
+## Bachche ke liye leave request bhejein
 <!-- ability: attendance.child-leave.ask -->
 
-1. **school app** kholein aur **Leave notes** dabayein.
-2. **WRITE A LEAVE NOTE** dabayein.
+1. **school app** kholein aur **Student Leave** dabayein.
+2. **Leave Application** dabayein.
 3. Bachcha chunein, aur **From** aur **To** ki tareekh chunein.
 4. **REASON** mein wajah likhein — jaise, "Riya ko bukhaar hai."
-5. Doctor ki parchi ho to **ADD A PHOTO** dabayein aur uski photo lein.
-6. **SEND TO SCHOOL** dabayein. Class teacher ise dekhkar haan ya na karte hain;
+5. Doctor ki parchi ho to **Add Photo or PDF** dabayein aur uski photo lein.
+6. **Submit** dabayein. Class teacher ise dekhkar haan ya na karte hain;
    jawab aapko isi page par dikhta hai.
 
 ## Apna password badlein

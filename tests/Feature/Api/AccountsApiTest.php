@@ -231,7 +231,7 @@ it('shows one school none of another school’s books', function () {
 
 // ---------------------------------------------------------- the session
 
-it('opens the reports, the day book and the summary on the user’s session', function () {
+it('opens the reports, the day book and the summary on the school’s current session', function () {
     $old = AcademicSession::create([
         'school_id' => $this->school->id, 'name' => '2025-26',
         'starts_on' => '2025-04-01', 'ends_on' => '2026-03-31', 'is_current' => false,
@@ -242,15 +242,15 @@ it('opens the reports, the day book and the summary on the user’s session', fu
     $this->getJson('/api/v1/accounts/reports/trial-balance')
         ->assertOk()->assertJsonPath('data.from', '2026-04-01')->assertJsonPath('data.to', '2026-10-02');
 
-    // An old session picked: all of it; the day book and the summary on its last day.
+    // An old session picked on the website changes nothing in the app.
     $user = $this->userWithRole('accountant');
     $user->forceFill(['academic_session_id' => $old->id])->save();
     app(SchoolContext::class)->forget();
     Sanctum::actingAs($user, ['accounts.view', 'accounts.reports']);
 
     $this->getJson('/api/v1/accounts/reports/trial-balance')
-        ->assertOk()->assertJsonPath('data.from', '2025-04-01')->assertJsonPath('data.to', '2026-03-31');
-    $this->getJson('/api/v1/accounts/summary')->assertOk()->assertJsonPath('data.as_of', '2026-03-31');
+        ->assertOk()->assertJsonPath('data.from', '2026-04-01')->assertJsonPath('data.to', '2026-10-02');
+    $this->getJson('/api/v1/accounts/summary')->assertOk()->assertJsonPath('data.as_of', '2026-10-02');
 
     // Any dates may still be asked for.
     $this->getJson('/api/v1/accounts/reports/trial-balance?from=2026-09-01&to=2026-09-30')

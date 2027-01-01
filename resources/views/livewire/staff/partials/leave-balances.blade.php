@@ -2,7 +2,7 @@
      grid of 60 staff by 6 kinds of leave, and it would not fit a phone.
      One white card: the person picker, then their kinds running to the
      card's edges. --}}
-<x-card tone="raised" accent="copper" aria-label="{{ __('What is left') }}">
+<x-card tone="raised" accent="copper" aria-label="{{ __('Remaining leaves to take') }}">
     <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between sm:gap-5" data-guide="leave-balance-person">
         <x-form.select
             name="balanceStaffId"

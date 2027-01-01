@@ -190,7 +190,7 @@ class Reports extends Component
             LibraryReportService::REPORT_FINES => [
                 'paid' => __('Paid'),
                 'waived' => __('Fine removed'),
-                'owed' => __('Still to pay'),
+                'owed' => __('Outstanding'),
             ],
             default => [],
         };

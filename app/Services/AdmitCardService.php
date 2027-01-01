@@ -327,8 +327,8 @@ class AdmitCardService
      * an admit card is never held back for a missing picture.
      *
      * A card lists the subjects ticked in the saved schedule of the filter
-     * (all of them when nothing is saved), less the optional subjects the
-     * student does not take.
+     * (all of them when nothing is saved), less the subjects the student does
+     * not take.
      *
      * $students: one student's id, or the ids of the students ticked on the
      * page - only those of them on the roster print. Null: every student.
@@ -359,11 +359,12 @@ class AdmitCardService
         // gets their own stream's dates.
         $schedules = [];
         $taken = $this->taken($students);
+        $dropped = app(StudentSubjectService::class)->dropped($this->context->sessionId(), $students->pluck('id'));
         $session = AcademicSession::query()->whereKey($exam->academic_session_id)->value('name');
         $title = $this->wording($exam)['title'];
         $lookups = app(LookupCatalogue::class);
 
-        return $students->map(function (Student $student) use ($exam, $class, &$schedules, $session, $taken, $type, $optionalId, $streamId, $title, $lookups) {
+        return $students->map(function (Student $student) use ($exam, $class, &$schedules, $session, $taken, $dropped, $type, $optionalId, $streamId, $title, $lookups) {
             $enrollment = $student->currentEnrollment;
             $section = $enrollment?->section_id;
             $datesOf = $streamId ?? ($enrollment?->stream_id ? (int) $enrollment->stream_id : null);
@@ -384,7 +385,7 @@ class AdmitCardService
                 'dob' => $student->dob?->format('d/m/Y'),
                 'gender' => $lookups->label($student->gender_id),
                 'photo' => $student->photo ? PrintImage::png($student->photo->disk, $student->photo->path, 360) : null,
-                'papers' => $this->printable($this->ofStudent($schedules[($section ?? 0).'-'.($datesOf ?? 0)], $taken[$student->id] ?? [])),
+                'papers' => $this->printable($this->ofStudent($schedules[($section ?? 0).'-'.($datesOf ?? 0)], $taken[$student->id] ?? [], $dropped, $student->id)),
             ];
         })->all();
     }
@@ -1257,13 +1258,17 @@ class AdmitCardService
     }
 
     /**
-     * Less the optional subjects the student does not take.
+     * Less the subjects the student does not take: optional ones they did not
+     * choose, and normal ones taken off them.
      *
      * @param  list<int>  $taken
+     * @param  array<int, array<int, true>>  $dropped  StudentSubjectService::dropped()
      */
-    private function ofStudent(Collection $rows, array $taken): Collection
+    private function ofStudent(Collection $rows, array $taken, array $dropped, int $studentId): Collection
     {
-        return $rows->filter(fn (array $row) => ! $row['optional'] || in_array($row['subject_id'], $taken, true))->values();
+        return $rows->filter(fn (array $row) => $row['optional']
+            ? in_array($row['subject_id'], $taken, true)
+            : ! isset($dropped[$row['subject_id']][$studentId]))->values();
     }
 
     /** What the app's card lists for one child: every saved schedule that is for them, together. */
@@ -1279,7 +1284,8 @@ class AdmitCardService
         // The child's stream's own schedules, where it has any; else the class's.
         $own = $saved->filter(fn (AdmitCardSchedule $s) => $streamId !== null && (int) $s->stream_id === $streamId);
         $saved = $own->isNotEmpty() ? $own : $saved->whereNull('stream_id');
-        $rows = $this->ofStudent($this->schedule($exam, $class, $sectionId, $streamId), $taken);
+        $rows = $this->ofStudent($this->schedule($exam, $class, $sectionId, $streamId), $taken,
+            app(StudentSubjectService::class)->dropped($this->context->sessionId(), [$student->id]), $student->id);
 
         return $saved->isEmpty()
             ? $rows

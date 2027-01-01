@@ -83,7 +83,7 @@ class DashboardController extends Controller
             ],
             'today' => [
                 'date' => $today->toDateString(),
-                'label' => $today->translatedFormat('l, j F Y'),
+                'label' => $today->translatedFormat('l, d/m/Y'),
                 // The server's own sentence: "Sunday - the weekly holiday".
                 'closed' => $attendance->closedReason($today),
             ],

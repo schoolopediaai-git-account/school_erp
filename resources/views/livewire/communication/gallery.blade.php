@@ -1,5 +1,5 @@
 {{--
- | Communication -> Gallery (docs/design/gallery-plan.md 3, 7).
+ | Front desk -> Gallery (docs/design/gallery-plan.md 3, 7).
  | A square grid of the school's posts, newest first, with the compact
  | filter row on top. A tile opens the post in a drawer (gallery-viewer);
  | New post and Edit share one drawer (gallery-form); Remove asks the app's
@@ -37,16 +37,25 @@
 
         <div class="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-line-soft pt-4">
             <div class="inline-flex border border-line bg-surface-raised" role="tablist" aria-label="{{ __('Show') }}">
-                @foreach ([false => __('All posts'), true => __('Saved')] as $saved => $label)
-                    <button type="button" role="tab" wire:click="showSaved({{ $saved ? 'true' : 'false' }})"
-                        aria-selected="{{ $savedOnly === (bool) $saved ? 'true' : 'false' }}"
-                        dusk="gallery-tab-{{ $saved ? 'saved' : 'all' }}"
+                @php
+                    // Lifetime and Ended are for who may post; everybody has All posts and Saved.
+                    $tabs = ['all' => [__('All posts'), 'showSaved(false)', ! $savedOnly && $showing === 'showing']]
+                        + ($canManage ? [
+                            'lifetime' => [__('Lifetime'), "showOnly('lifetime')", ! $savedOnly && $showing === 'lifetime'],
+                            'ended' => [__('Ended'), "showOnly('ended')", ! $savedOnly && $showing === 'ended'],
+                        ] : [])
+                        + ['saved' => [__('Saved'), 'showSaved(true)', $savedOnly]];
+                @endphp
+                @foreach ($tabs as $tab => [$label, $click, $active])
+                    <button type="button" role="tab" wire:click="{{ $click }}"
+                        aria-selected="{{ $active ? 'true' : 'false' }}"
+                        dusk="gallery-tab-{{ $tab }}"
                         @class([
-                            'flex items-center gap-2 px-4 py-2 text-sm font-medium transition-colors duration-200',
-                            'bg-ink text-ink-invert' => $savedOnly === (bool) $saved,
-                            'text-ink-soft hover:bg-surface-tint hover:text-ink' => $savedOnly !== (bool) $saved,
+                            'flex items-center gap-2 px-3 py-2 text-sm font-medium transition-colors duration-200 sm:px-4',
+                            'bg-ink text-ink-invert' => $active,
+                            'text-ink-soft hover:bg-surface-tint hover:text-ink' => ! $active,
                         ])>
-                        @if ($saved)
+                        @if ($tab === 'saved')
                             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" class="h-3.5 w-3.5" aria-hidden="true"><path d="M4 2.5h8v11L8 10.5l-4 3z"/></svg>
                         @endif
                         {{ $label }}
@@ -56,10 +65,10 @@
 
             <div class="flex flex-wrap items-center gap-4">
                 <p class="t-num text-sm text-ink-muted" role="status">
-                    <span wire:loading.remove wire:target="from,to,search,showSaved">
+                    <span wire:loading.remove wire:target="from,to,search,showSaved,showOnly">
                         {{ trans_choice('{0}No posts|{1}1 post|[2,*]:count posts', $total, ['count' => number_format($total)]) }}
                     </span>
-                    <span wire:loading wire:target="from,to,search,showSaved">{{ __('Loading…') }}</span>
+                    <span wire:loading wire:target="from,to,search,showSaved,showOnly">{{ __('Loading…') }}</span>
                 </p>
                 @if ($filtered)
                     <button type="button" wire:click="clearFilters" class="t-label text-sm text-copper-text hover:underline">{{ __('Clear filters') }}</button>
@@ -80,6 +89,10 @@
             @elseif ($savedOnly)
                 <p class="max-w-md text-lead leading-7 text-ink-soft">{{ __('Nothing saved yet. Open a post and press Save to keep it here.') }}</p>
                 <x-button size="sm" variant="ghost" wire:click="showSaved(false)">{{ __('See all posts') }}</x-button>
+            @elseif ($showing === 'ended')
+                <p class="max-w-md text-lead leading-7 text-ink-soft">{{ __('No ended posts. A post comes here after its last day.') }}</p>
+            @elseif ($showing === 'lifetime')
+                <p class="max-w-md text-lead leading-7 text-ink-soft">{{ __('No lifetime posts. Choose “Lifetime” on a post to keep it always.') }}</p>
             @elseif ($canManage)
                 <p class="max-w-md text-lead leading-7 text-ink-soft">{{ __('No posts yet. Share the first photos or a video from a school day.') }}</p>
                 <x-button size="sm" wire:click="create">{{ __('New post') }}</x-button>
@@ -88,10 +101,12 @@
             @endif
         </div>
     @else
-        @if ($canManage && $posts->count() > 1)
+        @if ($showing === 'ended')
+            <p class="text-sm text-ink-muted">{{ __('These posts are over and nobody else sees them. To show one again, edit it and choose Lifetime or a later date.') }}</p>
+        @elseif ($canManage && $posts->count() > 1)
             <p class="text-sm text-ink-muted">{{ __('Drag a post to change its place. The app shows the posts in this order.') }}</p>
         @endif
-        <ul class="grid grid-cols-3 gap-1 sm:gap-2 md:grid-cols-4 xl:grid-cols-5" wire:loading.class="opacity-60" wire:target="from,to,search,showSaved,movePosts" dusk="gallery-grid"
+        <ul class="grid grid-cols-3 gap-1 sm:gap-2 md:grid-cols-4 xl:grid-cols-5" wire:loading.class="opacity-60" wire:target="from,to,search,showSaved,showOnly,movePosts" dusk="gallery-grid"
             @if ($canManage)
                 {{-- Drag to reorder (resources/js/sort-grid.js): mouse, touch
                      (press and hold) and Firefox alike. --}}
@@ -115,6 +130,9 @@
                         @if ($thumb)
                             <img src="{{ $thumb }}" alt="" loading="lazy" decoding="async" draggable="false"
                                 class="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.04] motion-reduce:transition-none">
+                        @elseif ($first?->isMp4())
+                            {{-- No picture of it was taken (some sites do not allow it): its own first second. --}}
+                            <video src="{{ $first->url() }}#t=1" muted playsinline preload="metadata" tabindex="-1" aria-hidden="true" class="pointer-events-none h-full w-full object-cover"></video>
                         @endif
 
                         {{-- Hover: the date and the start of the description. --}}
@@ -143,6 +161,12 @@
                             <span class="pointer-events-none absolute top-1.5 left-1.5 text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)] sm:top-2 sm:left-2" aria-hidden="true" data-saved>
                                 <svg viewBox="0 0 16 16" fill="currentColor" class="h-3.5 w-3.5 sm:h-4 sm:w-4"><path d="M4 2.5h8v11L8 10.5l-4 3z"/></svg>
                             </span>
+                        @endif
+
+                        @if ($canManage && $post->show_until)
+                            <span class="t-num pointer-events-none absolute bottom-1.5 left-1.5 bg-black/65 px-1.5 py-0.5 text-xs text-white sm:bottom-2 sm:left-2 lg:group-hover:opacity-0" data-show-until>{{ $post->isEnded()
+                                ? __('Ended :date', ['date' => $post->show_until->format('d M')])
+                                : __('Till :date', ['date' => $post->show_until->format('d M')]) }}</span>
                         @endif
                     </button>
 

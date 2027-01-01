@@ -176,7 +176,7 @@
                                         @endforeach
                                     </table>
                                 </div>
-                                <p class="mt-2 text-sm leading-5 text-ink-muted">{{ __('For a student on the roll all year. One who joins mid-year is charged only the instalments still to fall due.') }}</p>
+                                <p class="mt-2 text-sm leading-5 text-ink-muted">{{ __('For a student enrolled all year. One who joins mid-year is charged only the instalments still to fall due.') }}</p>
                             </div>
                         @endif
                     </div>
@@ -198,7 +198,7 @@
                         :label="__('Class')"
                         :options="$classes"
                         keyed
-                        :placeholder="__('Pick a class')"
+                        :placeholder="__('Select class')"
                         class="lg:w-36"
                         wire:model.live="class"
                     />
@@ -208,7 +208,7 @@
                         :label="__('Section')"
                         :options="$sections"
                         keyed
-                        :placeholder="$class ? __('All sections') : __('Pick a class first')"
+                        :placeholder="$class ? __('All sections') : __('Select section')"
                         :disabled="! $class"
                         class="lg:w-36"
                         wire:model.live="section"
@@ -293,7 +293,7 @@
                     <p class="text-body leading-6 text-ink-soft">
                         {{ $filtered
                             ? __('Nobody in this class matches these filters. Clear them to see the whole class.')
-                            : __('Nobody is on the roll of this class this session yet.') }}
+                            : __('Nobody is enrolled in this class this session yet.') }}
                     </p>
                 </div>
             @else

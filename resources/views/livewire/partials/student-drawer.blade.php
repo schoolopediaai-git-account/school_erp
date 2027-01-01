@@ -91,6 +91,14 @@
                 </span>
             </x-drawer.item>
         @endif
+        @php
+            $notTaken = $enrollment
+                ? array_keys(app(\App\Services\StudentSubjectService::class)->dropped((int) $enrollment->academic_session_id, [$student->id]))
+                : [];
+        @endphp
+        @if ($notTaken !== [])
+            <x-drawer.item :label="__('Normal subjects not taken')" :value="\App\Models\Subject::query()->whereKey($notTaken)->orderBy('name')->pluck('name')->implode(', ')" wide />
+        @endif
     </x-drawer.section>
 
     <x-drawer.section :title="__('Personal')">

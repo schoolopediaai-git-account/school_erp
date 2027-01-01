@@ -1,6 +1,6 @@
 ---
 module: M17
-title: Leave — applying, approving, and what each person has left
+title: Staff leave — applying, approving, and what each person has left
 roles: [super_admin, admin, principal, coordinator]
 abilities: [leave.manage]
 screens:
@@ -19,7 +19,7 @@ keywords:
 audience: office, principal
 ---
 
-# Leave
+# Staff Leave
 
 Poore staff leave ke liye ek screen, teen tabs mein: wo **applications**
 jo kisi ke faisle ka intezaar kar rahi hain, har vyakti ke paas **kitni bachi hai**, aur school jo **leave ke
@@ -132,8 +132,8 @@ sab ka password admin wala hi:
 - Leave har session ki hoti hai. Naya session sabko zero se shuru karta hai jab tak
   saal ki leave dobara na di jaaye; **carries forward** leave ke prakaar par record hota hai
   lekin figures aage le jaana abhi apne aap nahi hota.
-- Student leave alag hai aur abhi bani nahi — jo student nahi aaya wo
-  student register par absent mark hota hai.
+- **Student Leave** apna alag page hai, Academics ke andar: parents app se
+  request bhejte hain aur class teacher jawab dete hain.
 
 ## Jab kuch kaam na kare
 

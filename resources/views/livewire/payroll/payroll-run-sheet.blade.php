@@ -169,7 +169,7 @@
                         <x-button size="sm" variant="ghost" wire:click="$set('search', '')">{{ __('Clear the search') }}</x-button>
                     @else
                         <p class="t-overline text-ink-muted">{{ __('Nobody on this sheet') }}</p>
-                        <p class="max-w-xl text-lead leading-7 text-ink-soft">{{ __('No staff member on the roll this month has a salary structure. Set salaries under Payroll → Salary setup, then build the sheet again.') }}</p>
+                        <p class="max-w-xl text-lead leading-7 text-ink-soft">{{ __('No enrolled staff member this month has a salary structure. Set salaries under Payroll → Salary setup, then build the sheet again.') }}</p>
                     @endif
                 </div>
             @else
@@ -208,7 +208,7 @@
                                             <span class="t-overline block text-copper-text">{{ __(':n hours', ['n' => $days($line->hours)]) }}</span>
                                         @endif
                                         @if (bccomp((string) $line->eligible_days, (string) $line->days_in_month, 1) < 0)
-                                            <span class="t-overline block text-ink-muted">{{ __('On the roll :n', ['n' => $days($line->eligible_days)]) }}</span>
+                                            <span class="t-overline block text-ink-muted">{{ __('Enrolled :n', ['n' => $days($line->eligible_days)]) }}</span>
                                         @endif
                                     </td>
                                     <td class="t-num px-4 py-4 text-right align-top" data-label="{{ __('Cut') }}">

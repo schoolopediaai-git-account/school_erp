@@ -70,7 +70,7 @@
                     :label="__('Section')"
                     :options="$sections"
                     keyed
-                    :placeholder="$class ? __('All sections') : __('Pick a class first')"
+                    :placeholder="$class ? __('All sections') : __('Select section')"
                     :disabled="! $class"
                     class="lg:w-36"
                     wire:model.live="section"
@@ -192,7 +192,7 @@
                                                     wire:model="photos.{{ $id }}"
                                                     accept=".jpg,.jpeg,.png,.webp,.gif,.bmp,.avif"
                                                     aria-label="{{ __('Photograph of :name', ['name' => $student->fullName()]) }}"
-                                                    class="max-w-full text-body file:mr-3 file:border file:border-line-strong file:bg-transparent file:px-3 file:py-1.5 file:font-mono file:text-sm file:tracking-[0.04em] file:text-ink file:uppercase"
+                                                    class="max-w-full text-body file:mr-3 file:border file:border-line-strong file:bg-transparent file:px-3 file:py-1.5 file:font-mono file:text-sm file:tracking-[0.04em] file:text-ink file:capitalize"
                                                 />
                                                 <p class="font-mono text-sm tracking-[0.06em] text-ink-muted" wire:loading wire:target="photos.{{ $id }}">{{ __('Uploading…') }}</p>
                                                 @error("photos.{$id}")

@@ -8,11 +8,11 @@
             <div class="grid grid-cols-1 gap-5 sm:grid-cols-12">
                 <div class="{{ $span }}" wire:key="ms-class-{{ $classId }}">
                     <x-form.select name="classId" :label="__('Class')" keyed required wire:model.live="classId"
-                        :placeholder="__('Pick a class')" :disabled="$classOptions === []" :options="$classOptions" />
+                        :placeholder="__('Select class')" :disabled="$classOptions === []" :options="$classOptions" />
                 </div>
                 <div class="{{ $span }}" wire:key="ms-section-{{ $classId }}-{{ $sectionId }}">
                     <x-form.select name="sectionId" :label="__('Section')" keyed required wire:model.live="sectionId"
-                        :placeholder="$class ? __('Pick a section') : __('Pick a class first')" :disabled="! $class"
+                        :placeholder="$class ? __('Select section') : __('Select section')" :disabled="! $class"
                         :options="$sectionOptions" />
                 </div>
                 @if ($streamOptions !== [])
@@ -37,7 +37,7 @@
                                 <a href="{{ route('settings.lists') }}" wire:navigate class="t-label text-copper-text hover:text-copper">{{ __('Master lists') }} ›</a>
                             @endcan
                         @elseif (! $class)
-                            {{ __('Pick a class first') }}
+                            {{ __('Select class') }}
                         @else
                             {{ __(':class has no marked subject on its Exam subjects list for this session.', ['class' => $class->name]) }}
                         @endif

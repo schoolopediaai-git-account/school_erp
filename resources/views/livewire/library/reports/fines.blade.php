@@ -26,7 +26,7 @@
         </div>
         <div class="w-full sm:w-44">
             <x-form.select name="section" :label="__('Section')" wire:model.live="section" :options="$sections"
-                :placeholder="$class ? __('All sections') : __('Pick a class first')" :disabled="! $class" />
+                :placeholder="$class ? __('All sections') : __('Select section')" :disabled="! $class" />
         </div>
         <div class="w-full sm:w-64">
             <x-form.field name="borrower" :label="__('Student or staff')" wire:model.live.debounce.400ms="borrower" :helper="__('Name, admission no or employee code')" />
@@ -53,7 +53,7 @@
     <x-stat :label="__('Fine removed')" :value="Money::rupees($summary['waived'], false)"
         :note="__('Fine amounts the school let go.')"
         :click="'pickCard(\'waived\')'" :picked="$card === 'waived'" accent="stone" :index="2" data-card="waived" />
-    <x-stat :label="__('Still to pay')" :value="Money::rupees($summary['outstanding'], false)"
+    <x-stat :label="__('Outstanding')" :value="Money::rupees($summary['outstanding'], false)"
         :meta="$summary['outstanding'] > 0 ? __('Not paid yet') : null" :status="$summary['outstanding'] > 0 ? 'danger' : null"
         :note="__('Fine money nobody has paid yet.')"
         :click="'pickCard(\'owed\')'" :picked="$card === 'owed'" accent="ink" :index="3" data-card="owed" />
@@ -92,7 +92,7 @@
         @if ($class) · {{ $classes[$class] ?? '' }}@if ($section && isset($sections[$section])) / {{ $sections[$section] }}@endif @endif
         @if (filled($borrower)) · {{ $borrower }} @endif
         @if ($this->cardLabel()) · {{ __('Showing: :card', ['card' => $this->cardLabel()]) }} @endif
-        · {{ __('Fines :charged, paid :paid, removed :waived, still to pay :outstanding', ['charged' => Money::rupees($listTotals['charged']), 'paid' => Money::rupees($listTotals['paid']), 'waived' => Money::rupees($listTotals['waived']), 'outstanding' => Money::rupees($listTotals['outstanding'])]) }}
+        · {{ __('Fines :charged, paid :paid, removed :waived, outstanding :outstanding', ['charged' => Money::rupees($listTotals['charged']), 'paid' => Money::rupees($listTotals['paid']), 'waived' => Money::rupees($listTotals['waived']), 'outstanding' => Money::rupees($listTotals['outstanding'])]) }}
     </p>
 
     <div class="mb-5 flex flex-wrap items-baseline justify-between gap-3 border-b border-line-soft pb-4" data-print-hide>
@@ -121,7 +121,7 @@
                         <th class="t-overline px-2.5 py-3 text-right text-ink-muted">{{ __('Fine amount') }}</th>
                         <th class="t-overline px-2.5 py-3 text-right text-ink-muted">{{ __('Paid') }}</th>
                         <th class="t-overline px-2.5 py-3 text-right text-ink-muted">{{ __('Fine removed') }}</th>
-                        <th class="t-overline px-4 py-3 text-right text-ink-muted md:pr-6">{{ __('Still to pay') }}</th>
+                        <th class="t-overline px-4 py-3 text-right text-ink-muted md:pr-6">{{ __('Outstanding') }}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -136,7 +136,7 @@
                             <td class="t-num px-2.5 py-3 text-right whitespace-nowrap" data-label="{{ __('Fine amount') }}">{{ Money::rupees($row['charged']) }}</td>
                             <td class="t-num px-2.5 py-3 text-right whitespace-nowrap" data-label="{{ __('Paid') }}">{{ Money::rupees($row['paid']) }}</td>
                             <td class="t-num px-2.5 py-3 text-right whitespace-nowrap" data-label="{{ __('Fine removed') }}">{{ Money::rupees($row['waived']) }}</td>
-                            <td @class(['t-num px-4 py-3 text-right font-medium whitespace-nowrap md:pr-6', 'text-error' => $row['outstanding'] > 0, 'text-ink' => $row['outstanding'] <= 0]) data-label="{{ __('Still to pay') }}">{{ Money::rupees($row['outstanding']) }}</td>
+                            <td @class(['t-num px-4 py-3 text-right font-medium whitespace-nowrap md:pr-6', 'text-error' => $row['outstanding'] > 0, 'text-ink' => $row['outstanding'] <= 0]) data-label="{{ __('Outstanding') }}">{{ Money::rupees($row['outstanding']) }}</td>
                         </tr>
                     @endforeach
                 </tbody>
@@ -164,7 +164,7 @@
                         <th class="t-overline px-2.5 py-3 text-right text-ink-muted">{{ __('Fine amount') }}</th>
                         <th class="t-overline px-2.5 py-3 text-right text-ink-muted">{{ __('Paid') }}</th>
                         <th class="t-overline px-2.5 py-3 text-right text-ink-muted">{{ __('Fine removed') }}</th>
-                        <th class="t-overline px-2.5 py-3 text-right text-ink-muted">{{ __('Still to pay') }}</th>
+                        <th class="t-overline px-2.5 py-3 text-right text-ink-muted">{{ __('Outstanding') }}</th>
                         <th class="t-overline px-4 py-3 text-ink-muted md:pr-6">{{ __('Status') }}</th>
                     </tr>
                 </thead>
@@ -186,7 +186,7 @@
                             <td class="t-num px-2.5 py-3 text-right whitespace-nowrap" data-label="{{ __('Fine amount') }}">{{ Money::rupees($row['charged']) }}</td>
                             <td class="t-num px-2.5 py-3 text-right whitespace-nowrap" data-label="{{ __('Paid') }}">{{ Money::rupees($row['paid']) }}</td>
                             <td class="t-num px-2.5 py-3 text-right whitespace-nowrap" data-label="{{ __('Fine removed') }}" @if ($row['waive_reason']) title="{{ $row['waive_reason'] }}" @endif>{{ Money::rupees($row['waived']) }}</td>
-                            <td @class(['t-num px-2.5 py-3 text-right font-medium whitespace-nowrap', 'text-error' => $row['outstanding'] > 0, 'text-ink' => $row['outstanding'] <= 0]) data-label="{{ __('Still to pay') }}">{{ Money::rupees($row['outstanding']) }}</td>
+                            <td @class(['t-num px-2.5 py-3 text-right font-medium whitespace-nowrap', 'text-error' => $row['outstanding'] > 0, 'text-ink' => $row['outstanding'] <= 0]) data-label="{{ __('Outstanding') }}">{{ Money::rupees($row['outstanding']) }}</td>
                             <td class="px-4 py-3 md:pr-6" data-label="{{ __('Status') }}">
                                 <span class="t-overline inline-block w-fit px-2 py-0.5 whitespace-nowrap {{ $stateTone[$row['state']] ?? $stateTone['due'] }}">{{ $row['state_label'] }}</span>
                             </td>

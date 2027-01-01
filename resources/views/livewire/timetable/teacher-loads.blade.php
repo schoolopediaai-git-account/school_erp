@@ -18,7 +18,7 @@
          the staff list for who is on the roll, the set-up for where periods
          are given out. --}}
     <section class="grid grid-cols-2 gap-3 sm:gap-6 xl:grid-cols-4" aria-label="{{ __('Load in numbers') }}" data-guide="tl-stats">
-        <x-stat :class="$tile" accent="copper" icon="staff" :label="__('Teachers')" :value="$totals['teachers']" :meta="__('Teaching staff on the roll')"
+        <x-stat :class="$tile" accent="copper" icon="staff" :label="__('Teachers')" :value="$totals['teachers']" :meta="__('Teaching staff enrolled')"
             :href="Gate::allows('staff.view') ? route('staff.index', ['teaching' => 'yes']) : null"
             :note="__('Teaching staff now working in the school.')" />
         <x-stat :class="$tile" accent="amber" icon="sessions" :label="__('Periods given')" :value="number_format($totals['periods'])" :progress="$totals['capacity'] ? (int) round($totals['periods'] / $totals['capacity'] * 100) : 0" :meta="__('of :n they can take', ['n' => number_format($totals['capacity'])])" :index="1"
@@ -143,7 +143,7 @@
             <span x-show="q.trim() === '' && show === 'over'">{{ __('Nobody is over their limit.') }}</span>
             <span x-show="q.trim() === '' && show === 'idle'">{{ __('Every teacher has periods.') }}</span>
             <span x-show="q.trim() === '' && show === 'room'">{{ __('Nobody has room for more periods.') }}</span>
-            <span x-show="q.trim() === '' && show === 'all'">{{ __('No teaching staff on the roll yet.') }}</span>
+            <span x-show="q.trim() === '' && show === 'all'">{{ __('No teaching staff enrolled yet.') }}</span>
         </div>
     </div>
 

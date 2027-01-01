@@ -4,12 +4,14 @@ use App\Models\Device;
 use App\Models\Gallery\GalleryMedia;
 use App\Models\Gallery\GalleryPost;
 use App\Models\Gallery\GallerySave;
+use App\Models\MediaServerSetting;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Gallery\GalleryService;
 use App\Support\Access\RoleAbilities;
 use App\Support\Push\Push;
 use App\Support\Push\PushMessage;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -121,8 +123,8 @@ it('refuses 11 photos, no photo, a PDF, a too long caption and a bad date - writ
         ->and(galleryErrors(fn () => $this->gallery->createPhotos($this->admin, [($this->photo)()], str_repeat('a', GalleryService::MAX_CAPTION + 1), '2026-11-20')))->toBe(['caption'])
         ->and(galleryErrors(fn () => $this->gallery->createPhotos($this->admin, [($this->photo)()], null, '2026-02-30')))->toBe(['posted_at'])
         ->and(galleryErrors(fn () => $this->gallery->createPhotos($this->admin, [($this->photo)()], null, '2026-11-20', str_repeat('t', GalleryService::MAX_TITLE + 1))))->toBe(['title'])
-        ->and(GalleryService::MAX_PHOTO_KB)->toBe(2048)
-        ->and(galleryErrors(fn () => $this->gallery->createPhotos($this->admin, [UploadedFile::fake()->image('big.jpg', 10, 10)->size(GalleryService::MAX_PHOTO_KB + 1)], null, '2026-11-20')))->toBe(['photos.0']);
+        ->and(MediaServerSetting::current()->photoMb())->toBe(2)
+        ->and(galleryErrors(fn () => $this->gallery->createPhotos($this->admin, [UploadedFile::fake()->image('big.jpg', 10, 10)->size(2049)], null, '2026-11-20')))->toBe(['photos.0']);
 
     // Ten is fine.
     $ten = array_map(fn ($i) => ($this->photo)("t{$i}.jpg", 50, 50), range(1, 10));
@@ -189,7 +191,7 @@ it('changes a video post link, and keeps it when no link is given', function () 
 
 it('keeps the video shape from YouTube - a Short tall, a normal video wide - and guesses from the link when YouTube does not answer', function () {
     // A fresh fake: the catch-all from beforeEach would answer first.
-    Http::swap(new \Illuminate\Http\Client\Factory);
+    Http::swap(new Factory);
     Http::fake([
         'www.youtube.com/oembed*Mjbr_4QUYNo*' => Http::response(['width' => 113, 'height' => 200]),
         'www.youtube.com/oembed*dQw4w9WgXcQ*' => Http::response(['width' => 200, 'height' => 113]),
@@ -216,7 +218,7 @@ it('keeps the video shape from YouTube - a Short tall, a normal video wide - and
 });
 
 it('keeps an optional title on photo and video posts, left alone unless one is given, and searches it', function () {
-    $photos = $this->gallery->createPhotos($this->admin, [($this->photo)('1.jpg', 60, 60)], null, '2026-11-20', "  Annual   Sports Day  ");
+    $photos = $this->gallery->createPhotos($this->admin, [($this->photo)('1.jpg', 60, 60)], null, '2026-11-20', '  Annual   Sports Day  ');
     $video = $this->gallery->createVideo($this->admin, 'https://youtu.be/dQw4w9WgXcQ', 'Relay race', '2026-11-21', 'Sports Day video');
     $plain = $this->gallery->createVideo($this->admin, 'https://youtu.be/dQw4w9WgXcQ', 'No title here', '2026-11-22');
 

@@ -97,7 +97,7 @@
                         <div class="w-full sm:w-44"><x-form.multi-pick name="filter-class" :label="__('Class')" :options="$classes" :placeholder="__('All classes')" :all-label="__('Tick every class')" wire:model="filterClasses" :live="true" dusk="filter-class" /></div>
                         {{-- Drawn again for other classes: its sections and its ticks start over. --}}
                         <div class="w-full sm:w-44" wire:key="filter-sections-{{ implode('-', $filterClasses) ?: 'none' }}">
-                            <x-form.multi-pick name="filter-section" :label="__('Section')" :options="$filterSectionList" :placeholder="$filterClasses ? __('All sections') : __('Pick a class first')" :all-label="__('Tick every section')" wire:model="filterSections" :live="true" dusk="filter-section" />
+                            <x-form.multi-pick name="filter-section" :label="__('Section')" :options="$filterSectionList" :placeholder="$filterClasses ? __('All sections') : __('Select section')" :all-label="__('Tick every section')" wire:model="filterSections" :live="true" dusk="filter-section" />
                         </div>
                         <div class="w-full sm:w-44"><x-form.select name="filter-rte" :label="__('RTE')" :options="['YES' => __('RTE only'), 'NO' => __('Not RTE')]" :placeholder="__('All')" wire:model.live="studentRte" /></div>
                         @if ($canLate)
@@ -190,7 +190,7 @@
                                 name="notice-student-section"
                                 :label="__('Section')"
                                 :options="$sections"
-                                :placeholder="$studentClass ? __('All sections') : __('Pick a class first')"
+                                :placeholder="$studentClass ? __('All sections') : __('Select section')"
                                 :disabled="! $studentClass"
                                 wire:model.live="studentSection"
                             />

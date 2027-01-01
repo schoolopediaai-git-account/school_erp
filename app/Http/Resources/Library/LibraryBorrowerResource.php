@@ -12,7 +12,7 @@ use Illuminate\Support\Collection;
  * staff member themself, with every book they have out - none is an empty
  * list, so the app can say "No library books" under the child's name.
  *
- * @property array{type: string, id: int, name: string, member_id: ?string, class: ?string, issues: Collection<int, LibraryIssue>} $resource
+ * @property array{type: string, id: int, name: string, member_id: ?string, class: ?string, is_member: bool, issues: Collection<int, LibraryIssue>} $resource
  */
 class LibraryBorrowerResource extends JsonResource
 {
@@ -27,6 +27,8 @@ class LibraryBorrowerResource extends JsonResource
             'name' => $borrower['name'],
             'member_id' => $borrower['member_id'],
             'class' => $borrower['class'],
+            // The app shows its library button only for a member (or a book still out).
+            'is_member' => $borrower['is_member'],
             'late_count' => $borrower['issues']->filter(fn (LibraryIssue $i) => $i->daysLate() > 0)->count(),
             'issues' => LibraryLoanResource::collection($borrower['issues'])->resolve($request),
         ];

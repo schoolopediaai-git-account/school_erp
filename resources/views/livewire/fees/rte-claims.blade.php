@@ -58,7 +58,7 @@
             <x-form.select
                 name="section" :label="__('Section')" wire:model.live="section"
                 :options="$sections"
-                :placeholder="$class ? __('All sections') : __('Pick a class first')"
+                :placeholder="$class ? __('All sections') : __('Select section')"
                 :disabled="! $class"
             />
             <x-form.select name="state" :label="__('Received')" wire:model.live="state" :options="$states" :keyed="true" :placeholder="__('Adjusted, part and pending')" />

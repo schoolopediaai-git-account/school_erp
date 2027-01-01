@@ -1,7 +1,7 @@
 <div class="flex flex-col gap-10">
     <x-page-header
         :title="__('Staff')"
-        :subtitle="__('Everyone on the roll — teaching and non-teaching. The personal file each of them needs at inspection lives on their record.')"
+        :subtitle="__('Everyone enrolled — teaching and non-teaching. The personal file each of them needs at inspection lives on their record.')"
     >
         <x-slot:actions>
             <x-button @click="$dispatch('guide-start')" variant="ghost" dusk="show-me-how">{{ __('Show me how') }}</x-button>
@@ -97,9 +97,9 @@
                     @if ($this->hasFilters())
                         {{ __('Nobody matches these filters. Clear them to see everyone.') }}
                     @elseif (Gate::allows('staff.view:add'))
-                        {{ __('No staff on the roll yet. Add the principal first — everybody else can report to somebody after that.') }}
+                        {{ __('No staff enrolled yet. Add the principal first — everybody else can report to somebody after that.') }}
                     @else
-                        {{ __('No staff on the roll yet.') }}
+                        {{ __('No staff enrolled yet.') }}
                     @endif
                 </p>
                 @if ($this->hasFilters())

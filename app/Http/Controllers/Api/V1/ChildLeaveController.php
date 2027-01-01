@@ -76,7 +76,7 @@ class ChildLeaveController extends Controller
     {
         $note = $this->leave->find($request->user(), $childLeave);
 
-        abort_if($note === null, 404, __('No such leave note.'));
+        abort_if($note === null, 404, __('No such leave request.'));
 
         return response()->json(['data' => new ChildLeaveResource($note)]);
     }
@@ -90,7 +90,7 @@ class ChildLeaveController extends Controller
         );
 
         return response()->json([
-            'message' => __('Leave note sent. The class teacher will decide it.'),
+            'message' => __('Leave request sent. The class teacher will decide it.'),
             'data' => new ChildLeaveResource($note),
         ], 201);
     }
@@ -98,7 +98,7 @@ class ChildLeaveController extends Controller
     public function cancel(Request $request, ChildLeaveRequest $childLeave): JsonResponse
     {
         return response()->json([
-            'message' => __('Leave note taken back.'),
+            'message' => __('Leave request taken back.'),
             'data' => new ChildLeaveResource($this->leave->cancel($request->user(), $childLeave)),
         ]);
     }

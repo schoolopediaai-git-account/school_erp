@@ -601,7 +601,7 @@ class TimetableSetupService
     private function assertTeaches(Staff $staff): void
     {
         if (! $staff->is_teaching || ! in_array($staff->status, self::ON_ROLL, true)) {
-            throw new DomainRefusal(__(':name is not a teacher on the roll.', ['name' => $staff->fullName()]));
+            throw new DomainRefusal(__(':name is not an enrolled teacher.', ['name' => $staff->fullName()]));
         }
     }
 

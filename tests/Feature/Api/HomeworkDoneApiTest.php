@@ -144,7 +144,7 @@ it('marks a child’s homework done and tells the teacher who set it everything'
             'icon' => 'check',
             'accent' => 'success',
             'title' => 'Homework done: Fractions worksheet',
-            'body' => 'Tushar Das · Class VI / A · Roll 7 — marked done by Subodh Das on 26 Sep 2026, 14:32',
+            'body' => 'Tushar Das · Class VI / A · Roll 7 — marked done by Subodh Das on 26/09/2026, 14:32',
             'url' => '/homework?homework='.$this->homework->id,
             'homework_id' => $this->homework->id,
             'student_id' => $this->tushar->id,
@@ -166,7 +166,7 @@ it('leaves the roll out of the notice while the section is unnumbered', function
     $this->postJson('/api/v1/homework/'.$this->homework->id.'/done', ['student_id' => $this->tushar->id])->assertOk();
 
     expect($this->teacher->notifications()->sole()->data)
-        ->toMatchArray(['body' => 'Tushar Das · Class VI / A — marked done by Subodh Das on 26 Sep 2026, 14:32', 'roll_no' => null]);
+        ->toMatchArray(['body' => 'Tushar Das · Class VI / A — marked done by Subodh Das on 26/09/2026, 14:32', 'roll_no' => null]);
 });
 
 it('is one fact however often it is marked: one row, one notification', function () {

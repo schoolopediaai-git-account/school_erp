@@ -34,7 +34,7 @@
                 </div>
                 <div class="w-full sm:w-44">
                     <x-form.select name="section" :label="__('Section')" :options="$sections" keyed
-                        :placeholder="$class ? __('All sections') : __('Pick a class first')" :disabled="! $class"
+                        :placeholder="$class ? __('All sections') : __('Select section')" :disabled="! $class"
                         wire:model.live="section" />
                 </div>
                 <div class="w-full sm:w-44">

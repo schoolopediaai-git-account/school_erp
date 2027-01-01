@@ -52,7 +52,7 @@
                 :label="__('Class')"
                 :options="$classOptions"
                 keyed
-                :placeholder="__('Choose a class')"
+                :placeholder="__('Select class')"
                 wire:model.live="classId"
             />
             <div wire:key="sections-{{ $classId ?? 'none' }}">
@@ -61,7 +61,7 @@
                     :label="__('Section')"
                     :options="$sectionOptions"
                     keyed
-                    :placeholder="$classId ? __('Choose a section') : __('Choose a class first')"
+                    :placeholder="$classId ? __('Select section') : __('Select section')"
                     wire:model.live="sectionId"
                 />
             </div>
@@ -203,7 +203,7 @@
             // on Leave, not Present - the same default the save uses
             // (AttendanceService::studentDefault).
             $initialMarks = $roster->mapWithKeys(fn ($r) => [$r['enrollment']->student_id => $r['mark']?->status ?? ($r['leave'] ? \App\Support\Attendance\AttendanceStatus::LEAVE : 'P')])->all();
-            $initialNotes = $roster->mapWithKeys(fn ($r) => [$r['enrollment']->student_id => ['remark' => $r['mark']?->remark ?? ($r['leave'] ? __('Leave note from parent') : '')]])->all();
+            $initialNotes = $roster->mapWithKeys(fn ($r) => [$r['enrollment']->student_id => ['remark' => $r['mark']?->remark ?? ($r['leave'] ? __('Leave request from parent') : '')]])->all();
             $alreadyMarked = $roster->filter(fn ($r) => $r['mark'] !== null)->count();
             $readOnly = (bool) $refusal || ! $canMark;
         @endphp
@@ -288,7 +288,7 @@
                                     <x-student-photo :student="$student" size="sm" class="hidden sm:block" />
                                     <span class="min-w-0">
                                         <span class="flex min-w-0 items-center"><span class="truncate text-body font-medium" :class="marks[{{ $id }}] === 'A' ? 'text-error' : 'text-ink'">{{ $student->fullName() }}</span><x-rte-badge :student="$student" class="ml-1 shrink-0" /></span>
-                                        <span class="t-num block truncate text-sm text-ink-muted">{{ $student->admission_no }}@if ($row['leave']) · <span class="font-sans">{{ __('Leave note approved') }}</span>@endif</span>
+                                        <span class="t-num block truncate text-sm text-ink-muted">{{ $student->admission_no }}@if ($row['leave']) · <span class="font-sans">{{ __('Leave request approved') }}</span>@endif</span>
                                     </span>
                                 </button>
 

@@ -88,14 +88,15 @@ class MarkRegisterService
      * Class and Section dropdowns of the Marks register and the app's Marks
      * screen, before an exam is picked.
      *
+     * @param  array<int, Collection<int, array{class: SchoolClass, sections: Collection<int, ?Section>}>>|null  $byExam  classesByExam(), when already read
      * @return Collection<int, array{class: SchoolClass, sections: Collection<int, ?Section>}>
      */
-    public function classesForUser(User $user): Collection
+    public function classesForUser(User $user, ?array $byExam = null): Collection
     {
         $rows = [];
 
-        foreach ($this->exams() as $exam) {
-            foreach ($this->classes($exam, $user) as $row) {
+        foreach ($byExam ?? $this->classesByExam($user) as $classes) {
+            foreach ($classes as $row) {
                 $id = $row['class']->id;
                 $rows[$id] ??= ['class' => $row['class'], 'sections' => collect()];
                 $rows[$id]['sections'] = $rows[$id]['sections']->concat($row['sections']);
@@ -115,6 +116,17 @@ class MarkRegisterService
     }
 
     /**
+     * classes() of every exam of the list, by exam id: read once by a page
+     * that asks for both classesForUser() and examsFor().
+     *
+     * @return array<int, Collection<int, array{class: SchoolClass, sections: Collection<int, ?Section>}>>
+     */
+    public function classesByExam(User $user): array
+    {
+        return $this->exams()->mapWithKeys(fn (Exam $exam) => [(int) $exam->id => $this->classes($exam, $user)])->all();
+    }
+
+    /**
      * The exams of a class this person has a subject in, picked after Class,
      * Section and Stream (owner, 2026-12-09) - in Marks entry's order.
      *
@@ -122,16 +134,17 @@ class MarkRegisterService
      * section, else that section. $streamId: only an exam with a paper in a
      * subject that stream takes (StudentSubjectService::subjectIdsOfStream).
      *
+     * @param  array<int, Collection<int, array{class: SchoolClass, sections: Collection<int, ?Section>}>>|null  $byExam  classesByExam(), when already read
      * @return Collection<int, Exam>
      */
-    public function examsFor(User $user, SchoolClass $class, ?int $sectionId = null, ?int $streamId = null): Collection
+    public function examsFor(User $user, SchoolClass $class, ?int $sectionId = null, ?int $streamId = null, ?array $byExam = null): Collection
     {
         $streamSubjects = $streamId
             ? app(StudentSubjectService::class)->subjectIdsOfStream($class, $sectionId ?: null, $streamId)
             : null;
 
-        return $this->exams()->filter(function (Exam $exam) use ($user, $class, $sectionId, $streamSubjects) {
-            $row = $this->classes($exam, $user)->first(fn (array $row) => $row['class']->id === $class->id);
+        return $this->exams()->filter(function (Exam $exam) use ($user, $class, $sectionId, $streamSubjects, $byExam) {
+            $row = ($byExam[$exam->id] ?? $this->classes($exam, $user))->first(fn (array $row) => $row['class']->id === $class->id);
 
             if (! $row) {
                 return false;
@@ -158,7 +171,9 @@ class MarkRegisterService
     public function classes(Exam $exam, User $user): Collection
     {
         // A class that types this test in another exam's part opens it there.
-        $papers = $this->papers($exam)->reject(fn (ExamSubject $paper) => $this->exams->isTypedElsewhere($exam, (int) $paper->school_class_id));
+        // (Read once, not once a paper.)
+        $elsewhere = $this->exams->typedElsewhere($exam->academic_session_id)[$exam->id] ?? [];
+        $papers = $this->papers($exam)->reject(fn (ExamSubject $paper) => in_array((int) $paper->school_class_id, $elsewhere, true));
         $teaches = $this->entry->teaching($user, $exam);
 
         $pairs = Enrollment::query()
@@ -226,7 +241,7 @@ class MarkRegisterService
      *
      * A cell is '' (empty), marks as "32.5", "AB", or a grade - and null where
      * the student is not on that subject's list (an optional subject they did
-     * not choose), which has no box at all.
+     * not choose, or a normal one they do not take), which has no box at all.
      *
      * @return array{
      *     part: array{id: int, title: string, marks: int, carried: bool, grades: bool},
@@ -525,6 +540,9 @@ class MarkRegisterService
             ->get(['school_class_id', 'subject_id'])
             ->mapWithKeys(fn ($row) => [$row->school_class_id.'-'.$row->subject_id => true]);
 
+        // subject id => [student id => true], for normal subjects some do not take.
+        $dropped = app(StudentSubjectService::class)->dropped((int) $exam->academic_session_id, $enrollments->pluck('student_id'));
+
         // "subject-student-part" and "subject-student" for what has a value.
         $marked = ExamMark::query()
             ->where('exam_id', $exam->id)
@@ -589,6 +607,10 @@ class MarkRegisterService
 
                         foreach ($mine as [$subjectId, $componentId, $either]) {
                             if (isset($optional[$class->id.'-'.$subjectId]) && ! isset($chosen[$subjectId][$sid])) {
+                                continue;
+                            }
+
+                            if (isset($dropped[$subjectId][$sid])) {
                                 continue;
                             }
 
@@ -1235,9 +1257,9 @@ class MarkRegisterService
     }
 
     /**
-     * For the subjects that are a choice in this class: subject id =>
-     * [student id => true] of who chose it. A subject everybody takes has no
-     * entry.
+     * For the subjects not everybody here takes - a choice in this class, or
+     * a normal one some students do not take: subject id => [student id =>
+     * true] of who takes it. A subject everybody takes has no entry.
      *
      * @param  Collection<int, int>  $subjectIds
      * @param  Collection<int, int>  $ids
@@ -1252,11 +1274,18 @@ class MarkRegisterService
             ->pluck('subject_id')
             ->map(fn ($id) => (int) $id);
 
-        if ($optional->isEmpty()) {
-            return [];
+        $dropped = app(StudentSubjectService::class)->dropped((int) $exam->academic_session_id, $ids);
+        $chosen = [];
+
+        foreach (array_intersect_key($dropped, $subjectIds->flip()->all()) as $subjectId => $who) {
+            $chosen[$subjectId] = array_diff_key(array_fill_keys($ids->all(), true), $who);
         }
 
-        $chosen = array_fill_keys($optional->all(), []);
+        if ($optional->isEmpty()) {
+            return $chosen;
+        }
+
+        $chosen = array_fill_keys($optional->all(), []) + $chosen;
 
         StudentSubject::query()
             ->where('academic_session_id', $exam->academic_session_id)

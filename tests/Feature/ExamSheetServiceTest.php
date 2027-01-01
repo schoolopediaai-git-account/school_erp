@@ -761,6 +761,18 @@ it('leaves out an optional subject a student did not choose, and its marks from 
         ->and(($this->who)($sheet, 'Maitreye')['max'])->toBe(1000);
 });
 
+it('leaves out a normal subject one student does not take, for that student only', function () {
+    $xi = ($this->eleventh)();
+    $physics = $xi['subjects']['PHY'];
+    $this->choices->setNormal($xi['students']['Srishti'], $physics, false);
+    $sheet = $this->engine->sheet([$xi['hy'], $xi['annual']], $xi['class'], $xi['section']);
+    $has = fn (string $first) => isset(($this->who)($sheet, $first)['exams'][$xi['hy']->id]['subjects'][$physics->id]);
+
+    expect($has('Srishti'))->toBeFalse()
+        ->and($has('Maitreye'))->toBeTrue()
+        ->and(($this->who)($sheet, 'Srishti')['max'])->toBe(800);
+});
+
 it('narrows to one stream, one student, or those who left with a TC', function () {
     $xi = ($this->eleventh)();
     $firsts = fn (array $sheet) => collect($sheet['students'])->map(fn ($s) => $s['student']->first_name)->all();

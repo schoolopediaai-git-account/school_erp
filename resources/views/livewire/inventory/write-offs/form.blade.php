@@ -85,7 +85,7 @@
                     accept="image/*,application/pdf"
                     aria-label="{{ __('Photo of what was damaged') }}"
                     aria-describedby="write-off-file-helper"
-                    class="max-w-full text-body file:mr-3 file:border file:border-line-strong file:bg-transparent file:px-3 file:py-1.5 file:font-mono file:text-sm file:tracking-[0.04em] file:text-ink file:uppercase"
+                    class="max-w-full text-body file:mr-3 file:border file:border-line-strong file:bg-transparent file:px-3 file:py-1.5 file:font-mono file:text-sm file:tracking-[0.04em] file:text-ink file:capitalize"
                     dusk="write-off-file"
                 />
                 <p id="write-off-file-helper" class="font-mono text-sm tracking-[0.06em] text-ink-muted">{{ __('A phone photo is fine - JPG, PNG or PDF, up to 10 MB.') }}</p>

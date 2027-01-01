@@ -86,23 +86,52 @@ it('shows no suggestions before a borrower is chosen', function () {
     Livewire::test(Counter::class)->set('term', 'panch')->assertViewHas('suggestions', []);
 });
 
-it('drops down only books that are out on Take back, and opens the one picked', function () {
-    $panch = $this->bookWithCopies($this->library, 'Panchatantra', 2);
-    $this->bookWithCopies($this->library, 'Malgudi Days', 1);
-    $member = app(LibraryMembershipService::class)->memberFor($this->library, $this->riya);
-    app(LibraryCirculationService::class)->issue($member, [$panch[0]], null, null);
+it('drops down matching students or staff while a name or number is typed, and picks one', function () {
+    $this->libraryStudent('V', 'Riyansh', ['admission_no' => 'ADM-102']);
+    $staff = $this->libraryStaff('Riyaz', ['employee_code' => 'EMP-55']);
 
-    $screen = Livewire::test(Counter::class)->call('switchMode', Counter::MODE_RETURN);
+    $screen = Livewire::test(Counter::class);
 
-    $screen->set('term', 'panch')
-        ->assertViewHas('suggestions', fn (array $s) => count($s) === 1
-            && $s[0]['type'] === 'issue' && $s[0]['id'] === $panch[0]->id && str_contains($s[0]['detail'], 'Riya'));
-
-    $screen->set('term', 'malgudi')->assertViewHas('suggestions', []);
-
-    $screen->set('term', $panch[0]->accession_no)
-        ->assertViewHas('suggestions', fn (array $s) => count($s) === 1 && $s[0]['id'] === $panch[0]->id)
-        ->call('showReturn', $panch[0]->id)
-        ->assertSet('returning', $panch[0]->id)
+    $screen->set('term', 'r')->assertViewHas('suggestions', []);
+    $screen->set('term', 'riya')
+        ->assertViewHas('suggestions', fn (array $s) => array_column($s, 'title') !== [] && count($s) === 2 && collect($s)->every(fn ($x) => str_starts_with($x['id'], 'student:')));
+    $screen->set('term', 'ADM-101')
+        ->assertViewHas('suggestions', fn (array $s) => array_column($s, 'id') === ['student:'.$this->riya->id])
+        ->assertSeeHtml('student:'.$this->riya->id)
+        ->call('pick', 'student:'.$this->riya->id)
+        ->assertSet('who', 'student:'.$this->riya->id)
         ->assertSet('term', '');
+
+    // The whole name, space and all.
+    $screen->call('switchPeople', 'students')->call('clearBorrower')->set('term', $this->riya->first_name.' '.$this->riya->last_name)
+        ->assertViewHas('suggestions', fn (array $s) => in_array('student:'.$this->riya->id, array_column($s, 'id'), true));
+
+    foreach (['riya', 'EMP-5', $staff->first_name.' '.$staff->last_name] as $typed) {
+        $screen->call('switchPeople', 'staff')->set('term', $typed)
+            ->assertViewHas('suggestions', fn (array $s) => array_column($s, 'id') === ['staff:'.$staff->id]);
+    }
+});
+
+it('narrows the books given out by book number, book name, or who has it', function () {
+    $panch = $this->bookWithCopies($this->library, 'Panchatantra', 2);
+    $malgudi = $this->bookWithCopies($this->library, 'Malgudi Days', 1)[0];
+    $aman = $this->libraryStudent('V', 'Aman', ['admission_no' => 'ADM-209']);
+    $membership = app(LibraryMembershipService::class);
+    $circulation = app(LibraryCirculationService::class);
+    $circulation->issue($membership->memberFor($this->library, $this->riya), [$panch[0]], null, null);
+    $circulation->issue($membership->memberFor($this->library, $aman), [$malgudi], null, null);
+
+    $screen = Livewire::test(Counter::class)->assertViewHas('booksOut', fn ($rows) => $rows->total() === 2);
+
+    foreach (['panch', $panch[0]->accession_no, 'riya', 'ADM-101'] as $typed) {
+        $screen->set('find', $typed)->assertViewHas('booksOut', fn ($rows) => $rows->pluck('library_copy_id')->all() === [$panch[0]->id]);
+    }
+
+    // On the shelf, so not in the list.
+    $screen->set('find', $panch[1]->accession_no)->assertSee('No book given out matches');
+
+    // Enter with one book left opens it; with both, the list stays to choose from.
+    $screen->set('find', 'riya')->call('findOut')->assertSet('returning', $panch[0]->id)->call('closeReturn')
+        ->set('find', 'ADM-')->call('findOut')->assertSet('returning', null)
+        ->assertViewHas('booksOut', fn ($rows) => $rows->total() === 2);
 });

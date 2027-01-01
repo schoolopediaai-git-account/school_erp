@@ -463,7 +463,7 @@ it('lists every card on the Permissions screen', function () {
 
     Livewire::actingAs($this->admin)->test(Permissions::class)
         ->set('roleId', Role::where('code', 'accountant')->value('id'))
-        ->assertSee('collection and expenses')->assertSee('Fee collected today')
+        ->assertSee('collection and expenses')->assertSee('Collection of the day')
         ->assertSee('key figures')->assertSee('Staff attendance');
 });
 

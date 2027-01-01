@@ -17,9 +17,10 @@
 ])
 
 {{-- A confirmation names the consequence. "Are you sure?" is not a question.
-     With no action it is an alert: it says what is wrong, and Cancel closes it. --}}
-<div @class(['fixed inset-0 z-50 flex justify-center p-4', 'items-center' => $center, 'items-end sm:items-center' => ! $center]) style="background-color: var(--overlay-scrim);">
-    <div @class(['w-full border border-line-strong bg-surface-raised p-6', 'max-w-2xl' => $wide, 'max-w-md' => ! $wide]) role="alertdialog" aria-modal="true" {{ $attributes->only('dusk') }}>
+     With no action it is an alert: it says what is wrong, and Cancel closes it.
+     A box taller than the window scrolls (the auto margins keep its top in reach). --}}
+<div class="fixed inset-0 z-50 flex justify-center overflow-y-auto p-4" style="background-color: var(--overlay-scrim);">
+    <div @class(['w-full border border-line-strong bg-surface-raised p-6', 'max-w-2xl' => $wide, 'max-w-md' => ! $wide, 'my-auto' => $center, 'mt-auto sm:my-auto' => ! $center]) role="alertdialog" aria-modal="true" {{ $attributes->only('dusk') }}>
         <h2 class="t-title text-xl">{{ $title }}</h2>
 
         <p class="mt-4 text-body leading-6 text-ink-soft">{{ $body }}</p>

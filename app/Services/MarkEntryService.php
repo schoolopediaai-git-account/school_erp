@@ -43,7 +43,8 @@ use RuntimeException;
  *     `exam.marks.all`. A graded subject's list takes one grade a student,
  *     from the grade scale in force on the exam's first day (M11-05);
  *   - **which students.** The section's active students - for an optional
- *     subject, only those who chose it (StudentSubjectService's choices);
+ *     subject, only those who chose it (StudentSubjectService's choices),
+ *     for a normal one everybody but those who do not take it;
  *   - **what a box takes.** Marks up to that part's "out of" for this subject,
  *     in halves or hundredths, or A for absent - or, for a graded subject, a
  *     grade on its scale, or AB for absent. Blank clears it. A part
@@ -189,6 +190,9 @@ class MarkEntryService
             ->get(['school_class_id', 'subject_id'])
             ->mapWithKeys(fn ($row) => [$row->school_class_id.'-'.$row->subject_id => true]);
 
+        // A normal subject some students do not take: they are not on its list.
+        $dropped = app(StudentSubjectService::class)->dropped((int) $exam->academic_session_id, $enrollments->pluck('student_id'));
+
         $classes = SchoolClass::query()->whereIn('id', $classIds)->get()->keyBy('id');
         $sections = Section::query()->whereIn('id', $enrollments->pluck('section_id')->filter()->unique())->get()->keyBy('id');
         $distributions = $this->marks->forExam($exam);
@@ -258,6 +262,10 @@ class MarkEntryService
 
                 if (isset($optional[$paper->school_class_id.'-'.$paper->subject_id])) {
                     $ids = $ids->intersect($chosen->get($paper->subject_id, collect()))->values();
+                }
+
+                if ($not = $dropped[(int) $paper->subject_id] ?? []) {
+                    $ids = $ids->reject(fn ($id) => isset($not[(int) $id]))->values();
                 }
 
                 if ($ids->isEmpty()) {
@@ -925,6 +933,7 @@ class MarkEntryService
             ->where('school_class_id', $class->id)
             ->where('subject_id', $subject->id)
             ->value('is_optional');
+        $dropped = array_keys(app(StudentSubjectService::class)->dropped((int) $exam->academic_session_id)[$subject->id] ?? []);
 
         return Enrollment::query()
             ->where('academic_session_id', $exam->academic_session_id)
@@ -935,6 +944,7 @@ class MarkEntryService
                 ->where('academic_session_id', $exam->academic_session_id)
                 ->where('subject_id', $subject->id)
                 ->select('student_id')))
+            ->when($dropped !== [], fn ($q) => $q->whereNotIn('student_id', $dropped))
             ->with('student')
             ->get()
             ->filter(fn (Enrollment $enrollment) => $enrollment->student !== null)

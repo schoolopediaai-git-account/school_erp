@@ -145,7 +145,7 @@ class Licence extends Component
             'serverStatus' => self::serverStatus($license),
             'key' => $license->installationKey(),
             'version' => is_file(base_path('VERSION')) ? trim((string) file_get_contents(base_path('VERSION'))) : null,
-            'modules' => collect(LicenseModules::CODES)->mapWithKeys(fn (string $code) => [$code => [
+            'modules' => collect(LicenseModules::offered())->mapWithKeys(fn (string $code) => [$code => [
                 'label' => self::moduleLabel($code),
                 'on' => $state->hasModule($code),
             ]])->all(),

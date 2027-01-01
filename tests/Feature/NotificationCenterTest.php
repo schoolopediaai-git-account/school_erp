@@ -62,7 +62,7 @@ it('takes a notification off the bell once it is marked read', function () {
         ->assertSee('Tick me')
         ->call('markRead', $n->id)
         ->assertDontSee('Tick me')
-        ->assertSee('You are all caught up.')
+        ->assertSee('No new notifications')
         ->assertViewHas('unread', 0);
 });
 

@@ -60,7 +60,7 @@
             <x-form.select
                 name="section" :label="__('Section')" wire:model.live="section"
                 :options="$sections"
-                :placeholder="match (count($class)) { 0 => __('Pick a class first'), 1 => __('All sections'), default => __('All sections of these classes') }"
+                :placeholder="match (count($class)) { 0 => __('Select section'), 1 => __('All sections'), default => __('All sections of these classes') }"
                 :disabled="count($class) !== 1"
             />
         </x-filter-card.field>

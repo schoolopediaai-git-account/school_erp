@@ -209,6 +209,11 @@
              from the school's details. --}}
         @if (auth()->user()?->isSuperAdmin())
             <livewire:settings.auto-backup wire:key="auto-backup" />
+
+            {{-- Gallery files (owner, 2026-12-30): photo and video size, and
+                 this server, Cloudflare R2 or Cloudinary. Super admin only:
+                 it holds the keys of a paid account. --}}
+            <livewire:settings.media-server wire:key="media-server" />
         @endif
 
         <x-card :lift="false" :title="__('Contact')" tone="raised" accent="amber">
@@ -335,7 +340,7 @@
                             type="file"
                             wire:model="logo"
                             accept=".jpg,.jpeg,.png,.webp,.gif,.bmp,.avif"
-                            class="text-body file:mr-3 file:border file:border-line-strong file:bg-transparent file:px-3 file:py-1.5 file:font-mono file:text-sm file:tracking-[0.04em] file:text-ink file:uppercase"
+                            class="text-body file:mr-3 file:border file:border-line-strong file:bg-transparent file:px-3 file:py-1.5 file:font-mono file:text-sm file:tracking-[0.04em] file:text-ink file:capitalize"
                         />
 
                         <p class="font-mono text-sm tracking-[0.06em] text-ink-muted" wire:loading wire:target="logo">{{ __('Reading file…') }}</p>
@@ -411,7 +416,7 @@
                             type="file"
                             wire:model="printHeader"
                             accept=".jpg,.jpeg,.png,.webp"
-                            class="text-body file:mr-3 file:border file:border-line-strong file:bg-transparent file:px-3 file:py-1.5 file:font-mono file:text-sm file:tracking-[0.04em] file:text-ink file:uppercase"
+                            class="text-body file:mr-3 file:border file:border-line-strong file:bg-transparent file:px-3 file:py-1.5 file:font-mono file:text-sm file:tracking-[0.04em] file:text-ink file:capitalize"
                         />
                         <p class="font-mono text-sm tracking-[0.06em] text-ink-muted" wire:loading wire:target="printHeader">{{ __('Reading file…') }}</p>
                         @error('printHeader')

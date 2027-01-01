@@ -544,7 +544,7 @@ class FeeGroupService
             $enrollmentId = $roll->get($student->id);
 
             if ($enrollmentId === null) {
-                $result['refused'][] = ['student' => $student->fullName(), 'reason' => __('Not on the roll this session.')];
+                $result['refused'][] = ['student' => $student->fullName(), 'reason' => __('Not enrolled this session.')];
 
                 continue;
             }

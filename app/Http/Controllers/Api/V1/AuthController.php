@@ -11,6 +11,7 @@ use App\Support\Access\Abilities;
 use App\Support\Access\ParentScope;
 use App\Support\Access\TeachingScope;
 use App\Support\Access\ViewAs;
+use App\Support\Context\SchoolContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -116,6 +117,7 @@ class AuthController extends Controller
     {
         $staff = $user->staff;
         $asParent = app(ViewAs::class)->isParent($user);
+        $session = app(SchoolContext::class)->defaultSession();
 
         return [
             'id' => $user->id,
@@ -143,10 +145,10 @@ class AuthController extends Controller
                 'post' => $staff->postLabel(),
                 'is_teaching' => (bool) $staff->is_teaching,
             ] : null,
-            // The session this login works in, {id, name}: their own choice
-            // (POST /sessions/switch) or the school default. Null only for a
-            // school with no session yet.
-            'session' => SessionController::selected($user),
+            // The session the app works in, {id, name}: always the school
+            // default, never the user's pick on the website (SchoolContext).
+            // Null only for a school with no session yet.
+            'session' => $session ? ['id' => (int) $session->id, 'name' => (string) $session->name] : null,
             // A parent's login, told apart without reading a role name: the
             // app opens the parent screens on this (ParentScope). A member of
             // staff who is also a parent at the school is read as staff,

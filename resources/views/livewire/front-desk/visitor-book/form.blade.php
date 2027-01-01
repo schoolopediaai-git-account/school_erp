@@ -60,13 +60,13 @@
             {{-- Only a parent brings a child: for any other visitor type the
                  three boxes are not shown, and the server keeps no child. --}}
             @if ($formIsParent)
-                <x-form.select name="form.class_id" :label="__('Class')" :options="$classes" :placeholder="__('Pick a class')" wire:model.live="form.class_id" :required="! $editing" dusk="visitor-class" />
+                <x-form.select name="form.class_id" :label="__('Class')" :options="$classes" :placeholder="__('Select class')" wire:model.live="form.class_id" :required="! $editing" dusk="visitor-class" />
                 <x-form.select
                     name="form.section_id"
                     :label="__('Section')"
                     :options="$sections"
                     keyed
-                    :placeholder="($form['class_id'] ?? '') !== '' ? __('Pick a section') : __('Pick a class first')"
+                    :placeholder="($form['class_id'] ?? '') !== '' ? __('Select section') : __('Select section')"
                     :disabled="($form['class_id'] ?? '') === ''"
                     :required="! $editing"
                     wire:model.live="form.section_id"
@@ -77,7 +77,7 @@
                         name="form.student_id"
                         :label="__('Child')"
                         :options="$students"
-                        :placeholder="($form['section_id'] ?? '') !== '' ? (count($students) > 0 ? __('Pick the child') : __('No students in this section')) : __('Pick a section first')"
+                        :placeholder="($form['section_id'] ?? '') !== '' ? (count($students) > 0 ? __('Select child') : __('No students in this section')) : __('Select student')"
                         :disabled="($form['section_id'] ?? '') === '' && ($form['student_id'] ?? '') === ''"
                         required
                         wire:model="form.student_id"

@@ -116,7 +116,7 @@
         @if ($runs->isEmpty())
             <div class="flex flex-col items-start gap-4 border border-line bg-surface-alt px-6 py-8">
                 <p class="t-overline text-ink-muted">{{ __('Nothing here yet') }}</p>
-                <p class="max-w-xl text-lead leading-7 text-ink-soft">{{ __('No salary sheet has been built. Choose a month above and generate it: everybody on the roll with a salary structure gets a line.') }}</p>
+                <p class="max-w-xl text-lead leading-7 text-ink-soft">{{ __('No salary sheet has been built. Choose a month above and generate it: everybody enrolled with a salary structure gets a line.') }}</p>
             </div>
         @else
             <div class="overflow-x-auto md:-mx-6">

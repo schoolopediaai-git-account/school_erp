@@ -14,10 +14,10 @@
 @endphp
 <div class="flex flex-col gap-5 sm:gap-10">
     <x-page-header
-        :title="__('Leave notes')"
+        :title="__('Student leave')"
         :subtitle="$everywhere
             ? __('Parents ask for leave for their child from the app. Approve it, or say why not.')
-            : __('Leave notes for the sections you are class teacher of. Approve it, or say why not.')"
+            : __('Leave requests for the sections you are class teacher of. Approve it, or say why not.')"
     >
         <x-slot:actions>
             <x-button @click="$dispatch('guide-start')" variant="ghost" dusk="show-me-how">{{ __('Show me how') }}</x-button>
@@ -59,7 +59,7 @@
                     :label="__('Section')"
                     :options="$sections"
                     keyed
-                    :placeholder="$class ? __('All sections') : __('Pick a class first')"
+                    :placeholder="$class ? __('All sections') : __('Select section')"
                     :disabled="! $class"
                     class="xl:w-40"
                     wire:model.live="section"
@@ -68,7 +68,7 @@
 
             <div class="flex items-center gap-4 xl:ml-auto xl:pb-1">
                 <p class="t-overline text-ink-muted" wire:loading.remove wire:target="search,class,section,showTab">
-                    {{ trans_choice('{0}No notes|{1}1 note|[2,*]:count notes', $rows->total(), ['count' => $rows->total()]) }}
+                    {{ trans_choice('{0}No requests|{1}1 request|[2,*]:count requests', $rows->total(), ['count' => $rows->total()]) }}
                 </p>
                 <p class="t-overline text-ink-muted" wire:loading wire:target="search,class,section,showTab">{{ __('Searching…') }}</p>
                 @if ($this->hasFilters())
@@ -79,14 +79,14 @@
 
         @if ($rows->isEmpty())
             <div class="flex flex-col items-start gap-4 border-l-[3px] border-l-line-strong bg-surface-sunk px-6 py-10">
-                <p class="t-overline text-ink-muted">{{ __('No leave notes') }}</p>
+                <p class="t-overline text-ink-muted">{{ __('No leave requests') }}</p>
                 <p class="text-body leading-6 text-ink-soft">
                     @if ($noSections)
-                        {{ __('You are not class teacher of any section this year, so no leave notes come to you. The admin sets class teachers on Academics → Class teachers.') }}
+                        {{ __('You are not class teacher of any section this year, so no leave requests come to you. The admin sets class teachers on Academics → Class teachers.') }}
                     @elseif ($this->hasFilters())
-                        {{ __('Nothing matches these filters. Clear them to see every note here.') }}
+                        {{ __('Nothing matches these filters. Clear them to see every request here.') }}
                     @elseif ($tab === ChildLeaveRequest::PENDING)
-                        {{ __('No leave notes are waiting. When a parent sends one from the app, it shows here and you get a notification.') }}
+                        {{ __('No leave requests are waiting. When a parent sends one from the app, it shows here and you get a notification.') }}
                     @else
                         {{ __('Nothing in this tab. Look at the other tabs.') }}
                     @endif
@@ -148,10 +148,10 @@
     </x-card>
 
     @if ($viewing)
-        <x-drawer wire:key="leave-note-drawer" close="closePanel" :label="__('Leave note for :name', ['name' => $viewing->student?->fullName()])">
+        <x-drawer wire:key="leave-note-drawer" close="closePanel" :label="__('Student leave: :name', ['name' => $viewing->student?->fullName()])">
             <x-slot:header>
                 <div class="min-w-0">
-                    <p class="t-overline text-ink-muted">{{ __('Leave note') }} · {{ $viewing->classLabel() }}</p>
+                    <p class="t-overline text-ink-muted">{{ __('Student leave') }} · {{ $viewing->classLabel() }}</p>
                     <h2 class="pt-1 text-xl leading-7 font-medium text-ink">{{ $viewing->student?->fullName() }} <x-rte-badge :student="$viewing->student" class="ml-1 align-middle" /></h2>
                     <p class="pt-2">
                         <span class="t-overline px-2 py-1 whitespace-nowrap {{ $pill($viewing->status) }}">{{ $statuses[$viewing->status] }}</span>
@@ -205,7 +205,7 @@
                         @endif
                     </div>
                 @elseif ($viewing->status === ChildLeaveRequest::CANCELLED)
-                    <p class="border-l-[3px] border-l-line-strong bg-surface-sunk px-5 py-4 text-body text-ink-soft">{{ __('The parent took this note back before it was decided.') }}</p>
+                    <p class="border-l-[3px] border-l-line-strong bg-surface-sunk px-5 py-4 text-body text-ink-soft">{{ __('The parent took this request back before it was decided.') }}</p>
                 @endif
             </section>
 
@@ -230,7 +230,7 @@
                     </div>
                 </section>
             @elseif ($viewing->isPending())
-                <p class="border-l-[3px] border-l-line-strong bg-surface-sunk px-5 py-4 text-body text-ink-soft">{{ __('Only the class teacher of this section, or the principal, can decide this note.') }}</p>
+                <p class="border-l-[3px] border-l-line-strong bg-surface-sunk px-5 py-4 text-body text-ink-soft">{{ __('Only the class teacher of this section, or the principal, can decide this request.') }}</p>
             @endif
         </x-drawer>
 

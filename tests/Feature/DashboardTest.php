@@ -78,7 +78,7 @@ it('moves the attendance tiles with the range filter', function () {
         ->assertSee('Staff attendance')
         // Standing figures are a position, not a period total.
         ->assertSee('Students enrolled')
-        ->assertSee('Leave requests')
+        ->assertSee('Pending leave approvals')
         // No invented money on the tiles: fees return with the Fees module.
         ->assertDontSee('₹1,86,400')
         ->assertDontSee('₹4,12,300');

@@ -104,7 +104,7 @@
                     </div>
                 </div>
                 <input id="subject-logo" type="file" wire:model="logo" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
-                    class="max-w-full text-body file:mr-3 file:border file:border-line-strong file:bg-transparent file:px-3 file:py-1.5 file:font-mono file:text-sm file:tracking-[0.04em] file:text-ink file:uppercase" />
+                    class="max-w-full text-body file:mr-3 file:border file:border-line-strong file:bg-transparent file:px-3 file:py-1.5 file:font-mono file:text-sm file:tracking-[0.04em] file:text-ink file:capitalize" />
                 <p wire:loading wire:target="logo" class="font-mono text-sm tracking-[0.06em] text-ink-muted">{{ __('Uploading…') }}</p>
                 <p class="font-mono text-sm leading-4 tracking-[0.06em] text-ink-muted">{{ __('Optional. A small square picture for the book’s card, like a book or a globe. JPG, PNG or WebP, up to :max.', ['max' => $logoMaxLabel]) }}</p>
                 @error('logo')
@@ -208,7 +208,7 @@
                 data-pdf-max-bytes="{{ $maxBytes }}"
                 data-pdf-too-big="{{ __(':name is :size. A PDF can be at most :max.', ['max' => $maxLabel]) }}"
                 aria-describedby="elibrary-files-help"
-                class="max-w-full text-body file:mr-3 file:border file:border-line-strong file:bg-transparent file:px-3 file:py-1.5 file:font-mono file:text-sm file:tracking-[0.04em] file:text-ink file:uppercase" />
+                class="max-w-full text-body file:mr-3 file:border file:border-line-strong file:bg-transparent file:px-3 file:py-1.5 file:font-mono file:text-sm file:tracking-[0.04em] file:text-ink file:capitalize" />
             <p id="elibrary-files-help" class="font-mono text-sm tracking-[0.06em] text-ink-muted">
                 {{ __('PDF only, up to :max each. Up to :count PDFs at once.', ['max' => $maxLabel, 'count' => \App\Services\SmartClass\ElibraryManager::MAX_PER_UPLOAD]) }}
             </p>
@@ -319,7 +319,7 @@
                     </div>
                 @endif
                 <input type="file" wire:model="cover" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" aria-label="{{ __('Cover photo') }}"
-                    class="max-w-full text-body file:mr-3 file:border file:border-line-strong file:bg-transparent file:px-3 file:py-1.5 file:font-mono file:text-sm file:tracking-[0.04em] file:text-ink file:uppercase" />
+                    class="max-w-full text-body file:mr-3 file:border file:border-line-strong file:bg-transparent file:px-3 file:py-1.5 file:font-mono file:text-sm file:tracking-[0.04em] file:text-ink file:capitalize" />
                 <p class="font-mono text-sm tracking-[0.06em] text-ink-muted">{{ $editingDoc->cover_path ? __('Choosing a photo replaces the cover above.') : __('JPG, PNG or WebP, up to 2 MB.') }}</p>
                 @error('cover')<p class="font-mono text-sm tracking-[0.06em] text-error" role="alert">{{ $message }}</p>@enderror
             </div>
@@ -348,7 +348,7 @@
                 <input id="elibrary-replacement" type="file" wire:model="replacement" accept=".pdf,application/pdf" dusk="replacement"
                     data-pdf-max-bytes="{{ $maxBytes }}"
                     data-pdf-too-big="{{ __(':name is :size. A PDF can be at most :max.', ['max' => $maxLabel]) }}"
-                    class="max-w-full text-body file:mr-3 file:border file:border-line-strong file:bg-transparent file:px-3 file:py-1.5 file:font-mono file:text-sm file:tracking-[0.04em] file:text-ink file:uppercase" />
+                    class="max-w-full text-body file:mr-3 file:border file:border-line-strong file:bg-transparent file:px-3 file:py-1.5 file:font-mono file:text-sm file:tracking-[0.04em] file:text-ink file:capitalize" />
                 <p class="font-mono text-sm tracking-[0.06em] text-ink-muted">{{ __('PDF only, up to :max.', ['max' => $maxLabel]) }}</p>
                 <p class="font-mono text-sm tracking-[0.06em] text-ink-muted" wire:loading wire:target="replacement">{{ __('Reading file…') }}</p>
                 @error('replacement')<p class="font-mono text-sm tracking-[0.06em] text-error" role="alert">{{ $message }}</p>@enderror

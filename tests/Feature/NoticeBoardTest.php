@@ -187,7 +187,7 @@ it('says when and where an event is, in one line', function () {
         'event_time' => '09:00', 'venue' => 'Primary wing',
     ]);
 
-    expect($event->whenLabel())->toBe('12 Sep · 09:00 · Primary wing');
+    expect($event->whenLabel())->toBe('12/09/2026 · 09:00 · Primary wing');
 });
 
 // ------------------------------------------------------------ publishing

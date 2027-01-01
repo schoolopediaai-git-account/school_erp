@@ -579,7 +579,7 @@ class Manage extends Component
         $general = $this->tab === self::TAB_GENERAL;
 
         if (! $general && $this->class === null && $this->editingId === null) {
-            $this->toastError(__('Choose a class first.'));
+            $this->toastError(__('Please select a class.'));
 
             return;
         }

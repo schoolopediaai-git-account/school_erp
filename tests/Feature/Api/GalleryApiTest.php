@@ -120,7 +120,7 @@ it('gives the feed newest first in the shape the app is built against', function
         ->and($group)->toMatchArray(['kind' => 'photos', 'title' => null, 'caption' => 'Sports day', 'posted_at' => '2026-11-10', 'is_saved' => false, 'is_group' => true])
         ->and($group['school'])->toBe(['name' => 'Gallery Test School', 'logo_url' => null])
         ->and($group['media'])->toHaveCount(3)
-        ->and(array_keys($group['media'][0]))->toBe(['id', 'type', 'url', 'thumb_url', 'width', 'height', 'youtube_id', 'youtube_url'])
+        ->and(array_keys($group['media'][0]))->toBe(['id', 'type', 'url', 'thumb_url', 'width', 'height', 'youtube_id', 'youtube_url', 'player_id'])
         ->and($group['media'][0])->toMatchArray(['type' => 'image', 'width' => 1600, 'height' => 1067, 'youtube_id' => null, 'youtube_url' => null])
         ->and($group['media'][0]['url'])->toEndWith('gallery/2026/11/p'.$older->id.'-0.jpg')
         ->and($group['media'][0]['thumb_url'])->toEndWith('_thumb.jpg');

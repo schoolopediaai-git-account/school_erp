@@ -12,18 +12,18 @@
     <form wire:submit.prevent="saveDesk" class="flex flex-col gap-8" novalidate>
         <x-fieldset :title="__('Student')" :columns="1">
             <div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
-                <x-form.select name="pickClass" :label="__('Class')" :options="$classes" keyed :placeholder="__('Choose the class')" wire:model.live="pickClass" dusk="desk-class" />
+                <x-form.select name="pickClass" :label="__('Class')" :options="$classes" keyed :placeholder="__('Select class')" wire:model.live="pickClass" dusk="desk-class" />
                 <x-form.select name="pickSection" :label="__('Section')" :options="$pickSections" keyed
-                    :placeholder="$pickClass !== '' ? __('All sections') : __('Choose the class first')" :disabled="$pickClass === ''" wire:model.live="pickSection" dusk="desk-section" />
+                    :placeholder="$pickClass !== '' ? __('All sections') : __('Select section')" :disabled="$pickClass === ''" wire:model.live="pickSection" dusk="desk-section" />
                 <div class="sm:col-span-2">
                     <x-form.select name="form.student_id" :label="__('Student')" :options="$pickStudents" keyed required
-                        :placeholder="$pickClass !== '' ? __('Choose the student') : __('Choose the class first')" :disabled="$pickClass === ''" wire:model="form.student_id" dusk="desk-student" />
+                        :placeholder="$pickClass !== '' ? __('Select student') : __('Select student')" :disabled="$pickClass === ''" wire:model="form.student_id" dusk="desk-student" />
                 </div>
             </div>
         </x-fieldset>
 
         <x-fieldset :title="__('The meeting')" :columns="2">
-            <x-form.select name="form.meet_with" :label="__('Meet with')" :options="$meetWithOptions" keyed required lookup="appointment_with" :placeholder="__('Choose')" wire:model="form.meet_with" />
+            <x-form.select name="form.meet_with" :label="__('Meeting with')" :options="$meetWithOptions" keyed required lookup="appointment_with" :placeholder="__('Choose')" wire:model="form.meet_with" />
             <x-form.select name="form.slot" :label="__('Time slot')" :options="$slotOptions" keyed lookup="appointment_slot" :placeholder="__('Not chosen')" :helper="__('Optional. Fills the time below.')" wire:model.live="form.slot" />
             <x-form.date name="form.confirmed_on" :value="$form['confirmed_on'] ?? null" :label="__('Date')" range="future" required wire:model="form.confirmed_on" />
             <x-form.field name="form.confirmed_time" type="time" :label="__('Time')" required wire:model="form.confirmed_time" />

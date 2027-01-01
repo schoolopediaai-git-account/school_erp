@@ -1,11 +1,11 @@
 {{--
  | Gallery: one post in a drawer. Photos slide (arrows, dots, "2/5", swipe
- | and the arrow keys); a video plays here, embedded from YouTube. Save is
+ | and the arrow keys); a video plays here - embedded from YouTube, or an MP4. Save is
  | everybody's; Edit and a red, separate Remove are gallery.manage's.
 --}}
 @php
     $images = $viewing->media->where('type', 'image')->values();
-    $video = $viewing->media->firstWhere('type', 'youtube');
+    $video = $viewing->media->first(fn ($m) => $m->isYoutube() || $m->isMp4());
     $count = $images->count();
     $poster = $viewing->poster();
 @endphp
@@ -30,6 +30,10 @@
                 @endphp
                 <div class="relative mx-auto w-full overflow-hidden bg-surface-dark"
                     style="aspect-ratio: {{ round($ratio, 4) }}; max-width: calc(75vh * {{ round($ratio, 4) }})">
+                    @if ($video->isMp4())
+                        <video src="{{ $video->url() }}" @if ($video->thumbUrl()) poster="{{ $video->thumbUrl() }}" @endif
+                            controls playsinline preload="metadata" class="absolute inset-0 h-full w-full object-contain" dusk="gallery-mp4"></video>
+                    @else
                     <iframe
                         src="https://www.youtube-nocookie.com/embed/{{ $video->youtube_id }}?rel=0&modestbranding=1&iv_load_policy=3&cc_load_policy=0&fs=0&disablekb=1&playsinline=1"
                         title="{{ __('YouTube video') }}"
@@ -38,6 +42,7 @@
                         referrerpolicy="strict-origin-when-cross-origin"
                         loading="lazy"
                     ></iframe>
+                    @endif
                 </div>
             @elseif ($count > 0)
                 <div
@@ -127,6 +132,14 @@
             <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 border-t border-line-soft pt-5 text-sm">
                 <dt class="t-overline text-ink-muted">{{ __('Post date') }}</dt>
                 <dd class="t-num text-ink-soft">{{ $viewing->posted_at?->format('d/m/Y') }}</dd>
+                @if ($canManage)
+                    <dt class="t-overline text-ink-muted">{{ __('Stays') }}</dt>
+                    <dd class="t-num text-ink-soft" dusk="gallery-view-keep">{{ match (true) {
+                        $viewing->show_until === null => __('Lifetime'),
+                        $viewing->isEnded() => __('Ended on :date', ['date' => $viewing->show_until->format('d/m/Y')]),
+                        default => __('Until :date', ['date' => $viewing->show_until->format('d/m/Y')]),
+                    } }}</dd>
+                @endif
                 @if ($poster)
                     <dt class="t-overline text-ink-muted">{{ __('Posted by') }}</dt>
                     <dd class="text-ink-soft">{{ $poster->name }}</dd>

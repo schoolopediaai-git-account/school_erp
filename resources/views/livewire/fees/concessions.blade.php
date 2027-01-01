@@ -242,7 +242,7 @@
                                     name="grantSection"
                                     :label="__('Section')"
                                     :options="$grantSections"
-                                    :placeholder="$grantClass ? __('All sections') : __('Pick a class first')"
+                                    :placeholder="$grantClass ? __('All sections') : __('Select section')"
                                     :disabled="! $grantClass"
                                     wire:model.live="grantSection"
                                 />

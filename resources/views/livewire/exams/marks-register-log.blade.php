@@ -47,17 +47,17 @@
                 </div>
                 <div wire:key="section-filter-{{ $examId }}-{{ $classId }}">
                     <x-form.select name="sectionId" :label="__('Section')" keyed wire:model.live="sectionId"
-                        :placeholder="$classId ? __('All sections') : __('Pick a class first')" :disabled="! $classId"
+                        :placeholder="$classId ? __('All sections') : __('Select section')" :disabled="! $classId"
                         :options="$sectionOptions" />
                 </div>
                 <div wire:key="part-filter-{{ $examId }}-{{ $classId }}">
                     <x-form.select name="partId" :label="__('Part')" keyed wire:model.live="partId"
-                        :placeholder="$classId ? __('All parts') : __('Pick a class first')" :disabled="! $classId"
+                        :placeholder="$classId ? __('All parts') : __('Select part')" :disabled="! $classId"
                         :options="$partOptions" />
                 </div>
                 <div wire:key="subject-filter-{{ $examId }}-{{ $classId }}">
                     <x-form.select name="subjectId" :label="__('Subject')" keyed wire:model.live="subjectId"
-                        :placeholder="$classId ? __('All subjects') : __('Pick a class first')" :disabled="! $classId"
+                        :placeholder="$classId ? __('All subjects') : __('Select subject')" :disabled="! $classId"
                         :options="$subjectOptions" />
                 </div>
             </div>

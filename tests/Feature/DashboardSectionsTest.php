@@ -411,7 +411,7 @@ it('gives roles the school already edited their sections, and can run twice', fu
     $appointments = require database_path('migrations/2026_11_10_200400_grant_appointment_abilities.php');
     $appointments->up();
     $appointments->up();
-    // And Leave notes waiting, for the roles that decide leave notes.
+    // And Leave notes waiting, for the roles that decide leave requests.
     $leaveNotes = require database_path('migrations/2026_11_12_200200_grant_leave_notes_dashboard.php');
     $leaveNotes->up();
     $leaveNotes->up();
@@ -531,7 +531,7 @@ it('ticks every dashboard card of a role from the one Dashboard panel', function
 it('boxes a parent’s fees and Homework due cards with the parents’ dashboard', function () {
     expect(DashboardSections::GROUPS['Dashboard · parents'])->toBe(['dashboard.children', 'dashboard.child-today', 'dashboard.child-fees', 'dashboard.child-homework', 'dashboard.child-appointments'])
         ->and(DashboardSections::SECTIONS['dashboard.child-fees'][0])->toBe('My children’s fees')
-        ->and(DashboardSections::SECTIONS['dashboard.child-homework'][0])->toBe('Homework due')
+        ->and(DashboardSections::SECTIONS['dashboard.child-homework'][0])->toBe('Homework')
         ->and(DashboardSections::SECTIONS['dashboard.child-homework'][2])->toBe(['homework.view'])
         ->and(Abilities::defaults('parent'))->toContain('dashboard.child-fees', 'dashboard.child-homework');
 });

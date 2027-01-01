@@ -65,7 +65,7 @@
 
             <div class="flex items-center gap-4 sm:ml-auto sm:pb-1">
                 <p class="t-overline text-ink-muted" wire:loading.remove wire:target="designation,teaching">
-                    {{ trans_choice('{0}No staff on the roll|{1}1 member of staff on the roll|[2,*]:count staff on the roll', $rollTotal, ['count' => $rollTotal]) }}
+                    {{ trans_choice('{0}No staff enrolled|{1}1 member of staff enrolled|[2,*]:count staff enrolled', $rollTotal, ['count' => $rollTotal]) }}
                 </p>
                 <p class="t-overline text-ink-muted" wire:loading wire:target="designation,teaching">{{ __('Counting…') }}</p>
 
@@ -80,9 +80,9 @@
                 <p class="t-overline text-ink-muted">{{ __('No staff to count') }}</p>
                 <p class="text-body leading-6 text-ink-soft">
                     @if ($designation !== '' || $teaching !== '')
-                        {{ __('Nobody on the roll matches these filters. Clear them to see all staff.') }}
+                        {{ __('Nobody enrolled matches these filters. Clear them to see all staff.') }}
                     @else
-                        {{ __('No staff on the roll yet. Add them on the Staff directory.') }}
+                        {{ __('No staff enrolled yet. Add them on the Staff directory.') }}
                     @endif
                 </p>
                 @if ($designation !== '' || $teaching !== '')

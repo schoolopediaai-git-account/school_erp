@@ -71,7 +71,7 @@ decision (**Payroll → Deduction approval**).
    - **Awaiting approval** — days the principal has not yet decided. They are
      not cut, and the sheet cannot be approved until they are decided.
      **Decide them** opens Deduction approval (principal only).
-   - **No salary set** — staff on the roll with no salary structure. They are
+   - **No salary set** — staff enrolled with no salary structure. They are
      left off the sheet. **Set their salary** opens Salary setup.
 4. Press **Generate October 2026** (the month you chose). The sheet opens.
 
@@ -93,7 +93,7 @@ salary structure has *Attendance deduction* off is never cut.
 
 ## Check the sheet
 
-Each row shows **Paid days** (out of the month's days, and *On the roll* when
+Each row shows **Paid days** (out of the month's days, and *Enrolled* when
 somebody joined or left mid-month), **Cut** (days cut, and any still
 *awaiting*), **Gross**, **Deductions** and **Net pay**. The tiles on top add
 the sheet up, with the school's own PF and ESI share.

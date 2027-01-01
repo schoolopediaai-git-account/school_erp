@@ -32,6 +32,7 @@ use App\Support\Access\RoleAbilities;
 use App\Support\Context\SchoolContext;
 use App\Support\Lookups\LookupCatalogue;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
 /*
@@ -236,9 +237,9 @@ it('finds a student by name or admission number, and clears the search', functio
 
 it('waits for a class before offering a section', function () {
     Livewire::withQueryParams(['from' => '2026-10-01', 'to' => '2026-10-31'])->test(FeeCollectionReport::class)
-        ->assertSee('Pick a class first')
+        ->assertSee('Select section')
         ->set('class', $this->five->id)
-        ->assertDontSee('Pick a class first')
+        ->assertDontSee('Select section')
         ->assertSee('All sections');
 });
 
@@ -544,6 +545,45 @@ it('lists every payment on its own row in Fee transactions, with the same filter
         ->and($rows[0][4])->not->toBe('');
 
     $screen->set('from', '2026-10-01')->set('to', '2026-10-31')->call('export')->assertFileDownloaded('fee-transactions-2026-10-01-to-2026-10-31.xlsx');
+});
+
+it('finds a payment in Fee transactions by the day it was entered, its own date unchanged (owner, 2026-12-30)', function () {
+    // An old payment brought in on the 19th, late in the evening; the others were entered on the 18th.
+    FeeReceipt::query()->update(['created_at' => '2026-10-18 11:00:00']);
+    FeeReceipt::query()->whereKey($this->yashviReceipt->id)->update(['receipt_date' => '2026-05-11', 'created_at' => '2026-10-19 23:59:30']);
+
+    $screen = Livewire::test(FeeTransactionReport::class)
+        ->assertSet('dateBy', 'payment')
+        ->set('from', '2026-10-19')->set('to', '2026-10-19')
+        ->assertDontSee($this->yashviReceipt->receipt_no)
+        ->set('dateBy', 'entry')
+        ->assertSee($this->yashviReceipt->receipt_no)->assertSee('11 May 2026')->assertSee('19 Oct 2026, 11:59 PM')
+        ->assertDontSee($this->iraReceipt->receipt_no)
+        ->assertSee('1 transaction')
+        ->assertViewHas('totals', fn ($t) => $t['total'] === (float) $this->yashviReceipt->total_amount);
+
+    // The Excel file goes by the same date.
+    $rows = iterator_to_array(app(FeeTransactionReportService::class)->rows(['from' => '2026-10-19', 'to' => '2026-10-19', 'show' => 'receipts', 'date_by' => 'entry']), false);
+    expect($rows[0][0])->toBe('11/05/2026')->and($rows[0][1])->toBe($this->yashviReceipt->receipt_no)->and($rows)->toHaveCount(3);
+
+    // A value it does not know, and Clear, go back to the payment date.
+    $screen->set('dateBy', 'x')->assertSet('dateBy', 'payment')
+        ->set('dateBy', 'entry')->call('clearFilters')->assertSet('dateBy', 'payment');
+    Livewire::withQueryParams(['dateBy' => 'x'])->test(FeeTransactionReport::class)->assertSet('dateBy', 'payment');
+});
+
+it('finds relief by the day it was entered too, in the list and in its total', function () {
+    fcrScreenRelief($this);
+    $entry = FeeLedgerEntry::query()->where('type', FeeLedgerEntry::WAIVER)->whereNull('reversal_of_id')->firstOrFail();
+    DB::table('fee_ledger_entries')->update(['posted_at' => '2026-10-18 11:00:00']);
+    DB::table('fee_ledger_entries')->where('id', $entry->id)->update(['value_date' => '2026-05-11', 'posted_at' => '2026-10-19 09:00:00']);
+
+    $filters = ['from' => '2026-10-19', 'to' => '2026-10-19', 'show' => 'relief'];
+    $reports = app(FeeCollectionReportService::class);
+
+    expect($reports->lines($filters)->count())->toBe(0)
+        ->and($reports->lines($filters + ['date_by' => 'entry'])->pluck('line_id')->all())->toBe([$entry->id])
+        ->and($reports->reliefSummary($filters + ['date_by' => 'entry'])['total'])->toBe(-1 * (float) $entry->amount);
 });
 
 it('gives Fee transactions and its Delete as permissions of their own', function () {

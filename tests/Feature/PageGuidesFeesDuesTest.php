@@ -289,7 +289,7 @@ describe('Picking the student in step 2', function () {
         $page = Livewire::test(Concessions::class)->call('openGrant');
 
         // Section waits for a class.
-        $page->assertSee('Pick a class first')
+        $page->assertSee('Select section')
             ->set('grantClass', $this->five->id)
             ->assertSee('Aarav')->assertSee('Bhavya')->assertDontSee('Chirag')
             // Class and section shown on each row.

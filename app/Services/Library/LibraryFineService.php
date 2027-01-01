@@ -101,14 +101,14 @@ class LibraryFineService
     }
 
     /**
-     * What taking this book back today would charge - the counter shows it
-     * before anybody presses a button.
+     * What taking this book back on $on (default today) would charge - the
+     * counter shows it before anybody presses a button.
      *
      * @return array{enabled: bool, days: int, late: ?string, price: ?string, in_fees: bool}
      */
-    public function preview(Library $library, LibraryIssue $issue): array
+    public function preview(Library $library, LibraryIssue $issue, ?Carbon $on = null): array
     {
-        $days = $this->lateDays($issue, today());
+        $days = $this->lateDays($issue, $on ?? today());
 
         return [
             'enabled' => (bool) $library->fine_enabled,
@@ -157,7 +157,8 @@ class LibraryFineService
             return $fines;
         }
 
-        $days = $this->lateDays($issue, today());
+        // Up to the day it came back, which may be before today.
+        $days = $this->lateDays($issue);
 
         if ($late = $this->lateFine($library, $days)) {
             $fines->push($this->charge($issue, LibraryFine::KIND_LATE, $late, $days));

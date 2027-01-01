@@ -43,7 +43,7 @@ open a homework to see who, by roll number. A parent can **Undo** a wrong tap.
   empty. A subject teacher also sees only their own subject's homework.
 - **Title** is what a parent reads first. Say the thing itself —
   *"Chapter 4, exercise 2"*, not *"Homework"*.
-- **What to do** is the detail: the questions, the pages, what to bring.
+- **Please write homework details** is the detail: the questions, the pages, what to bring.
 - **Set on** is today unless you change it. **Due on** is optional, and cannot
   be before the day it is set.
 - **Link** — a video or an online worksheet. It opens in a new tab.

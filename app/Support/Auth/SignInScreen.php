@@ -29,12 +29,12 @@ class SignInScreen
     {
         return [
             'title' => __('Sign in'),
-            'lead' => __('Use the account your school gave you.'),
+            'lead' => __('Please use the login credentials provided by your school.'),
             'email' => __('Email address'),
             'password' => __('Password'),
             'submit' => __('Sign in'),
             'error_title' => __('Could not sign in'),
-            'help' => __('Trouble signing in? Ask the school office to reset your password.'),
+            'help' => __('Trouble signing in? Contact your school office to reset your login credentials.'),
         ];
     }
 

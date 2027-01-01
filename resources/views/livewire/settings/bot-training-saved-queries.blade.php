@@ -227,10 +227,10 @@
                 @if ($needed !== [])
                     <div class="flex flex-wrap items-end gap-4">
                         @if (in_array('class_id', $needed, true))
-                            <div class="w-full sm:w-44"><x-form.select name="runClass" :label="__('Class')" :options="$classes" :keyed="true" :placeholder="__('Choose a class')" wire:model.live="runClass" /></div>
+                            <div class="w-full sm:w-44"><x-form.select name="runClass" :label="__('Class')" :options="$classes" :keyed="true" :placeholder="__('Select class')" wire:model.live="runClass" /></div>
                         @endif
                         @if (in_array('section_id', $needed, true))
-                            <div class="w-full sm:w-44"><x-form.select name="runSection" :label="__('Section')" :options="$sections" :keyed="true" :placeholder="$runClass ? __('Choose a section') : __('Choose a class first')" :disabled="! $runClass" wire:model="runSection" /></div>
+                            <div class="w-full sm:w-44"><x-form.select name="runSection" :label="__('Section')" :options="$sections" :keyed="true" :placeholder="$runClass ? __('Select section') : __('Select section')" :disabled="! $runClass" wire:model="runSection" /></div>
                         @endif
                         @if (in_array('date', $needed, true))
                             <div class="w-full sm:w-44"><x-form.date name="runDate" :label="__('Date')" :value="$runDate" wire:model="runDate" /></div>

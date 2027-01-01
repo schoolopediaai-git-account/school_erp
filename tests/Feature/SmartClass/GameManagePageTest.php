@@ -311,7 +311,7 @@ it('gives the Preview a signed address in a sandboxed frame', function () {
 });
 
 it('draws the page at the empty steps without breaking', function () {
-    Livewire::actingAs($this->admin)->test(Manage::class)->assertSee('Choose a class');
+    Livewire::actingAs($this->admin)->test(Manage::class)->assertSee('Select class');
     Livewire::actingAs($this->admin)->test(Manage::class)->set('class', $this->five->id)->assertSee('Choose a book');
     Livewire::actingAs($this->admin)->test(Manage::class)->set('tab', 'general')->set('book', $this->stories->id)
         ->assertSee('On the book itself')->assertSee('No game here yet.');

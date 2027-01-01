@@ -65,7 +65,7 @@
             <div class="{{ $cell }}" dusk="total-students">
                 <span class="{{ $caption }}">{{ __('Students') }}</span>
                 <span class="{{ $figure }} text-ink">{{ number_format((int) $totals['students']) }}</span>
-                <span class="text-(length:--fs-card) leading-4 text-ink-muted">{{ __('Count of students on the roll this session who match the filters.') }}</span>
+                <span class="text-(length:--fs-card) leading-4 text-ink-muted">{{ __('Count of students enrolled this session who match the filters.') }}</span>
             </div>
             <div class="{{ $cell }}" dusk="total-with">
                 <span class="{{ $caption }}">{{ __('With fees') }}</span>
@@ -145,7 +145,7 @@
                         :label="__('Section')"
                         :options="$sections"
                         keyed
-                        :placeholder="$class ? __('All sections') : __('Pick a class first')"
+                        :placeholder="$class ? __('All sections') : __('Select section')"
                         :disabled="! $class"
                         class="lg:w-36"
                         wire:model.live="section"
@@ -220,9 +220,9 @@
                         @if ($show === 'none')
                             {{ __('Everybody these filters leave has fees assigned.') }}
                         @elseif ($filtered)
-                            {{ __('Nobody on the roll matches these filters. Clear them to see everybody.') }}
+                            {{ __('Nobody enrolled matches these filters. Clear them to see everybody.') }}
                         @else
-                            {{ __('Nobody is on the roll this session yet.') }}
+                            {{ __('Nobody is enrolled this session yet.') }}
                         @endif
                     </p>
                     @if ($filtered)

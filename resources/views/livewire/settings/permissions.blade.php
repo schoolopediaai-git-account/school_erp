@@ -95,8 +95,8 @@
                     <p class="t-overline text-copper-text">{{ $appTitle }}</p>
                     <p class="mt-1 text-sm leading-5 text-ink-soft">
                         {{ $role->isForParents()
-                            ? __('Listed the way a parent’s app is laid out: the bar at the bottom, the tiles on Home, Smart class and the cards on Home. Every screen shows only the parent’s own children.')
-                            : __('Listed the way the staff’s app is laid out: the bar at the bottom, the tiles on Home and the More list, Smart class, Chat and the cards on Home. A screen marked “Soon” is not on the app yet.') }}
+                            ? __('Listed the way a parent’s app is laid out: the bar at the bottom, the tiles on Home and the cards on Home. Every screen shows only the parent’s own children.')
+                            : __('Listed the way the staff’s app is laid out: the bar at the bottom, the tiles on Home and the More list, Chat and the cards on Home. A screen marked “Soon” is not on the app yet.') }}
                     </p>
                 </div>
             @endif

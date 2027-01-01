@@ -212,12 +212,12 @@ it('gives a viewer the marks grid read-only', function () {
         ->assertSee('You can see these marks but not change them.')
         ->assertSee('readOnly: true', false)
         ->assertDontSee('Fill empty boxes with')
-        ->assertDontSee('Submit marks');
+        ->assertDontSee('Finalize and Submit');
 
     Livewire::actingAs($this->admin)->withQueryParams($params)->test(MarksEntry::class)
         ->assertSee('readOnly: false', false)
         ->assertSee('Fill empty boxes with')
-        ->assertSee('Submit marks')
+        ->assertSee('Finalize and Submit')
         ->assertDontSee('You can see these marks but not change them.');
 });
 
